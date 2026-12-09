@@ -40,8 +40,8 @@ export default memo(() => {
   }, [])
 
   const modes: Array<{ id: ThemeMode, label: string }> = [
-    { id: 'light', label: t('setting_basic_theme_mode_light') },
     { id: 'dark', label: t('setting_basic_theme_mode_dark') },
+    { id: 'light', label: t('setting_basic_theme_mode_light') },
     { id: 'system', label: t('setting_basic_theme_mode_system') },
   ]
 

@@ -62,7 +62,7 @@ const Header = () => {
   return (
     <View style={{ paddingTop: statusBarHeight, backgroundColor: theme['c-content-background'] }}>
       <View style={{ ...styles.header, height: itemHeight, borderBottomColor: theme['c-border-background'] }}>
-        <Text style={styles.headerText} size={14} color={theme['c-font']}>XY Player</Text>
+        <Text style={styles.headerText} size={14} color={theme['c-font']}>Zygote</Text>
       </View>
     </View>
   )

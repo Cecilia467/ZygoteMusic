@@ -4,7 +4,7 @@ type ExtInfo = LX.Theme['config']['extInfo']
 /**
  * 设计色板：与个人主页 globals.css 中的 shadcn token 一一对应。
  * 这是界面配色的唯一真源，主题生成器只负责提供兼容用的衍生色阶。
- * 浅色「Zygote 白」/ 深色「Zygote 灰」，全站 0px 圆角。
+ * 浅色 / 深色，全站 0px 圆角。
  */
 export const DESIGN_TOKENS = {
   light: {

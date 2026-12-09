@@ -4,7 +4,7 @@
 export default [
   {
     "id": "green",
-    "name": "Zygote 白",
+    "name": "浅色",
     "isDark": false,
     "isCustom": false,
     "config": {
@@ -2776,7 +2776,7 @@ export default [
   },
   {
     "id": "black",
-    "name": "Zygote 灰",
+    "name": "深色",
     "isDark": true,
     "isCustom": false,
     "config": {

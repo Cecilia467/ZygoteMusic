@@ -515,7 +515,7 @@ export const cheatTip = async() => {
 
   return tipDialog({
     title: '使用与来源说明',
-    message: `1. 本应用（yygote）是个人非公开构建，未上架任何应用商店，也不提供官方账号、客服、更新或捐赠渠道。\n
+    message: `1. 本应用（Zygote）是个人非公开构建，未上架任何应用商店，也不提供官方账号、客服、更新或捐赠渠道。\n
 2. 本应用不添加广告或引流内容。若你遇到广告、加群、关注公众号等要求，说明当前安装包来源不明，请自行甄别并谨慎使用。\n
 3. 本应用基于 LX Music Mobile 上游项目源码修改，遵循 Apache License 2.0，请勿将其与上游官方版本混淆。`,
     btnText: '我知道了',

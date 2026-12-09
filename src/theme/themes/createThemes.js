@@ -7,7 +7,7 @@ const { createThemeColors } = require('./utils')
 const defaultThemes = [
   {
     id: 'green',
-    name: 'Zygote 白',
+    name: '浅色',
     isDark: false,
     config: {
       // 暖白背景 + 近黑中性色，与个人主页 shadcn token 完全一致
@@ -206,7 +206,7 @@ const defaultThemes = [
   },
   {
     id: 'black',
-    name: 'Zygote 灰',
+    name: '深色',
     isDark: true,
     config: {
       // 近黑背景 + 暖白中性色，与个人主页 shadcn token 完全一致

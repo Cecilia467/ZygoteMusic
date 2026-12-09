@@ -50,6 +50,8 @@ npm run dev        # 安装并运行到已连接设备
 
 ## 说明
 
-- 本项目不内置任何音乐接口，音源脚本与音乐数据均由使用者自行提供。
+- 保留 LX 的搜索、歌单和排行榜实现；播放链接由使用者导入的音源脚本提供。
+- 本地构建未配置发布证书时使用开发签名；正式分发前应配置自己的签名证书。
+- 依赖补丁会检查源码上下文；安装失败时应先解决补丁错误，再进行构建。
 - 代码遵循 Apache License 2.0 并保留上游署名；`src/components/ui` 组件来自 [React Native Reusables](https://reactnativereusables.com)（MIT）。
 - 目前仅验证 Android；iOS 工程未测试。

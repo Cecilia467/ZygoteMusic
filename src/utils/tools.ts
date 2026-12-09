@@ -72,7 +72,7 @@ export const requestStoragePermission = async() => {
       // {
       //   title: '存储读写权限申请',
       //   message:
-      //     '洛雪音乐助手需要使用存储读写权限才能下载歌曲.',
+      //     '雪雪音乐助手需要使用存储读写权限才能下载歌曲.',
       //   buttonNeutral: '一会再问我',
       //   buttonNegative: '取消',
       //   buttonPositive: '确定',
@@ -413,7 +413,7 @@ export function debounceBackgroundTimer<Args extends any[]>(fn: (...args: Args) 
   }
 }
 
-type Style = { -readonly [Key in keyof (ViewStyle & TextStyle & ImageStyle)]: (ViewStyle & TextStyle & ImageStyle)[Key] }
+type Style = ViewStyle & TextStyle & ImageStyle
 const trasformeProps: Array<keyof Style> = [
   'fontSize',
   'lineHeight',
@@ -435,9 +435,9 @@ const trasformeProps: Array<keyof Style> = [
 type NativeStyle = ViewStyle | TextStyle | ImageStyle
 
 export const trasformeStyle = <T extends NativeStyle>(styles: T): T => {
-  const newStyle: Style = { ...styles }
+  const newStyle: Record<string, unknown> = { ...styles }
 
-  for (const [p, v] of Object.entries(newStyle) as Array<[keyof Style, Style[keyof Style]]>) {
+  for (const [p, v] of Object.entries(newStyle)) {
     if (typeof v != 'number') continue
     switch (p) {
       case 'height':
@@ -468,7 +468,7 @@ export const trasformeStyle = <T extends NativeStyle>(styles: T): T => {
         newStyle.marginBottom = newStyle.marginTop = scaleSizeH(v)
         break
       default:
-        if (trasformeProps.includes(p)) Object.assign(newStyle, { [p]: setSpText(v) })
+        if (trasformeProps.includes(p as keyof Style)) newStyle[p] = setSpText(v)
         break
     }
   }
@@ -476,11 +476,11 @@ export const trasformeStyle = <T extends NativeStyle>(styles: T): T => {
 }
 
 export const createStyle = <T extends Record<string, NativeStyle>>(styles: T): T => {
-  const newStyle = { ...styles }
+  const newStyle: Record<string, NativeStyle> = { ...styles }
   for (const name in newStyle) {
     newStyle[name] = trasformeStyle(newStyle[name])
   }
-  return StyleSheet.create(newStyle)
+  return StyleSheet.create(newStyle) as T
 }
 
 export const isHorizontalMode = (width: number, height: number): boolean => {
@@ -515,7 +515,7 @@ export const cheatTip = async() => {
 
   return tipDialog({
     title: '使用与来源说明',
-    message: `1. 本应用（Zygote）是个人非公开构建，未上架任何应用商店，也不提供官方账号、客服、更新或捐赠渠道。\n
+    message: `1. 本应用（yygote）是个人非公开构建，未上架任何应用商店，也不提供官方账号、客服、更新或捐赠渠道。\n
 2. 本应用不添加广告或引流内容。若你遇到广告、加群、关注公众号等要求，说明当前安装包来源不明，请自行甄别并谨慎使用。\n
 3. 本应用基于 LX Music Mobile 上游项目源码修改，遵循 Apache License 2.0，请勿将其与上游官方版本混淆。`,
     btnText: '我知道了',

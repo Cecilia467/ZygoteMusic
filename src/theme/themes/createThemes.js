@@ -7,7 +7,7 @@ const { createThemeColors } = require('./utils')
 const defaultThemes = [
   {
     id: 'green',
-    name: '曦予白',
+    name: 'Zygote 白',
     isDark: false,
     config: {
       // 暖白背景 + 近黑中性色，与个人主页 shadcn token 完全一致
@@ -206,7 +206,7 @@ const defaultThemes = [
   },
   {
     id: 'black',
-    name: '曦予灰',
+    name: 'Zygote 灰',
     isDark: true,
     config: {
       // 近黑背景 + 暖白中性色，与个人主页 shadcn token 完全一致
@@ -232,7 +232,7 @@ const defaultThemes = [
       font: 'rgb(33, 33, 33)',
       'c-app-background': 'rgba(255, 255, 255, 0)',
       'c-main-background': 'rgba(255, 255, 255, 0.9)',
-      'bg-image': 'jqbg.jpg',
+      'bg-image': '',
       'bg-image-position': 'center',
       'bg-image-size': 'cover',
 
@@ -251,7 +251,7 @@ const defaultThemes = [
       font: 'rgb(33, 33, 33)',
       'c-app-background': 'rgba(255, 255, 255, 0.15)',
       'c-main-background': 'rgba(255, 255, 255, 0.8)',
-      'bg-image': 'myzcbg.jpg',
+      'bg-image': '',
       'bg-image-position': 'center',
       'bg-image-size': 'cover',
 
@@ -269,7 +269,7 @@ const defaultThemes = [
       font: 'rgb(33, 33, 33)',
       'c-app-background': 'rgba(255, 255, 255, 0)',
       'c-main-background': 'rgba(255, 255, 255, 0.8)',
-      'bg-image': 'china_ink.jpg',
+      'bg-image': '',
       'bg-image-position': 'center',
       'bg-image-size': 'cover',
 
@@ -288,7 +288,7 @@ const defaultThemes = [
       font: 'rgb(33, 33, 33)',
       'c-app-background': 'rgba(255, 255, 255, 0.15)',
       'c-main-background': 'rgba(255, 255, 255, 0.8)',
-      'bg-image': 'xnkl.png',
+      'bg-image': '',
       'bg-image-position': 'center',
       'bg-image-size': 'cover',
 

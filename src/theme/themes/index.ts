@@ -8,13 +8,8 @@ import { privateStorageDirectoryPath } from '@/utils/fs'
 import { type ImageSourcePropType } from 'react-native'
 import { createSemanticColors } from './semantic'
 
-export const BG_IMAGES = {
-  'china_ink.jpg': require('./images/china_ink.jpg') as ImageSourcePropType,
-  'jqbg.jpg': require('./images/jqbg.jpg') as ImageSourcePropType,
-  'landingMoon.png': require('./images/landingMoon2.png') as ImageSourcePropType,
-  'myzcbg.jpg': require('./images/myzcbg.jpg') as ImageSourcePropType,
-  'xnkl.png': require('./images/xnkl.png') as ImageSourcePropType,
-} as const
+// 内置主题不再携带背景图片资源，仅保留自定义主题的本地/网络背景图能力。
+export const BG_IMAGES = {} as const
 
 
 let userThemes: LX.Theme[]

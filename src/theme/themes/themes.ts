@@ -4,7 +4,7 @@
 export default [
   {
     "id": "green",
-    "name": "曦予白",
+    "name": "Zygote 白",
     "isDark": false,
     "isCustom": false,
     "config": {
@@ -2776,7 +2776,7 @@ export default [
   },
   {
     "id": "black",
-    "name": "曦予灰",
+    "name": "Zygote 灰",
     "isDark": true,
     "isCustom": false,
     "config": {
@@ -3269,7 +3269,7 @@ export default [
       "extInfo": {
         "c-app-background": "rgba(255, 255, 255, 0)",
         "c-main-background": "rgba(255, 255, 255, 0.9)",
-        "bg-image": "jqbg.jpg",
+        "bg-image": "",
         "bg-image-position": "center",
         "bg-image-size": "cover",
         "c-badge-primary": "var(c-primary)",
@@ -3521,7 +3521,7 @@ export default [
       "extInfo": {
         "c-app-background": "rgba(255, 255, 255, 0.15)",
         "c-main-background": "rgba(255, 255, 255, 0.8)",
-        "bg-image": "myzcbg.jpg",
+        "bg-image": "",
         "bg-image-position": "center",
         "bg-image-size": "cover",
         "c-badge-primary": "var(c-primary)",
@@ -3773,7 +3773,7 @@ export default [
       "extInfo": {
         "c-app-background": "rgba(255, 255, 255, 0)",
         "c-main-background": "rgba(255, 255, 255, 0.8)",
-        "bg-image": "china_ink.jpg",
+        "bg-image": "",
         "bg-image-position": "center",
         "bg-image-size": "cover",
         "c-badge-primary": "rgba(137, 70, 70, 1)",
@@ -4025,7 +4025,7 @@ export default [
       "extInfo": {
         "c-app-background": "rgba(255, 255, 255, 0.15)",
         "c-main-background": "rgba(255, 255, 255, 0.8)",
-        "bg-image": "xnkl.png",
+        "bg-image": "",
         "bg-image-position": "center",
         "bg-image-size": "cover",
         "c-badge-primary": "#7fb575",

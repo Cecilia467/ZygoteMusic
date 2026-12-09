@@ -1,0 +1,70 @@
+import { useCallback, useRef } from 'react'
+import Text from '@/components/common/Text'
+import { useTheme } from '@/store/theme/hook'
+import Button, { type BtnType } from '@/components/common/Button'
+import { createStyle } from '@/utils/tools'
+import { scaleSizeH } from '@/utils/pixelRatio'
+import { type BoardItem } from '@/store/leaderboard/state'
+
+// index={index}
+// longPressIndex={longPressIndex}
+// activeId={activeId}
+// showMenu={showMenu}
+// onBoundChange={handleBoundChange}
+export interface ListItemProps {
+  item: BoardItem
+  index: number
+  longPressIndex: number
+  activeId: string
+  onShowMenu: (id: string, name: string, index: number, position: { x: number, y: number, w: number, h: number }) => void
+  onBoundChange: (item: BoardItem) => void
+}
+
+export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMenu }: ListItemProps) => {
+  const theme = useTheme()
+  const itemHeight = scaleSizeH(44)
+  const buttonRef = useRef<BtnType>(null)
+
+  const setPosition = useCallback(() => {
+    if (buttonRef.current?.measure) {
+      buttonRef.current.measure((fx, fy, width, height, px, py) => {
+        // console.log(fx, fy, width, height, px, py)
+        onShowMenu(item.id, item.name, index, { x: Math.ceil(px), y: Math.ceil(py), w: Math.ceil(width), h: Math.ceil(height) })
+      })
+    }
+  }, [index, item, onShowMenu])
+
+  const active = activeId == item.id
+
+  return (
+    <Button
+      ref={buttonRef}
+      style={{
+        ...styles.button,
+        height: itemHeight,
+        borderBottomColor: theme['c-border-background'],
+        backgroundColor: active ? theme['c-primary-background-hover'] : index == longPressIndex ? theme['c-button-background-active'] : 'transparent',
+      }}
+      key={item.id} onLongPress={setPosition}
+      onPress={() => { onBoundChange(item) }}
+    >
+      <Text style={{ ...styles.listName, ...(active ? styles.listNameActive : null) }} size={14} textBreakStrategy="simple" color={theme['c-font']} numberOfLines={1}>{item.name}</Text>
+    </Button>
+  )
+}
+
+const styles = createStyle({
+  button: {
+    paddingHorizontal: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+  },
+  listName: {
+    flexGrow: 1,
+    flexShrink: 1,
+  },
+  listNameActive: {
+    fontWeight: '600',
+  },
+})

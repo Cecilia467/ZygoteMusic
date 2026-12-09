@@ -1,42 +1,28 @@
 import { useRef } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
+
+import { Separator } from '@/components/ui/separator'
+import { useBgPic } from '@/store/common/hook'
 import NavList from './NavList'
 import Main, { type MainType } from '../Main'
-import { createStyle } from '@/utils/tools'
-import { BorderWidths } from '@/theme'
-import { useTheme } from '@/store/theme/hook'
-
-const styles = createStyle({
-  container: {
-    flex: 1,
-    flexDirection: 'row',
-    borderTopWidth: BorderWidths.normal,
-  },
-  nav: {
-    height: '100%',
-    width: '22%',
-    borderRightWidth: BorderWidths.normal,
-  },
-  main: {
-    padding: 8,
-    flex: 0,
-  },
-})
 
 export default () => {
-  const theme = useTheme()
+  const bgPic = useBgPic()
   const mainRef = useRef<MainType>(null)
 
   return (
-    <View style={{ ...styles.container, borderTopColor: theme['c-border-background'] }}>
-      <View style={{ ...styles.nav, borderRightColor: theme['c-border-background'] }}>
+    <View className={bgPic ? 'flex-1 flex-row' : 'flex-1 flex-row bg-white dark:bg-black'}>
+      <View className="w-[22%] min-w-[120px] max-w-[220px]">
         <NavList onChangeId={(id) => mainRef.current?.setActiveId(id)} />
       </View>
-      <ScrollView keyboardShouldPersistTaps={'always'}>
-        <View style={styles.main}>
-          <Main ref={mainRef} />
-        </View>
+      <Separator orientation="vertical" className="bg-black/15 dark:bg-white/20" />
+      <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={styles.content}>
+        <Main ref={mainRef} />
       </ScrollView>
     </View>
   )
 }
+
+const styles = StyleSheet.create({
+  content: { padding: 16 },
+})

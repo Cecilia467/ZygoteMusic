@@ -97,7 +97,7 @@ const Checkbox = ({
         size={18 * size}
         color={tintColors.false}
       />
-      <View style={[StyleSheet.absoluteFill, styles.fillContainer]}>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fillContainer]}>
         <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
           <Icon
             allowFontScaling={false}
@@ -117,7 +117,7 @@ const styles = createStyle({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
-    // backgroundColor: 'rgba(0, 0, 0, 0.2)',
+    borderRadius: 0,
   },
   fillContainer: {
     alignItems: 'center',

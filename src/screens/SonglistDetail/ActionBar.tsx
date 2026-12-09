@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { View } from 'react-native'
-import ButtonPrimary from '@/components/common/ButtonPrimary'
+import { Button } from '@/components/ui/button'
+import { ListText } from '@/components/OnlineList/ListPresentation'
 
 import { createStyle } from '@/utils/tools'
 import { pop } from '@/navigation'
@@ -30,9 +31,9 @@ export default memo(() => {
 
   return (
     <View style={styles.container}>
-      <ButtonPrimary variant="primary" style={styles.controlBtn} onPress={handlePlayAll}>{t('play_all')}</ButtonPrimary>
-      <ButtonPrimary variant="outline" style={styles.controlBtn} onPress={handleCollection}>{t('collect_songlist')}</ButtonPrimary>
-      <ButtonPrimary variant="ghost" style={styles.controlBtn} onPress={back}>{t('back')}</ButtonPrimary>
+      <Button style={styles.controlBtn} className="rounded-none px-2 shadow-none" onPress={handlePlayAll}><ListText size={12} numberOfLines={1}>{t('play_all')}</ListText></Button>
+      <Button variant="outline" style={styles.controlBtn} className="rounded-none px-2 shadow-none" onPress={handleCollection}><ListText size={12} numberOfLines={1}>{t('collect_songlist')}</ListText></Button>
+      <Button variant="ghost" style={styles.controlBtn} className="rounded-none px-2" onPress={back}><ListText size={12}>{t('back')}</ListText></Button>
     </View>
   )
 })

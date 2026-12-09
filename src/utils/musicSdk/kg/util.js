@@ -1,4 +1,4 @@
-import pako from 'pako'
+import { inflate } from 'pako'
 import { Buffer } from 'buffer'
 import { toMD5 } from '../utils'
 import { httpFetch } from '../../request'
@@ -11,7 +11,7 @@ export const decodeLyric = str => new Promise((resolve, reject) => {
   for (let i = 0, len = buf_str.length; i < len; i++) {
     buf_str[i] = buf_str[i] ^ enc_key[i % 16]
   }
-  const result = pako.inflate(buf_str, { to: 'string' })
+  const result = inflate(buf_str, { to: 'string' })
   resolve(result)
   // (err, result) => {
   //   if (err) return reject(err)

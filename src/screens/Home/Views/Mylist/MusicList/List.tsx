@@ -1,3 +1,5 @@
+import { ListEmpty } from '@/components/OnlineList/ListPresentation'
+import { useI18n } from '@/lang'
 import { playList } from '@/core/player/player'
 import { useMemo, useRef, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
 import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
@@ -179,6 +181,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
     }
   }, [])
 
+  const t = useI18n()
   const activeIndex = usePlayIndex()
   const handlePlay = (index: number) => {
     void playList(listState.activeListId, index)
@@ -276,9 +279,11 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       ref={flatListRef}
       onScroll={handleScroll}
       style={styles.list}
+      className="bg-background"
       data={currentList}
+      ListEmptyComponent={<ListEmpty label={t('no_item')} />}
       maxToRenderPerBatch={4}
-      numColumns={rowInfo.current.rowNum}
+      numColumns={rowInfo.current.rowNum ?? 1}
       horizontal={false}
       // updateCellsBatchingPeriod={80}
       windowSize={8}

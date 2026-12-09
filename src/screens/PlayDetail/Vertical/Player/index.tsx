@@ -1,44 +1,26 @@
 import { memo } from 'react'
 import { View } from 'react-native'
-
-// import Title from './components/Title'
+import { Text } from '@/components/ui/text'
+import { Separator } from '@/components/ui/separator'
+import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
+import { usePlayerMusicInfo } from '@/store/player/hook'
 import MoreBtn from './components/MoreBtn'
 import PlayInfo from './components/PlayInfo'
 import ControlBtn from './components/ControlBtn'
-import { createStyle } from '@/utils/tools'
-import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 
+export default memo(function Player() {
+  const musicInfo = usePlayerMusicInfo()
 
-export default memo(() => {
   return (
-    <View style={styles.container} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_player}>
+    <View className="shrink-0 px-6 pb-3" nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_player}>
+      <View className="gap-0.5 pb-2">
+        <Text variant="h1" className="text-left text-[28px] font-bold leading-8 tracking-tight" numberOfLines={1}>{musicInfo.name}</Text>
+        <Text className="text-sm opacity-70" numberOfLines={1}>{musicInfo.singer}</Text>
+      </View>
       <PlayInfo />
-      <ControlBtn />
+      <View className="py-3"><ControlBtn /></View>
+      <Separator className="opacity-30" />
       <MoreBtn />
     </View>
   )
-})
-
-const styles = createStyle({
-  container: {
-    flex: 0,
-    width: '100%',
-    // paddingTop: progressContentPadding,
-    // marginTop: -progressContentPadding,
-    // backgroundColor: 'rgba(0, 0, 0, .1)',
-    paddingHorizontal: 15,
-    paddingBottom: 15,
-    paddingTop: 5,
-    // backgroundColor: AppColors.primary,
-    // backgroundColor: 'red',
-    flexDirection: 'column',
-  },
-  status: {
-    marginTop: 10,
-    flexDirection: 'column',
-    flex: 0,
-    paddingLeft: 5,
-    justifyContent: 'space-evenly',
-    // backgroundColor: 'rgba(0, 0, 0, .1)',
-  },
 })

@@ -1,9 +1,9 @@
 import { useState, useRef, useCallback, useMemo, forwardRef, useImperativeHandle } from 'react'
-import { Animated, View, TouchableOpacity } from 'react-native'
+import { Animated, View } from 'react-native'
 
-import Text from '@/components/common/Text'
-import Button from '@/components/common/Button'
-import { useTheme } from '@/store/theme/hook'
+import { ListText } from '@/components/OnlineList/ListPresentation'
+import { Button } from '@/components/ui/button'
+import { useCSSVariable } from 'uniwind'
 import { createStyle } from '@/utils/tools'
 import { BorderWidths } from '@/theme'
 
@@ -31,7 +31,7 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelect
   const [selectMode, setSelectMode] = useState<SelectMode>('single')
   const [isSelectAll, setIsSelectAll] = useState(false)
   const [visibleBar, setVisibleBar] = useState(true)
-  const theme = useTheme()
+  const [background, foreground] = useCSSVariable(['--background', '--foreground'])
 
   useImperativeHandle(ref, () => ({
     show() {
@@ -98,13 +98,13 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelect
 
   const animaStyle = useMemo(() => ({
     ...styles.container,
-    // backgroundColor: theme['c-content-background'],
-    borderBottomColor: theme['c-border-background'],
+    backgroundColor: typeof background === 'string' ? background : undefined,
+    borderTopColor: typeof foreground === 'string' ? foreground : undefined,
     opacity: visibleBar ? animFade : 0, // Bind opacity to animated value
     transform: [
       { translateY: animTranslateY },
     ],
-  }), [animFade, animTranslateY, theme, visibleBar])
+  }), [animFade, animTranslateY, background, foreground, visibleBar])
 
   const handleSelectAll = useCallback(() => {
     const selectAll = !isSelectAll
@@ -116,22 +116,21 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelect
     return (
       <Animated.View style={animaStyle}>
         <View style={styles.switchBtn}>
-          <Button onPress={() => { onSwitchMode('single') }} style={styles.btn}>
-            <Text size={14} style={{ ...styles.btnText, borderBottomColor: selectMode == 'single' ? theme['c-font'] : 'transparent' }} color={selectMode == 'single' ? theme['c-font'] : theme['c-font-label']}>{global.i18n.t('list_select_single')}</Text>
-          </Button>
-          <Button onPress={() => { onSwitchMode('range') }} style={styles.btn}>
-            <Text size={14} style={{ ...styles.btnText, borderBottomColor: selectMode == 'range' ? theme['c-font'] : 'transparent' }} color={selectMode == 'range' ? theme['c-font'] : theme['c-font-label']}>{global.i18n.t('list_select_range')}</Text>
-          </Button>
+          {(['single', 'range'] as const).map(mode => (
+            <Button key={mode} variant={selectMode === mode ? 'default' : 'ghost'} size="sm" className="h-full rounded-none px-2 shadow-none" accessibilityState={{ selected: selectMode === mode }} onPress={() => { onSwitchMode(mode) }}>
+              <ListText size={12}>{global.i18n.t(mode === 'single' ? 'list_select_single' : 'list_select_range')}</ListText>
+            </Button>
+          ))}
         </View>
-        <TouchableOpacity onPress={handleSelectAll} style={styles.btn}>
-          <Text size={14} color={theme['c-font']}>{global.i18n.t(isSelectAll ? 'list_select_unall' : 'list_select_all')}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={onExitSelectMode} style={styles.btn}>
-          <Text size={14} color={theme['c-font']}>{global.i18n.t('list_select_cancel')}</Text>
-        </TouchableOpacity>
+        <Button variant="ghost" size="sm" className="h-full rounded-none px-2" onPress={handleSelectAll}>
+          <ListText size={12}>{global.i18n.t(isSelectAll ? 'list_select_unall' : 'list_select_all')}</ListText>
+        </Button>
+        <Button variant="ghost" size="sm" className="h-full rounded-none px-2" onPress={onExitSelectMode}>
+          <ListText size={12}>{global.i18n.t('list_select_cancel')}</ListText>
+        </Button>
       </Animated.View>
     )
-  }, [animaStyle, selectMode, theme, handleSelectAll, isSelectAll, onExitSelectMode, onSwitchMode])
+  }, [animaStyle, selectMode, handleSelectAll, isSelectAll, onExitSelectMode, onSwitchMode])
 
   return !visible && animatePlayed ? null : component
 })
@@ -145,20 +144,10 @@ const styles = createStyle({
     width: '100%',
     height: '100%',
     flexDirection: 'row',
-    borderBottomWidth: BorderWidths.normal,
+    borderTopWidth: BorderWidths.normal,
   },
   switchBtn: {
     flexDirection: 'row',
     flex: 1,
-  },
-  btn: {
-    height: '100%',
-    paddingHorizontal: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnText: {
-    paddingBottom: 3,
-    borderBottomWidth: BorderWidths.normal3,
   },
 })

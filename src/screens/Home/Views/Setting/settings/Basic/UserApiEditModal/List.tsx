@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback } from 'react'
 import Text from '@/components/common/Text'
 import { View, TouchableOpacity, ScrollView } from 'react-native'
 import { confirmDialog, createStyle } from '@/utils/tools'
@@ -78,8 +78,7 @@ export default () => {
   const theme = useTheme()
   const t = useI18n()
 
-  // 预置音源由设置页统一管理，这里只展示自定义音源
-  const customList = useMemo(() => userApiList.filter(item => !item.isPreset), [userApiList])
+  const sourceList = userApiList
 
   const handleRemove = useCallback(async(id: string, name: string) => {
     const confirm = await confirmDialog({
@@ -106,8 +105,8 @@ export default () => {
     <ScrollView style={styles.scrollView} keyboardShouldPersistTaps={'always'}>
       <View onStartShouldSetResponder={() => true}>
         {
-          customList.length
-            ? customList.map((item) => {
+          sourceList.length
+            ? sourceList.map((item) => {
               return (
               <ListItem
                 key={item.id}

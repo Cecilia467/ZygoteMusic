@@ -1,14 +1,12 @@
 import { useCallback, useMemo, useRef, useState, type ComponentRef } from 'react'
-import { FlatList, ScrollView, TouchableOpacity, View, type FlatListProps } from 'react-native'
+import { FlatList, ScrollView, View, type TouchableOpacity, type FlatListProps } from 'react-native'
 
-import Text from '@/components/common/Text'
-import { Icon } from '@/components/common/Icon'
+import { ListEmpty, ListIcon, ListRowAction, ListText } from '@/components/OnlineList/ListPresentation'
+import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lang'
 import { useDownloadList } from '@/store/download/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
-import { useTheme } from '@/store/theme/hook'
 import { createStyle, confirmDialog, toast } from '@/utils/tools'
-import { BorderWidths } from '@/theme'
 import { LIST_IDS, HEADER_HEIGHT } from '@/config/constant'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { playList } from '@/core/player/player'
@@ -46,7 +44,6 @@ const getFilterLabel = (filter: Filter) => {
 
 export default () => {
   const t = useI18n()
-  const theme = useTheme()
   const downloadList = useDownloadList()
   const playMusicInfo = usePlayMusicInfo()
   const [filter, setFilter] = useState<Filter>('all')
@@ -164,41 +161,35 @@ export default () => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <View style={{ ...styles.summaryBar, height: scaleSizeH(HEADER_HEIGHT), borderBottomColor: theme['c-border-background'] }}>
-          <Icon style={styles.summaryIcon} color={theme['c-font-label']} name="download-2" size={16} />
-          <Text style={styles.summaryText} size={12} color={theme['c-font-label']} numberOfLines={1}>
+        <View className="flex-row items-center border-b border-border/20 pl-4" style={{ height: scaleSizeH(HEADER_HEIGHT) }}>
+          <ListIcon style={styles.summaryIcon} name="download-2" size={16} />
+          <ListText className="min-w-0 flex-1 pr-2 font-semibold" size={12} numberOfLines={1}>
             {t('download_task_total', { num: downloadList.length })}
             {runningCount ? ` · ${t('download_task_running_count', { num: runningCount })}` : ''}
-          </Text>
-          <TouchableOpacity onPress={handleShowBatchMenu} ref={batchButtonRef} style={{ ...styles.menuBtn, width: scaleSizeH(HEADER_HEIGHT) }}>
-            <Icon name="dots-vertical" color={theme['c-font-label']} size={16} />
-          </TouchableOpacity>
+          </ListText>
+          <ListRowAction onPress={handleShowBatchMenu} ref={batchButtonRef} />
         </View>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          style={{ ...styles.filterBar, height: scaleSizeH(HEADER_HEIGHT), borderBottomColor: theme['c-border-background'] }}
-          contentContainerStyle={{ ...styles.filterContent, height: scaleSizeH(HEADER_HEIGHT) }}
+          className="grow-0 shrink-0 border-b border-border/20"
+          contentContainerClassName="items-center gap-1 px-3 py-1"
           keyboardShouldPersistTaps={'always'}
         >
           {
             FILTERS.map(item => {
               const active = filter == item
               return (
-                <TouchableOpacity key={item} style={{ ...styles.filterBtn, height: scaleSizeH(HEADER_HEIGHT) }} onPress={() => { setFilter(item) }}>
-                  <Text
-                    style={{ ...styles.filterText, borderBottomColor: active ? theme['c-font'] : 'transparent', fontWeight: active ? '600' : '400' }}
-                    size={14}
-                    color={active ? theme['c-font'] : theme['c-font-label']}
-                    numberOfLines={1}
-                  >{t(getFilterLabel(item))}</Text>
-                </TouchableOpacity>
+                <Button key={item} variant={active ? 'default' : 'ghost'} size="sm" className="rounded-none shadow-none" accessibilityState={{ selected: active }} onPress={() => { setFilter(item) }}>
+                  <ListText size={12} numberOfLines={1}>{t(getFilterLabel(item))}</ListText>
+                </Button>
               )
             })
           }
         </ScrollView>
       </View>
       <FlatList
+        className="bg-background"
         style={styles.list}
         data={filteredList}
         renderItem={renderItem}
@@ -208,11 +199,7 @@ export default () => {
         windowSize={8}
         removeClippedSubviews={true}
         contentContainerStyle={filteredList.length ? undefined : styles.emptyContent}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text size={14} color={theme['c-font-label']}>{t('download_list_empty')}</Text>
-          </View>
-        }
+        ListEmptyComponent={<ListEmpty label={t('download_list_empty')} icon="download-2" />}
       />
       <TaskMenu
         ref={taskMenuRef}
@@ -246,46 +233,8 @@ const styles = createStyle({
     flexShrink: 0,
     zIndex: 2,
   },
-  summaryBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: 8,
-    borderBottomWidth: BorderWidths.normal,
-  },
   summaryIcon: {
     marginRight: 8,
-  },
-  summaryText: {
-    flex: 1,
-    paddingRight: 8,
-  },
-  menuBtn: {
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  filterBar: {
-    flexGrow: 0,
-    flexShrink: 0,
-    borderBottomWidth: BorderWidths.normal,
-  },
-  filterContent: {
-    paddingLeft: 0,
-    paddingRight: 0,
-    alignItems: 'stretch',
-  },
-  filterBtn: {
-    paddingLeft: 8,
-    paddingRight: 8,
-    justifyContent: 'center',
-  },
-  filterText: {
-    textAlign: 'center',
-    paddingLeft: 2,
-    paddingRight: 2,
-    paddingTop: 3,
-    paddingBottom: 3,
-    borderBottomWidth: BorderWidths.normal3,
   },
   list: {
     flex: 1,
@@ -293,9 +242,5 @@ const styles = createStyle({
   emptyContent: {
     flexGrow: 1,
     justifyContent: 'center',
-  },
-  empty: {
-    alignItems: 'center',
-    paddingVertical: 40,
   },
 })

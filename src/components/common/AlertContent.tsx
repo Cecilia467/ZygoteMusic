@@ -3,6 +3,8 @@ import { View, Pressable, ScrollView, Animated, Easing, StyleSheet, useWindowDim
 
 import Text from '@/components/common/Text'
 import ButtonPrimary from '@/components/common/ButtonPrimary'
+import { Card, CardContent } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import type { AlertAction } from '@/utils/alert'
@@ -110,32 +112,48 @@ export default forwardRef<AlertContentType, AlertContentProps>(({
           }],
         }}
       >
-        <Pressable
-          style={{
-            ...styles.card,
+        <Pressable style={styles.cardFrame} onPress={() => {
+          // 阻止点击卡片时触发遮罩关闭
+        }}>
+          <Card className="shrink gap-0 rounded-none border py-0 shadow-none" style={{
             backgroundColor: theme['c-content-background'],
             borderColor: theme['c-border-background'],
-          }}
-          onPress={() => {
-            // 阻止点击卡片时触发遮罩关闭
-          }}
-        >
-          {title
-            ? <Text style={styles.title} size={14} color={theme['c-font']}>{title}</Text>
-            : null}
-          <ScrollView style={styles.messageBox} contentContainerStyle={styles.messageContent} keyboardShouldPersistTaps={'always'}>
-            <Text size={14} color={theme['c-font']}>{message}</Text>
-          </ScrollView>
-          <View style={{ ...styles.btns, ...(isColumn ? styles.btnsColumn : styles.btnsRow) }}>
-            {actions.map((action, index) => (
-              <ButtonPrimary
-                key={`${action.text}_${index}`}
-                variant={action.variant ?? 'outline'}
-                style={isColumn ? styles.btnFull : styles.btn}
-                onPress={() => { close(action.value) }}
-              >{action.text}</ButtonPrimary>
-            ))}
-          </View>
+          }}>
+            {title
+              ? (
+                  <>
+                    <CardContent className="px-4 py-3">
+                      <Text role="heading" style={styles.title} size={16} color={theme['c-font']}>{title}</Text>
+                    </CardContent>
+                    <Separator className="opacity-30" />
+                  </>
+                )
+              : null}
+            <CardContent className="shrink px-4 py-4">
+              <ScrollView style={styles.messageBox} contentContainerStyle={styles.messageContent} keyboardShouldPersistTaps={'always'}>
+                <Text size={14} color={theme['c-font']}>{message}</Text>
+              </ScrollView>
+            </CardContent>
+            {actions.length
+              ? (
+                  <>
+                    <Separator className="opacity-30" />
+                    <CardContent className="px-4 py-3">
+                      <View style={isColumn ? styles.btnsColumn : styles.btnsRow}>
+                        {actions.map((action, index) => (
+                          <ButtonPrimary
+                            key={`${action.text}_${index}`}
+                            variant={action.variant ?? 'outline'}
+                            style={isColumn ? styles.btnFull : styles.btn}
+                            onPress={() => { close(action.value) }}
+                          >{action.text}</ButtonPrimary>
+                        ))}
+                      </View>
+                    </CardContent>
+                  </>
+                )
+              : null}
+          </Card>
         </Pressable>
       </Animated.View>
     </Pressable>
@@ -152,16 +170,13 @@ const styles = createStyle({
     alignItems: 'center',
     paddingHorizontal: 24,
   },
-  card: {
+  cardFrame: {
     width: '100%',
     maxWidth: 480,
-    borderWidth: 1,
-    borderRadius: 0,
-    padding: 16,
+    flexShrink: 1,
   },
   title: {
-    fontWeight: '500',
-    marginBottom: 8,
+    fontWeight: '600',
   },
   messageBox: {
     flexGrow: 0,
@@ -170,9 +185,6 @@ const styles = createStyle({
   },
   messageContent: {
     paddingRight: 2,
-  },
-  btns: {
-    marginTop: 16,
   },
   btnsRow: {
     flexDirection: 'row',

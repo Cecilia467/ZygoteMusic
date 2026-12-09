@@ -6,6 +6,7 @@ import SortTab, { type SortTabProps, type SortTabType } from './SortTab'
 // import Tag from './Tag'
 // import OpenList from './OpenList'
 import { createStyle } from '@/utils/tools'
+import { useCSSVariable } from 'uniwind'
 // import { BorderWidths } from '@/theme'
 import SourceSelector, {
   type SourceSelectorType,
@@ -33,6 +34,7 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSortChange, onTagC
   const tagRef = useRef<TagType>(null)
   const openListRef = useRef<OpenListType>(null)
   const sourceSelectorRef = useRef<SourceSelectorType>(null)
+  const foreground = useCSSVariable('--foreground')
   // const theme = useTheme()
 
   useImperativeHandle(ref, () => ({
@@ -46,7 +48,7 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSortChange, onTagC
 
 
   return (
-    <View style={styles.searchBar}>
+    <View className="flex-row border-b border-border/20 bg-background" style={{ ...styles.searchBar, borderBottomColor: typeof foreground === 'string' ? foreground : undefined }}>
       <SortTab ref={sortTabRef} onSortChange={onSortChange} />
       <Tag ref={tagRef} onTagChange={onTagChange} />
       <OpenList ref={openListRef} />

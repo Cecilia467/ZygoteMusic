@@ -1,42 +1,24 @@
-import { memo, useState, useRef, useMemo, useEffect } from 'react'
-import { View, AppState } from 'react-native'
-
-import Header from './components/Header'
-// import Aside from './components/Aside'
-// import Main from './components/Main'
-import Player from './Player'
+import { memo, useState, useRef, useEffect } from 'react'
+import { View, AppState, StyleSheet } from 'react-native'
 import PagerView, { type PagerViewOnPageSelectedEvent } from 'react-native-pager-view'
-import Pic from './Pic'
-import Lyric from './Lyric'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
-import { createStyle } from '@/utils/tools'
-// import { useTheme } from '@/store/theme/hook'
+import Header from './components/Header'
+import Player from './Player'
+import Pic from './Pic'
+import Lyric from './Lyric'
 
-const LyricPage = ({ activeIndex }: { activeIndex: number }) => {
-  const initedRef = useRef(false)
-  const lyric = useMemo(() => <Lyric />, [])
-  switch (activeIndex) {
-    // case 3:
-    case 1:
-      if (!initedRef.current) initedRef.current = true
-      return lyric
-    default:
-      return initedRef.current ? lyric : null
-  }
-  // return activeIndex == 0 || activeIndex == 1 ? setting : null
-}
-
-// global.iskeep = false
-export default memo(({ componentId }: { componentId: string }) => {
-  // const theme = useTheme()
+export default memo(function Vertical({ componentId }: { componentId: string }) {
   const [pageIndex, setPageIndex] = useState(0)
+  const [lyricsOpened, setLyricsOpened] = useState(false)
   const showLyricRef = useRef(false)
 
   const onPageSelected = ({ nativeEvent }: PagerViewOnPageSelectedEvent) => {
-    setPageIndex(Number(nativeEvent.position))
-    showLyricRef.current = nativeEvent.position == 1
+    const index = Number(nativeEvent.position)
+    setPageIndex(index)
+    showLyricRef.current = index === 1
     if (showLyricRef.current) {
+      setLyricsOpened(true)
       screenkeepAwake()
     } else {
       screenUnkeepAwake()
@@ -44,7 +26,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   }
 
   useEffect(() => {
-    let appstateListener = AppState.addEventListener('change', (state) => {
+    const appstateListener = AppState.addEventListener('change', (state) => {
       switch (state) {
         case 'active':
           if (showLyricRef.current && !commonState.componentIds.comment) screenkeepAwake()
@@ -57,7 +39,7 @@ export default memo(({ componentId }: { componentId: string }) => {
 
     const handleComponentIdsChange = (ids: CommonState['componentIds']) => {
       if (ids.comment) screenUnkeepAwake()
-      else if (AppState.currentState == 'active') screenkeepAwake()
+      else if (showLyricRef.current && AppState.currentState == 'active') screenkeepAwake()
     }
 
     global.state_event.on('componentIdsUpdated', handleComponentIdsChange)
@@ -67,55 +49,29 @@ export default memo(({ componentId }: { componentId: string }) => {
       appstateListener.remove()
       screenUnkeepAwake()
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return (
     <>
       <Header />
-      <View style={styles.container}>
-        <PagerView
-          onPageSelected={onPageSelected}
-          // onPageScrollStateChanged={onPageScrollStateChanged}
-          style={styles.pagerView}
-        >
-          <View collapsable={false}>
-            <Pic componentId={componentId} />
-          </View>
-          <View collapsable={false}>
-            <LyricPage activeIndex={pageIndex} />
-          </View>
-        </PagerView>
-        {/* <View style={styles.pageIndicator} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pageIndicator}>
-          <View style={{ ...styles.pageIndicatorItem, backgroundColor: pageIndex == 0 ? theme['c-primary-light-100-alpha-700'] : theme['c-primary-alpha-900'] }}></View>
-          <View style={{ ...styles.pageIndicatorItem, backgroundColor: pageIndex == 1 ? theme['c-primary-light-100-alpha-700'] : theme['c-primary-alpha-900'] }}></View>
-        </View> */}
-        <Player />
+      <PagerView onPageSelected={onPageSelected} style={styles.pager}>
+        <View collapsable={false} style={styles.page}>
+          <Pic componentId={componentId} />
+        </View>
+        <View collapsable={false} style={styles.page}>
+          {lyricsOpened && <Lyric />}
+        </View>
+      </PagerView>
+      <View className="flex-row gap-1.5 px-6 pb-3" accessible={false}>
+        <View className={pageIndex === 0 ? 'h-0.5 w-5 bg-foreground' : 'h-0.5 w-5 bg-foreground opacity-30'} />
+        <View className={pageIndex === 1 ? 'h-0.5 w-5 bg-foreground' : 'h-0.5 w-5 bg-foreground opacity-30'} />
       </View>
+      <Player />
     </>
   )
 })
 
-const styles = createStyle({
-  container: {
-    flex: 1,
-    flexDirection: 'column',
-  },
-  pagerView: {
-    flex: 1,
-  },
-  // pageIndicator: {
-  //   flex: 0,
-  //   flexDirection: 'row',
-  //   justifyContent: 'center',
-  //   paddingTop: 10,
-  //   // backgroundColor: 'rgba(0,0,0,0.1)',
-  // },
-  // pageIndicatorItem: {
-  //   height: 3,
-  //   width: '5%',
-  //   marginLeft: 2,
-  //   marginRight: 2,
-  //   borderRadius: 0,
-  // },
+const styles = StyleSheet.create({
+  pager: { flex: 1 },
+  page: { width: '100%', height: '100%' },
 })

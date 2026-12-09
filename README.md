@@ -1,57 +1,55 @@
-<p align="center"><img width="200" src="./avatar.jpg" alt="Zygote icon"></p>
+# Zygote
 
-<h1 align="center">Zygote</h1>
+基于 [LX Music Mobile](https://github.com/lyswhut/lx-music-mobile) 的个人非公开构建：React Native 0.88 + React Native Navigation 8.9，界面按 React Native Reusables（shadcn 风格）重写，纯黑白配色、0px 圆角。
 
-<p align="center">基于 React Native 的个人非公开音乐播放器构建</p>
+> 非官方版本，不公开分发、不上架应用商店，仅供学习与技术研究。
 
-## 项目说明
+## 特性
 
-Zygote是基于 [LX Music Mobile](https://github.com/lyswhut/lx-music-mobile)（洛雪音乐移动版）上游源码进行个人学习性修改的构建版本，遵循 Apache License 2.0。
+- 在线搜索 / 歌单 / 排行榜（内置 kw、kg、tx、wy、mg 数据源实现），播放、下载、歌词、桌面歌词等沿用上游能力
+- **不内置、不自动拉取任何第三方音源脚本**：播放前需在「设置 → 音源 → 自定义源管理」中导入自己的 LX 音源脚本
+- 纯黑白 UI、0px 圆角；主题仅「深色 / 浅色 / 跟随系统」
+- Android 发布构建只产出 `arm64-v8a` 分包与 universal 通用包
 
-本构建具有以下限制：
+## 构建
 
-- 非公开构建，未上架任何应用商店；
-- 不提供官方账号、客服、更新推送或捐赠渠道；
-- 不代表上游项目或上游作者，请勿与上游官方版本混淆；
-- 仅用于个人学习与技术研究，请勿用于商业用途。
-
-若你通过第三方渠道获取本安装包，请自行甄别来源与安全性。
-
-## 技术栈与平台
-
-- React Native 0.73 + TypeScript
-- Android 5.0 及以上（targetSdk 29）
-
-iOS 工程保留在仓库中，但本次构建未做验证。
-
-## 数据来源
-
-在线歌曲、歌词、封面等信息来自各音乐平台公开可访问的接口，由软件内置音源或你选择的“自定义源”返回；列表、播放记录、下载文件与设置保存在你的设备或你连接的同步服务中。
-
-本应用不对第三方数据的准确性、合法性或可用性作任何保证。使用过程中可能产生版权数据，请在 24 小时内自行清除；请尊重版权、支持正版。
-
-## 免责声明
-
-因使用或无法使用本应用产生的任何直接、间接、特殊、偶然或结果性损害，由使用者自行承担。禁止在违反当地法律法规的情况下使用本应用。
-
-本应用内使用的字体、图片等资源来源于互联网，相关权利归各自权利人所有。
-
-## 本地构建
-
-环境要求：Node.js、JDK 17、Android SDK（compileSdk 36）。
+要求：Node ≥ 22.11、JDK 17、Android SDK（compileSdk 37 / buildTools 37.0.0 / NDK 27.1.12297006）。
 
 ```bash
-npm install
-cd android
-./gradlew assembleDebug
+npm install     # 自动执行 dependencies-patch.js 与 patch-rnn-android.js
+npm run pack    # cd android && gradlew.bat assembleRelease
 ```
 
-Debug 包输出目录：`android/app/build/outputs/apk/debug/`。
+产物位于 `android/app/build/outputs/apk/release/`：
 
-## 上游与许可
+```
+zygote-v<version>-arm64-v8a.apk
+zygote-v<version>-universal.apk
+```
 
-- 上游项目：<https://github.com/lyswhut/lx-music-mobile>
-- 上游作者：落雪无痕（lyswhut）
-- 许可证：[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
+常用命令：
 
-本仓库保留上游项目在许可证要求下的署名与许可声明。上游项目自身的协议与文档请以其官方仓库为准。
+```bash
+npx tsc --noEmit   # 类型检查
+npm run lint       # ESLint
+npm start          # Metro
+npm run dev        # 安装并运行到已连接设备
+```
+
+> 从分包切到 universal 包安装时，因两者 versionCode 不同需先卸载旧包。
+
+## 技术栈
+
+| 层 | 选型 |
+| --- | --- |
+| 框架 | React Native 0.88.2 / React 19.3（新架构） |
+| 导航 | react-native-navigation 8.9（含本地补丁） |
+| 样式 | Uniwind + React Native Reusables（`src/components/ui`） |
+| 播放 | react-native-track-player（lyswhut fork）、QuickJS 自定义源运行时 |
+| 构建 | Gradle 9.4.1 / AGP 9.1 / Kotlin 2.2.20 |
+
+## 说明
+
+- 本项目不内置任何音乐接口，音源脚本与音乐数据均由使用者自行提供。
+- 代码遵循 Apache License 2.0 并保留上游署名；`src/components/ui` 组件来自 [React Native Reusables](https://reactnativereusables.com)（MIT）。
+- 目前仅验证 Android；iOS 工程未测试。

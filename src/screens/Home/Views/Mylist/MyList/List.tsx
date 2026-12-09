@@ -1,7 +1,7 @@
-import { memo, useEffect, useRef, type ComponentRef } from 'react'
-import { View, TouchableOpacity, FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
+import { memo, useEffect, useRef } from 'react'
+import { View, Pressable, type TouchableOpacity, FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
+import { type ComponentRef } from 'react'
 
-import { Icon } from '@/components/common/Icon'
 
 import { useTheme } from '@/store/theme/hook'
 import { useActiveListId, useListFetching, useMyList } from '@/store/list/hook'
@@ -9,7 +9,7 @@ import { createStyle } from '@/utils/tools'
 import { LIST_SCROLL_POSITION_KEY } from '@/config/constant'
 import { getListPosition, saveListPosition } from '@/utils/data'
 import { setActiveList } from '@/core/list'
-import Text from '@/components/common/Text'
+import { ListRowAction, ListText } from '@/components/OnlineList/ListPresentation'
 import { type Position } from './ListMenu'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import Loading from '@/components/common/Loading'
@@ -44,14 +44,12 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
   }
 
   return (
-    <View style={{ ...styles.listItem, height: itemHeight, borderBottomColor: theme['c-border-background'], backgroundColor: active ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)' }}>
+    <View className={`flex-row items-center border-b border-border/20 ${active ? 'bg-foreground/10' : ''}`} style={{ height: itemHeight }}>
       { fetching ? <Loading color={theme['c-font']} style={styles.loading} /> : null }
-      <TouchableOpacity style={styles.listName} onPress={handlePress}>
-        <Text size={14} numberOfLines={1} style={active ? styles.listNameActive : undefined}>{item.name}</Text>
-      </TouchableOpacity>
-      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.listMoreBtn}>
-        <Icon name="dots-vertical" color={theme['c-font-label']} size={16} />
-      </TouchableOpacity>
+      <Pressable className="h-full min-w-0 flex-1 justify-center px-4 active:bg-foreground/10" accessibilityRole="button" accessibilityState={{ selected: active }} onPress={handlePress}>
+        <ListText size={14} numberOfLines={1} style={active ? styles.listNameActive : undefined}>{item.name}</ListText>
+      </Pressable>
+      <ListRowAction onPress={handleShowMenu} ref={moreButtonRef} />
     </View>
   )
 }, (prevProps, nextProps) => {
@@ -135,34 +133,11 @@ const styles = createStyle({
     flexShrink: 1,
     flexGrow: 0,
   },
-  // listContainer: {
-  //   // borderBottomWidth: BorderWidths.normal2,
-  // },
-
-  listItem: {
-    height: 'auto',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-  },
   loading: {
     marginRight: 5,
   },
-  listName: {
-    height: '100%',
-    justifyContent: 'center',
-    flexGrow: 1,
-    flexShrink: 1,
-  },
   listNameActive: {
     fontWeight: '600',
-  },
-  listMoreBtn: {
-    height: '100%',
-    width: 32,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
 })
 

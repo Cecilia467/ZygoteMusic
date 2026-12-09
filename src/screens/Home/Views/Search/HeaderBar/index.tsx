@@ -1,9 +1,5 @@
 import { useRef, forwardRef, useImperativeHandle } from 'react'
 import { View } from 'react-native'
-
-// import music from '@/utils/musicSdk'
-import { BorderWidths } from '@/theme'
-// import InsetShadow from 'react-native-inset-shadow'
 import SourceSelector, {
   type SourceSelectorType as _SourceSelectorType,
   type SourceSelectorProps as _SourceSelectorProps,
@@ -25,13 +21,11 @@ export interface HeaderBarProps {
   onHideTipList: SearchInputProps['onBlur']
   onShowTipList: SearchInputProps['onTouchStart']
 }
-
 export interface HeaderBarType {
   setSourceList: SourceSelectorType['setSourceList']
   setText: SearchInputType['setText']
   blur: SearchInputType['blur']
 }
-
 
 export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSourceChange, onTipSearch, onSearch, onHideTipList, onShowTipList }, ref) => {
   const sourceSelectorRef = useRef<SourceSelectorType>(null)
@@ -39,30 +33,19 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSourceChange, onTi
   const theme = useTheme()
 
   useImperativeHandle(ref, () => ({
-    setSourceList(list, source) {
-      sourceSelectorRef.current?.setSourceList(list, source)
-    },
-    setText(text) {
-      searchInputRef.current?.setText(text)
-    },
-    blur() {
-      searchInputRef.current?.blur()
-    },
+    setSourceList(list, source) { sourceSelectorRef.current?.setSourceList(list, source) },
+    setText(text) { searchInputRef.current?.setText(text) },
+    blur() { searchInputRef.current?.blur() },
   }), [])
-
 
   return (
     <View style={{ ...styles.searchBar, borderBottomColor: theme['c-border-background'] }}>
       <View style={styles.selector}>
         <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} center />
       </View>
-      <SearchInput
-        ref={searchInputRef}
-        onChangeText={onTipSearch}
-        onSubmit={onSearch}
-        onBlur={onHideTipList}
-        onTouchStart={onShowTipList}
-      />
+      <View style={{ ...styles.inputFrame, borderColor: theme['c-border-background'], backgroundColor: theme['c-primary-input-background'] }}>
+        <SearchInput ref={searchInputRef} onChangeText={onTipSearch} onSubmit={onSearch} onBlur={onHideTipList} onTouchStart={onShowTipList} />
+      </View>
     </View>
   )
 })
@@ -70,12 +53,21 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSourceChange, onTi
 const styles = createStyle({
   searchBar: {
     flexDirection: 'row',
-    height: 38,
+    minHeight: 58,
     zIndex: 2,
-    paddingRight: 10,
-    borderBottomWidth: BorderWidths.normal,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    alignItems: 'center',
+    borderBottomWidth: 1,
   },
-  selector: {
-    // width: 86,
+  selector: { height: 48, justifyContent: 'center' },
+  inputFrame: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: 0,
+    paddingHorizontal: 8,
   },
 })

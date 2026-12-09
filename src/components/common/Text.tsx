@@ -1,17 +1,21 @@
 import { memo, type ComponentProps } from 'react'
-import { Text, type TextProps as _TextProps, StyleSheet, Animated, type ColorValue, type TextStyle } from 'react-native'
+import { type TextProps as _TextProps, StyleSheet, Animated, type ColorValue, type TextStyle } from 'react-native'
+
+import { Text as UniwindText } from '@/components/ui/text'
+import { cn } from '@/components/ui/utils'
 import { useTextShadow, useTheme } from '@/store/theme/hook'
 import { setSpText } from '@/utils/pixelRatio'
 import { useAnimateColor } from '@/utils/hooks/useAnimateColor'
 import { DEFAULT_DURATION, useAnimateNumber } from '@/utils/hooks/useAnimateNumber'
 import { useFontFamily } from '@/theme/fontFamily'
-// import { AppColors } from '@/theme'
+
+const AnimatedUniwindText = Animated.createAnimatedComponent(UniwindText)
 
 const titleStyle = (size: number, fontFamily: string | undefined): TextStyle => size >= 18
   ? { fontFamily, fontWeight: '600' }
   : { fontFamily }
 
-export interface TextProps extends _TextProps {
+export interface TextProps extends Omit<_TextProps, 'size' | 'color'> {
   /**
    * 字体大小
    */
@@ -21,18 +25,6 @@ export interface TextProps extends _TextProps {
    */
   color?: ColorValue
 }
-
-// const warpText = <P extends TextProps>(Component: ComponentType<TextProps>) => {
-//   return ({ style, size = 15, color, children, ...props }: P) => {
-//     const theme = useTheme()
-//     return (
-//       <Component
-//         style={StyleSheet.compose({ fontFamily: 'System', fontSize: setSpText(size), color: color ?? theme['c-font'] }, style)}
-//         {...props}
-//       >{children}</Component>
-//     )
-//   }
-// }
 
 export default memo(({ style, size = 15, color, children, ...props }: TextProps) => {
   const theme = useTheme()
@@ -50,10 +42,11 @@ export default memo(({ style, size = 15, color, children, ...props }: TextProps)
   }, style)
 
   return (
-    <Text
+    <UniwindText
+      className={cn('leading-[normal]', props.className)}
       style={style}
       {...props}
-    >{children}</Text>
+    >{children}</UniwindText>
   )
 })
 
@@ -82,7 +75,7 @@ export const AnimatedText = ({ style, size = 15, color, children, ...props }: An
     } : null),
   }, style as TextStyle)
 
-  return <Animated.Text style={style} {...props}>{children}</Animated.Text>
+  return <AnimatedUniwindText className={cn('leading-[normal]', props.className)} style={style} {...props}>{children}</AnimatedUniwindText>
 }
 
 
@@ -121,5 +114,5 @@ export const AnimatedColorText = ({ style, size = 15, opacity: _opacity, color: 
     } : null),
   }, style as TextStyle)
 
-  return <Animated.Text style={style} {...props}>{children}</Animated.Text>
+  return <AnimatedUniwindText className={cn('leading-[normal]', props.className)} style={style} {...props}>{children}</AnimatedUniwindText>
 }

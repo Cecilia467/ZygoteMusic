@@ -8,7 +8,6 @@ import dataInit from './dataInit'
 import initCommonState from './common'
 import { initDeeplink } from './deeplink'
 import { setApiSource } from '@/core/apiSource'
-import { initPresetUserApis } from '@/core/presetUserApi'
 import commonActions from '@/store/common/action'
 import settingState from '@/store/setting/state'
 import { bootLog } from '@/utils/bootLog'
@@ -48,8 +47,6 @@ export default async() => {
 
   setApiSource(setting['common.apiSource'])
   bootLog('Api inited.')
-  // 首次启动自动尝试拉取预置音源，失败不阻塞启动
-  void initPresetUserApis()
 
   registerPlaybackService()
   bootLog('Playback Service Registered.')

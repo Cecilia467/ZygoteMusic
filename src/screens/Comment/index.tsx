@@ -2,12 +2,11 @@ import { memo, useMemo, useEffect, useRef, useState, useCallback } from 'react'
 import { View, TouchableOpacity } from 'react-native'
 import PagerView, { type PagerViewOnPageSelectedEvent } from 'react-native-pager-view'
 import Header from './components/Header'
-import { Icon } from '@/components/common/Icon'
 import CommentHot from './CommentHot'
 import CommentNew from './CommentNew'
 import { createStyle, toast } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
-import Text from '@/components/common/Text'
+import { ListEmpty, ListIcon, ListText } from '@/components/OnlineList/ListPresentation'
+import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lang'
 import { COMPONENT_IDS } from '@/config/constant'
 import { setComponentId } from '@/core/common'
@@ -26,17 +25,16 @@ const HeaderItem = ({ id, label, isActive, onPress }: {
   isActive: boolean
   onPress: (id: ActiveId) => void
 }) => {
-  const theme = useTheme()
   // console.log(theme)
   const components = useMemo(() => (
     <TouchableOpacity style={styles.tabBtn} onPress={() => { !isActive && onPress(id) }}>
-      <Text
-        style={{ ...styles.tabBtnText, borderBottomColor: isActive ? theme['c-font'] : 'transparent' }}
-        color={isActive ? theme['c-font'] : theme['c-font-label']}
+      <ListText
+        className={isActive ? 'font-semibold' : 'text-muted-foreground/75'}
+        style={styles.tabBtnText}
         size={14}
-      >{label}</Text>
+      >{label}</ListText>
     </TouchableOpacity>
-  ), [isActive, theme, label, onPress, id])
+  ), [isActive, label, onPress, id])
 
   return components
 }
@@ -88,7 +86,6 @@ export default memo(({ componentId }: {
   const [activeId, setActiveId] = useState<ActiveId>('hot')
   const [musicInfo, setMusicInfo] = useState<LX.Music.MusicInfo | null>(getMusicInfo(playerState.playMusicInfo.musicInfo))
   const t = useI18n()
-  const theme = useTheme()
   const [total, setTotal] = useState({ hot: 0, new: 0 })
 
   useEffect(() => {
@@ -134,14 +131,14 @@ export default memo(({ componentId }: {
   const commentComponent = useMemo(() => {
     return (
       <View style={styles.container}>
-        <View style={{ ...styles.tabHeader, borderBottomColor: theme['c-border-background'], height: BAR_HEIGHT }}>
+        <View className="flex-row border-b border-border/20 bg-background" style={{ ...styles.tabHeader, height: BAR_HEIGHT }}>
           <View style={styles.left}>
             {tabs.map(({ id, label }) => <HeaderItem id={id} label={label} key={id} isActive={activeId == id} onPress={toggleTab} />)}
           </View>
           <View>
-            <TouchableOpacity onPress={refreshComment} style={{ ...styles.btn, width: BAR_HEIGHT }}>
-              <Icon name="available_updates" size={16} color={theme['c-font-label']} />
-            </TouchableOpacity>
+            <Button variant="ghost" size="icon" className="h-full w-9 rounded-none border-l border-border/20" accessibilityLabel={t('comment_title', { name: '', singer: '' })} onPress={refreshComment}>
+              <ListIcon name="available_updates" size={16} />
+            </Button>
           </View>
         </View>
         <PagerView
@@ -159,7 +156,7 @@ export default memo(({ componentId }: {
         </PagerView>
       </View>
     )
-  }, [activeId, musicInfo, onPageSelected, refreshComment, setHotTotal, setNewTotal, tabs, theme, toggleTab])
+  }, [activeId, musicInfo, onPageSelected, refreshComment, setHotTotal, setNewTotal, tabs, toggleTab, t])
 
   return (
     <PageContent>
@@ -172,7 +169,7 @@ export default memo(({ componentId }: {
               musicInfo.source == 'local'
                 ? (
                 <View style={{ ...styles.container, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text>{t('comment_not support')}</Text>
+                  <ListEmpty label={t('comment_not support')} />
                 </View>
                   )
                 : commentComponent

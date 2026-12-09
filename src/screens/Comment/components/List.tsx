@@ -1,13 +1,12 @@
 import { useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, type FlatListProps, RefreshControl, View } from 'react-native'
+import { FlatList, type FlatListProps, RefreshControl } from 'react-native'
 
 // import { useMusicList } from '@/store/list/hook'
 import CommentFloor from './CommentFloor'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { type Comment } from '../utils'
-import { useI18n } from '@/lang'
-import Text from '@/components/common/Text'
+import { ListStatusFooter } from '@/components/OnlineList/ListPresentation'
 
 type FlatListType = FlatListProps<Comment>
 
@@ -62,30 +61,13 @@ const List = forwardRef<ListType, ListProps>(({
       refreshing={status == 'refreshing'}
       onRefresh={onRefresh} />
   ), [status, onRefresh, theme])
-  const footerComponent = useMemo(() => {
-    let label: FooterLabel
-    switch (status) {
-      case 'refreshing': return undefined
-      case 'loading':
-        label = 'list_loading'
-        break
-      case 'end':
-        label = 'list_end'
-        break
-      case 'error':
-        label = 'list_error'
-        break
-      case 'idle':
-        label = null
-        break
-    }
-    return <Footer label={label} onLoadMore={onLoadMore} />
-  }, [onLoadMore, status])
+  const footerComponent = <ListStatusFooter status={status} empty={!currentList.length} onRetry={onLoadMore} />
 
   return (
     <FlatList
       ref={flatListRef}
       style={styles.list}
+      className="bg-background"
       data={currentList}
       onEndReachedThreshold={0.5}
       // maxToRenderPerBatch={4}
@@ -104,28 +86,6 @@ const List = forwardRef<ListType, ListProps>(({
   )
 })
 
-type FooterLabel = 'list_loading' | 'list_end' | 'list_error' | null
-const Footer = ({ label, onLoadMore }: {
-  label: FooterLabel
-  onLoadMore: () => void
-}) => {
-  const theme = useTheme()
-  const t = useI18n()
-  const handlePress = () => {
-    if (label != 'list_error') return
-    onLoadMore()
-  }
-  return (
-    label
-      ? (
-          <View>
-            <Text onPress={handlePress} style={styles.footer} color={theme['c-font-label']}>{t(label)}</Text>
-          </View>
-        )
-      : null
-  )
-}
-
 const styles = createStyle({
   container: {
     flex: 1,
@@ -135,10 +95,6 @@ const styles = createStyle({
     flexShrink: 1,
     paddingLeft: 15,
     paddingRight: 15,
-  },
-  footer: {
-    textAlign: 'center',
-    padding: 10,
   },
 })
 

@@ -1,13 +1,12 @@
-import { createStyle } from '@/utils/tools'
 import { View } from 'react-native'
 import PlayModeBtn from './PlayModeBtn'
 import MusicAddBtn from './MusicAddBtn'
 import DesktopLyricBtn from './DesktopLyricBtn'
 import CommentBtn from './CommentBtn'
 
-export default () => {
+export default function MoreBtn() {
   return (
-    <View style={styles.container}>
+    <View className="flex-row items-center justify-between px-2 pt-1">
       <DesktopLyricBtn />
       <MusicAddBtn />
       <PlayModeBtn />
@@ -15,16 +14,3 @@ export default () => {
     </View>
   )
 }
-
-
-const styles = createStyle({
-  container: {
-    // flexShrink: 0,
-    // flexGrow: 0,
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    // backgroundColor: 'rgba(0,0,0,0.1)',
-  },
-})

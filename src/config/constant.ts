@@ -2,38 +2,6 @@ export const HEADER_HEIGHT = 42
 export const LIST_ITEM_HEIGHT = 44
 export const LIST_SCROLL_POSITION_KEY = '__LIST_SCROLL_POSITION_KEY__'
 
-export interface PresetUserApiSource {
-  /** 预置音源标识，用于重新初始化时匹配 */
-  id: string
-  /** 展示名称 */
-  name: string
-  /** 脚本地址 */
-  url: string
-  /** 镜像地址，原始地址不可达时依次尝试 */
-  fallbackUrls: string[]
-}
-
-const presetSource = (folder: string, id: string, name: string): PresetUserApiSource => ({
-  id,
-  name,
-  url: `https://raw.githubusercontent.com/pdone/lx-music-source/main/${folder}/latest.js`,
-  fallbackUrls: [
-    `https://cdn.jsdelivr.net/gh/pdone/lx-music-source@main/${folder}/latest.js`,
-    `https://fastly.jsdelivr.net/gh/pdone/lx-music-source@main/${folder}/latest.js`,
-    `https://gcore.jsdelivr.net/gh/pdone/lx-music-source@main/${folder}/latest.js`,
-  ],
-})
-
-/** 预置音源列表，首次启动自动拉取，并可在设置页重新初始化 */
-export const PRESET_USER_API_SOURCES: PresetUserApiSource[] = [
-  presetSource('lx', 'lx', 'LX'),
-  presetSource('sixyin', 'sixyin', 'SixYin'),
-  presetSource('huibq', 'huibq', 'Huibq'),
-  presetSource('flower', 'flower', 'Flower'),
-  presetSource('ikun', 'ikun', 'ikun'),
-  presetSource('grass', 'grass', 'Grass'),
-]
-
 /** 弹窗遮罩颜色，与个人主页 bg-black/10 保持一致 */
 export const OVERLAY_COLOR = 'rgba(0, 0, 0, 0.10)'
 

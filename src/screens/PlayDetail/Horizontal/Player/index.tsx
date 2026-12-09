@@ -1,29 +1,16 @@
 import { memo } from 'react'
 import { View } from 'react-native'
-
-// import Title from './components/Title'
-import { createStyle } from '@/utils/tools'
+import { Separator } from '@/components/ui/separator'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import PlayInfo from './PlayInfo'
 import ControlBtn from './ControlBtn'
-import { marginLeftRaw } from '../constant'
 
-
-export default memo(() => {
+export default memo(function Player() {
   return (
-    <View style={styles.container} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_player}>
-      <ControlBtn />
+    <View className="shrink-0 gap-1 px-4 pb-2" nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_player}>
+      <Separator className="opacity-30" />
       <PlayInfo />
+      <ControlBtn />
     </View>
   )
-})
-
-const styles = createStyle({
-  container: {
-    flexShrink: 0,
-    flexGrow: 1,
-    marginLeft: marginLeftRaw,
-    // paddingRight: 15,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
-  },
 })

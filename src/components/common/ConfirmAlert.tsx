@@ -1,6 +1,7 @@
 import { forwardRef, useImperativeHandle, useRef } from 'react'
 import { View, ScrollView } from 'react-native'
 import Dialog, { type DialogType } from './Dialog'
+import { Separator } from '@/components/ui/separator'
 import ButtonPrimary from './ButtonPrimary'
 import { createStyle } from '@/utils/tools'
 import { useI18n } from '@/lang/index'
@@ -8,24 +9,20 @@ import Text from './Text'
 
 const styles = createStyle({
   main: {
-    // flexGrow: 0,
     flexShrink: 1,
-    marginTop: 15,
-    marginLeft: 5,
-    marginRight: 5,
-    marginBottom: 25,
+    marginTop: 16,
+    marginBottom: 8,
   },
   content: {
     flexGrow: 0,
-    paddingLeft: 10,
-    paddingRight: 10,
+    paddingHorizontal: 16,
   },
   btns: {
     flexDirection: 'row',
     justifyContent: 'center',
-    paddingLeft: 15,
-    paddingRight: 15,
-    paddingBottom: 15,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 16,
     gap: 10,
   },
   btnsDirection: {},
@@ -104,6 +101,7 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(({
           {children ?? <Text>{text}</Text>}
         </ScrollView>
       </View>
+      <Separator className="opacity-30" />
       <View style={{ ...styles.btns, ...(reverseBtn ? styles.btnsReversedDirection : styles.btnsDirection) }}>
         <ButtonPrimary variant="outline" style={styles.btn} onPress={handleCancel}>
           {cancelText || t('cancel')}

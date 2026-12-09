@@ -2,6 +2,8 @@ import { forwardRef, useImperativeHandle, useState } from 'react'
 import { View, ScrollView } from 'react-native'
 
 import { createStyle } from '@/utils/tools'
+import { ListEmpty } from '@/components/OnlineList/ListPresentation'
+import { useI18n } from '@/lang'
 import { type Position } from './ListMenu'
 import ListItem, { type ListItemProps } from './ListItem'
 import { type BoardItem } from '@/store/leaderboard/state'
@@ -16,6 +18,7 @@ export interface ListType {
 }
 
 export default forwardRef<ListType, ListProps>(({ onBoundChange, onShowMenu }, ref) => {
+  const t = useI18n()
   const [activeId, setActiveId] = useState('')
   const [longPressIndex, setLongPressIndex] = useState(-1)
   const [list, setList] = useState<BoardItem[]>([])
@@ -41,10 +44,10 @@ export default forwardRef<ListType, ListProps>(({ onBoundChange, onShowMenu }, r
   }
 
   return (
-    <ScrollView style={styles.scrollView} keyboardShouldPersistTaps={'always'}>
+    <ScrollView className="bg-background" style={styles.scrollView} keyboardShouldPersistTaps={'always'}>
       <View>
         {
-          list.map((item, index) => {
+          list.length ? list.map((item, index) => {
             return (
               <ListItem
                 key={item.id}
@@ -56,7 +59,7 @@ export default forwardRef<ListType, ListProps>(({ onBoundChange, onShowMenu }, r
                 onBoundChange={handleBoundChange}
               />
             )
-          })
+          }) : <ListEmpty label={t('no_item')} icon="leaderboard" />
         }
       </View>
     </ScrollView>

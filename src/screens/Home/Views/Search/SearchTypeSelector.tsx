@@ -1,18 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ScrollView, TouchableOpacity } from 'react-native'
-
+import { ScrollView } from 'react-native'
+import { Button } from '@/components/ui/button'
+import Text from '@/components/common/Text'
 import { createStyle } from '@/utils/tools'
 import { type SearchType } from '@/store/search/state'
 import { useI18n } from '@/lang'
-import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { getSearchSetting } from '@/utils/data'
-import { BorderWidths } from '@/theme'
 
-const SEARCH_TYPE_LIST = [
-  'music',
-  'songlist',
-] as const
+const SEARCH_TYPE_LIST = ['music', 'songlist'] as const
 
 export default () => {
   const t = useI18n()
@@ -35,50 +31,29 @@ export default () => {
   }
 
   return (
-    <ScrollView style={styles.container} keyboardShouldPersistTaps={'always'} horizontal={true}>
-      {
-        list.map(t => (
-          <TouchableOpacity style={styles.button} onPress={() => { handleTypeChange(t.id) }} key={t.id}>
-            <Text
-              style={{ ...styles.buttonText, borderBottomColor: type == t.id ? theme['c-font'] : 'transparent', fontWeight: type == t.id ? '600' : '400' }}
-              size={14}
-              color={type == t.id ? theme['c-font'] : theme['c-font-label']}
-            >{t.label}</Text>
-          </TouchableOpacity>
-        ))
-      }
+    <ScrollView style={styles.container} contentContainerStyle={styles.tabs} keyboardShouldPersistTaps="always" horizontal showsHorizontalScrollIndicator={false}>
+      {list.map(({ id, label }) => {
+        const selected = type == id
+        return (
+          <Button
+            key={id}
+            variant="ghost"
+            role="tab"
+            accessibilityState={{ selected }}
+            className="h-auto min-h-12 rounded-none border-b-2 px-3 shadow-none"
+            style={{ borderBottomColor: selected ? theme['c-font'] : 'transparent' }}
+            onPress={() => { handleTypeChange(id) }}
+          >
+            <Text style={selected ? styles.selected : undefined} size={14} color={theme['c-font']}>{label}</Text>
+          </Button>
+        )
+      })}
     </ScrollView>
   )
 }
 
 const styles = createStyle({
-  container: {
-    height: '100%',
-    flexGrow: 0,
-    flexShrink: 1,
-    // paddingLeft: 5,
-    // paddingRight: 5,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
-  },
-  button: {
-    // height: 38,
-    // lineHeight: 38,
-    justifyContent: 'center',
-    paddingLeft: 8,
-    paddingRight: 8,
-    // width: 80,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
-  },
-  buttonText: {
-    // height: 38,
-    // lineHeight: 38,
-    textAlign: 'center',
-    paddingLeft: 2,
-    paddingRight: 2,
-    // paddingTop: 10,
-    paddingTop: 3,
-    paddingBottom: 3,
-    borderBottomWidth: BorderWidths.normal3,
-    // width: 80,
-  },
+  container: { flexGrow: 0, flexShrink: 1 },
+  tabs: { alignItems: 'stretch' },
+  selected: { fontWeight: '600' },
 })

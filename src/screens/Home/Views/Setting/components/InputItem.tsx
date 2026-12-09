@@ -1,24 +1,20 @@
 import { memo, useState, useEffect, useRef } from 'react'
+import { Keyboard, View, type TextInputProps } from 'react-native'
 
-import { StyleSheet, View, Keyboard } from 'react-native'
-import type { InputType, InputProps } from '@/components/common/Input'
-import Input from '@/components/common/Input'
-import { useTheme } from '@/store/theme/hook'
-import Text from '@/components/common/Text'
+import { Input } from '@/components/ui/input'
+import { Text } from '@/components/ui/text'
 
-
-export interface InputItemProps extends InputProps {
+export interface InputItemProps extends TextInputProps {
   value: string
   label: string
-  onChanged: (text: string, callback: (vlaue: string) => void) => void
+  onChanged: (text: string, callback: (value: string) => void) => void
 }
 
 export default memo(({ value, label, onChanged, ...props }: InputItemProps) => {
   const [text, setText] = useState(value)
   const textRef = useRef(value)
   const isMountRef = useRef(false)
-  const inputRef = useRef<InputType>(null)
-  const theme = useTheme()
+  const isFocusedRef = useRef(false)
   const saveValue = () => {
     onChanged?.(text, (value: string) => {
       if (!isMountRef.current) return
@@ -35,7 +31,7 @@ export default memo(({ value, label, onChanged, ...props }: InputItemProps) => {
   }, [])
   useEffect(() => {
     const handleKeyboardDidHide = () => {
-      if (!inputRef.current?.isFocused()) return
+      if (!isFocusedRef.current) return
       onChanged?.(textRef.current, value => {
         if (!isMountRef.current) return
         const newValue = String(value)
@@ -44,10 +40,7 @@ export default memo(({ value, label, onChanged, ...props }: InputItemProps) => {
       })
     }
     const keyboardDidHide = Keyboard.addListener('keyboardDidHide', handleKeyboardDidHide)
-
-    return () => {
-      keyboardDidHide.remove()
-    }
+    return () => { keyboardDidHide.remove() }
   }, [onChanged])
   useEffect(() => {
     if (value != text) {
@@ -57,40 +50,30 @@ export default memo(({ value, label, onChanged, ...props }: InputItemProps) => {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value])
-  const handleSetSelectMode = (text: string) => {
-    setText(text)
-    textRef.current = text
+  const handleSetSelectMode = (nextText: string) => {
+    setText(nextText)
+    textRef.current = nextText
   }
   return (
-    <View style={{ ...styles.container, borderBottomColor: theme['c-border-background'] }}>
-      <Text style={styles.label} size={14}>{label}</Text>
+    <View className="border-b border-black/10 py-2.5 dark:border-white/15">
+      <Text className="mb-2 text-sm text-black dark:text-white">{label}</Text>
       <Input
+        accessibilityLabel={label}
+        autoCapitalize="none"
+        autoComplete="off"
+        className="max-w-[300px] rounded-none border-black/20 bg-white text-black shadow-none dark:border-white/25 dark:bg-black dark:text-white"
         value={text}
-        ref={inputRef}
         onChangeText={handleSetSelectMode}
-        style={{ ...styles.input, backgroundColor: theme['c-primary-input-background'] }}
         {...props}
-        onBlur={saveValue}
-       />
+        onFocus={(event) => {
+          isFocusedRef.current = true
+          props.onFocus?.(event)
+        }}
+        onBlur={() => {
+          isFocusedRef.current = false
+          saveValue()
+        }}
+      />
     </View>
   )
-})
-
-const styles = StyleSheet.create({
-  container: {
-    paddingVertical: 11,
-    borderBottomWidth: 1,
-  },
-  label: {
-    marginBottom: 2,
-  },
-  input: {
-    backgroundColor: 'rgba(0,0,0,0.2)',
-    flexGrow: 1,
-    flexShrink: 1,
-    borderRadius: 0,
-    // paddingTop: 3,
-    // paddingBottom: 3,
-    maxWidth: 300,
-  },
 })

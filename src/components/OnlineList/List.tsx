@@ -11,8 +11,7 @@ import type { SelectMode } from './MultipleModeBar'
 import { useTheme } from '@/store/theme/hook'
 import settingState from '@/store/setting/state'
 import { MULTI_SELECT_BAR_HEIGHT } from './MultipleModeBar'
-import { useI18n } from '@/lang'
-import Text from '@/components/common/Text'
+import { ListStatusFooter } from '@/components/OnlineList/ListPresentation'
 import { handlePlay } from './listAction'
 import { useSettingValue } from '@/store/setting/hook'
 
@@ -30,7 +29,8 @@ export interface ListProps {
   onLoadMore: () => void
   onPlayList?: (index: number) => void
   progressViewOffset?: number
-  ListHeaderComponent?: FlatListType['ListEmptyComponent']
+  ListHeaderComponent?: FlatListType['ListHeaderComponent']
+  ListEmptyComponent?: FlatListType['ListEmptyComponent']
   checkHomePagerIdle: boolean
   rowType?: RowInfoType
 }
@@ -55,6 +55,7 @@ const List = forwardRef<ListType, ListProps>(({
   onPlayList,
   progressViewOffset,
   ListHeaderComponent,
+  ListEmptyComponent,
   checkHomePagerIdle,
   rowType,
 }, ref) => {
@@ -214,36 +215,19 @@ const List = forwardRef<ListType, ListProps>(({
       refreshing={status == 'refreshing'}
       onRefresh={onRefresh} />
   ), [status, onRefresh, theme])
-  const footerComponent = useMemo(() => {
-    let label: FooterLabel
-    switch (status) {
-      case 'refreshing': return undefined
-      case 'loading':
-        label = 'list_loading'
-        break
-      case 'end':
-        label = 'list_end'
-        break
-      case 'error':
-        label = 'list_error'
-        break
-      case 'idle':
-        label = null
-        break
-    }
-    return (
-      <View style={{ width: '100%', paddingBottom: visibleMultiSelect ? MULTI_SELECT_BAR_HEIGHT : 0 }} >
-        <Footer label={label} onLoadMore={onLoadMore} />
-      </View>
-    )
-  }, [onLoadMore, status, visibleMultiSelect])
+  const footerComponent = (
+    <View style={{ paddingBottom: visibleMultiSelect ? MULTI_SELECT_BAR_HEIGHT : 0 }}>
+      <ListStatusFooter status={status} empty={!currentList.length} onRetry={onLoadMore} />
+    </View>
+  )
 
   return (
     <FlatList
       ref={flatListRef}
       style={styles.list}
+      className="bg-background"
       data={currentList}
-      numColumns={rowInfo.current.rowNum}
+      numColumns={rowInfo.current.rowNum ?? 1}
       horizontal={false}
       maxToRenderPerBatch={4}
       // updateCellsBatchingPeriod={80}
@@ -262,33 +246,12 @@ const List = forwardRef<ListType, ListProps>(({
       onEndReached={handleLoadMore}
       progressViewOffset={progressViewOffset}
       ListHeaderComponent={ListHeaderComponent}
+      ListEmptyComponent={ListEmptyComponent}
       refreshControl={refreshControl}
       ListFooterComponent={footerComponent}
     />
   )
 })
-
-type FooterLabel = 'list_loading' | 'list_end' | 'list_error' | null
-const Footer = ({ label, onLoadMore }: {
-  label: FooterLabel
-  onLoadMore: () => void
-}) => {
-  const theme = useTheme()
-  const t = useI18n()
-  const handlePress = () => {
-    if (label != 'list_error') return
-    onLoadMore()
-  }
-  return (
-    label
-      ? (
-          <View>
-            <Text onPress={handlePress} style={styles.footer} color={theme['c-font-label']}>{t(label)}</Text>
-          </View>
-        )
-      : null
-  )
-}
 
 const styles = createStyle({
   container: {
@@ -297,10 +260,6 @@ const styles = createStyle({
   list: {
     flexGrow: 1,
     flexShrink: 1,
-  },
-  footer: {
-    textAlign: 'center',
-    padding: 10,
   },
 })
 

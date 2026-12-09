@@ -1,56 +1,40 @@
-import { memo } from 'react'
-import { ScrollView } from 'react-native'
+import { useRef } from 'react'
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native'
 
-import Basic from '../settings/Basic'
-import Appearance from '../settings/Appearance'
-import Player from '../settings/Player'
-import LyricDesktop from '../settings/LyricDesktop'
-import Search from '../settings/Search'
-import List from '../settings/List'
-import Download from '../settings/Download'
-import Source from '../settings/Source'
-import Backup from '../settings/Backup'
-import Other from '../settings/Other'
-import { createStyle } from '@/utils/tools'
-import { SETTING_SCREENS, type SettingScreenIds } from '../Main'
-
-
-const styles = createStyle({
-  list: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 8,
-    paddingTop: 16,
-    paddingBottom: 16,
-  },
-})
-
-const ListItem = memo(({
-  id,
-}: { id: SettingScreenIds }) => {
-  switch (id) {
-    case 'appearance': return <Appearance />
-    case 'player': return <Player />
-    case 'lyric_desktop': return <LyricDesktop />
-    case 'search': return <Search />
-    case 'list': return <List />
-    case 'download': return <Download />
-    case 'source': return <Source />
-    case 'backup': return <Backup />
-    case 'other': return <Other />
-    case 'basic': return <Basic />
-  }
-}, () => true)
+import { Separator } from '@/components/ui/separator'
+import { useBgPic } from '@/store/common/hook'
+import NavList from './NavList'
+import { SettingSection, SETTING_SCREENS, type SettingScreenIds } from '../Main'
 
 export default () => {
+  const bgPic = useBgPic()
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const sectionOffsets = useRef<Partial<Record<SettingScreenIds, number>>>({})
+
+  const scrollToSection = (id: SettingScreenIds) => {
+    const y = sectionOffsets.current[id]
+    if (y != null) scrollRef.current?.scrollTo({ y, animated: true })
+  }
+
   return (
-    <ScrollView
-      style={styles.list}
-      keyboardShouldPersistTaps={'always'}
-      contentContainerStyle={styles.content}
-    >
-      {SETTING_SCREENS.map(id => <ListItem key={id} id={id} />)}
-    </ScrollView>
+    <View className={bgPic ? 'flex-1' : 'flex-1 bg-white dark:bg-black'}>
+      <NavList onChangeId={scrollToSection} />
+      <Separator className="bg-black/15 dark:bg-white/20" />
+      <ScrollView
+        ref={scrollRef}
+        keyboardShouldPersistTaps="always"
+        contentContainerStyle={styles.content}
+      >
+        {SETTING_SCREENS.map(id => (
+          <View key={id} onLayout={({ nativeEvent }) => { sectionOffsets.current[id] = nativeEvent.layout.y }}>
+            <SettingSection id={id} />
+          </View>
+        ))}
+      </ScrollView>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  content: { paddingHorizontal: 16, paddingTop: 14 },
+})

@@ -1,12 +1,11 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useMemo, useRef } from 'react'
 
 import { View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
 import CheckBoxItem from '../../components/CheckBoxItem'
-import { confirmDialog, createStyle, toast } from '@/utils/tools'
+import { createStyle } from '@/utils/tools'
 import { setApiSource } from '@/core/apiSource'
-import { initPresetUserApis } from '@/core/presetUserApi'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { useStatus, useUserApiList } from '@/store/userApi'
@@ -51,12 +50,11 @@ export default memo(() => {
   const setApiSourceId = useCallback((id: string) => {
     setApiSource(id)
   }, [])
-  const userApiListRaw = useUserApiList()
+  const userApiList = useUserApiList()
   const apiStatus = useStatus()
   const apiSourceSetting = useSettingValue('common.apiSource')
-  const [reinitBusy, setReinitBusy] = useState(false)
 
-  const { presetList, customList } = useMemo(() => {
+  const apiList = useMemo(() => {
     const getApiStatus = () => {
       let status
       if (apiStatus.status) status = t('setting_basic_source_status_success')
@@ -65,7 +63,8 @@ export default memo(() => {
 
       return status
     }
-    const mapApi = (api: LX.UserApi.UserApiInfo) => {
+
+    return userApiList.map(api => {
       const statusLabel = api.id == apiSourceSetting ? `[${getApiStatus()}]` : ''
       return {
         id: api.id,
@@ -73,65 +72,25 @@ export default memo(() => {
         desc: [/^\d/.test(api.version) ? `v${api.version}` : api.version].filter(Boolean).join(', '),
         statusLabel,
       }
-    }
-    return {
-      presetList: userApiListRaw.filter(api => !!api.isPreset).map(mapApi),
-      customList: userApiListRaw.filter(api => !api.isPreset).map(mapApi),
-    }
-  }, [userApiListRaw, apiStatus, apiSourceSetting, t])
+    })
+  }, [userApiList, apiStatus, apiSourceSetting, t])
 
   const modalRef = useRef<UserApiEditModalType>(null)
   const handleShow = () => {
     modalRef.current?.show()
   }
 
-  const handleReinit = () => {
-    if (reinitBusy) return
-    void confirmDialog({
-      title: t('dialog_title_preset_source_reinit'),
-      message: t('setting_basic_source_reinit_confirm'),
-      confirmButtonText: t('setting_basic_source_reinit_btn'),
-    }).then(confirmed => {
-      if (!confirmed) return
-      setReinitBusy(true)
-      toast(t('setting_basic_source_reinit_tip'), 'long')
-      void initPresetUserApis(true).then(result => {
-        setReinitBusy(false)
-        if (result.success == result.total) {
-          toast(t('setting_basic_source_reinit_success'))
-        } else if (result.success == 0) {
-          toast(t('setting_basic_source_reinit_failed'), 'long')
-        } else {
-          toast(t('setting_basic_source_reinit_partial', { name: result.failed.join(', ') }), 'long')
-        }
-      }).catch(() => {
-        setReinitBusy(false)
-        toast(t('setting_basic_source_reinit_failed'), 'long')
-      })
-    })
-  }
-
   return (
     <View>
-      <SubTitle title={t('setting_basic_source_preset')}>
-        <Text style={styles.groupTip} color={theme['c-500']} size={12}>
-          {t('setting_basic_source_preset_tip')}
-        </Text>
-        <View style={styles.list}>
-          {
-            presetList.map(({ id, name, desc, statusLabel }) => <Item name={name} desc={desc} statusLabel={statusLabel} id={id} key={id} change={setApiSourceId} />)
-          }
-        </View>
-        <View style={styles.btn}>
-          <Button disabled={reinitBusy} onPress={handleReinit}>
-            {reinitBusy ? t('setting_basic_source_status_initing') : t('setting_basic_source_reinit_btn')}
-          </Button>
-        </View>
-      </SubTitle>
       <SubTitle title={t('setting_basic_source_custom')}>
         <View style={styles.list}>
           {
-            customList.map(({ id, name, desc, statusLabel }) => <Item name={name} desc={desc} statusLabel={statusLabel} id={id} key={id} change={setApiSourceId} />)
+            apiList.map(({ id, name, desc, statusLabel }) => <Item name={name} desc={desc} statusLabel={statusLabel} id={id} key={id} change={setApiSourceId} />)
+          }
+          {
+            apiList.length
+              ? null
+              : <Text style={styles.groupTip} color={theme['c-500']} size={12}>{t('setting_basic_source_empty_tip')}</Text>
           }
         </View>
         <View style={styles.btn}>

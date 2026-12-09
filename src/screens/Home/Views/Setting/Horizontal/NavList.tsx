@@ -1,50 +1,14 @@
-import { memo, useRef, useState } from 'react'
-import { View, TouchableOpacity, FlatList, type FlatListProps } from 'react-native'
+import { useState } from 'react'
+import { ScrollView, StyleSheet } from 'react-native'
 
-import { useTheme } from '@/store/theme/hook'
-import { createStyle } from '@/utils/tools'
-import Text from '@/components/common/Text'
-import { scaleSizeH } from '@/utils/pixelRatio'
-import { SETTING_SCREENS, type SettingScreenIds } from '../Main'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { useI18n } from '@/lang'
+import { SETTING_SCREENS, type SettingScreenIds } from '../Main'
 
-type FlatListType = FlatListProps<SettingScreenIds>
-
-const ListItem = memo(({ id, activeId, onPress }: {
-  onPress: (item: SettingScreenIds) => void
-  activeId: string
-  id: SettingScreenIds
-}) => {
-  const theme = useTheme()
+export default ({ onChangeId }: { onChangeId: (id: SettingScreenIds) => void }) => {
+  const [activeId, setActiveId] = useState(() => SETTING_SCREENS.find(id => id === global.lx.settingActiveId) ?? 'basic')
   const t = useI18n()
-  const itemHeight = scaleSizeH(48)
-
-  const active = activeId == id
-
-  const handlePress = () => {
-    onPress(id)
-  }
-
-  return (
-    <View style={{ ...styles.listItem, height: itemHeight, borderBottomColor: theme['c-border-background'], backgroundColor: active ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)' }}>
-      <TouchableOpacity style={styles.listName} onPress={handlePress}>
-        <Text numberOfLines={1} size={14} style={active ? styles.listNameActive : undefined}>{t(`setting_${id}`)}</Text>
-      </TouchableOpacity>
-    </View>
-  )
-}, (prevProps, nextProps) => {
-  return !!(prevProps.id === nextProps.id &&
-    prevProps.activeId != nextProps.id &&
-    nextProps.activeId != nextProps.id
-  )
-})
-
-
-export default ({ onChangeId }: {
-  onChangeId: (id: SettingScreenIds) => void
-}) => {
-  const flatListRef = useRef<FlatList>(null)
-  const [activeId, setActiveId] = useState(global.lx.settingActiveId)
 
   const handleChangeId = (id: SettingScreenIds) => {
     onChangeId(id)
@@ -52,63 +16,30 @@ export default ({ onChangeId }: {
     global.lx.settingActiveId = id
   }
 
-  const renderItem: FlatListType['renderItem'] = ({ item, index }) => (
-    <ListItem
-      key={item}
-      id={item}
-      activeId={activeId}
-      onPress={handleChangeId}
-    />
-  )
-  const getkey: FlatListType['keyExtractor'] = item => item
-  const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
-    const itemHeight = scaleSizeH(48)
-    return { length: itemHeight, offset: itemHeight * index, index }
-  }
-
   return (
-    <FlatList
-      ref={flatListRef}
-      style={styles.container}
-      data={SETTING_SCREENS}
-      maxToRenderPerBatch={9}
-      // updateCellsBatchingPeriod={80}
-      windowSize={9}
-      removeClippedSubviews={true}
-      initialNumToRender={18}
-      renderItem={renderItem}
-      keyExtractor={getkey}
-      // extraData={activeIndex}
-      getItemLayout={getItemLayout}
-    />
+    <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={styles.content}>
+      {SETTING_SCREENS.map(id => {
+        const active = activeId === id
+        return (
+          <Button
+            key={id}
+            variant={active ? 'default' : 'ghost'}
+            accessibilityState={{ selected: active }}
+            className={active
+              ? 'h-auto min-h-10 justify-start rounded-none bg-black px-3 shadow-none dark:bg-white'
+              : 'h-auto min-h-10 justify-start rounded-none px-3 shadow-none active:bg-black/10 dark:active:bg-white/15'}
+            onPress={() => { handleChangeId(id) }}
+          >
+            <Text className={active ? 'shrink text-white dark:text-black' : 'shrink text-black dark:text-white'}>
+              {t(`setting_${id}`)}
+            </Text>
+          </Button>
+        )
+      })}
+    </ScrollView>
   )
 }
 
-
-const styles = createStyle({
-  container: {
-    flexShrink: 1,
-    flexGrow: 0,
-  },
-  // listContainer: {
-  //   // borderBottomWidth: BorderWidths.normal2,
-  // },
-
-  listItem: {
-    height: 'auto',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-  },
-  listName: {
-    height: '100%',
-    justifyContent: 'center',
-    flexGrow: 1,
-    flexShrink: 1,
-  },
-  listNameActive: {
-    fontWeight: '600',
-  },
+const styles = StyleSheet.create({
+  content: { gap: 4, padding: 8 },
 })
-

@@ -485,6 +485,19 @@ export const getUserApiList = async() => queueUserApiTask(async() => {
       updated = true
     }
   }
+
+  // 清理旧版本从远端预置源（pdone/lx-music-source）自动导入的音源，
+  // 本版本不再内置或自动拉取任何音源，仅保留用户手动导入的自定义源。
+  const legacyPresetIds = userApis
+    .filter(api => (api as { isPreset?: boolean }).isPreset === true)
+    .map(api => api.id)
+  if (legacyPresetIds.length) {
+    const removeIds = new Set(legacyPresetIds)
+    userApis = userApis.filter(api => !removeIds.has(api.id))
+    await removeDataMultiple(legacyPresetIds.map(id => `${userApiPrefix}${id}`))
+    updated = true
+  }
+
   if (updated) await saveData(userApiPrefix, userApis)
 
   return [...userApis]
@@ -523,10 +536,6 @@ const matchInfo = (scriptInfo: string) => {
   return infos as Record<keyof typeof INFO_NAMES, string>
 }
 export interface AddUserApiOptions {
-  /** 是否为应用预置音源 */
-  isPreset?: boolean
-  /** 预置音源标识 */
-  presetId?: string
   /** 覆盖脚本自带名称 */
   name?: string
 }
@@ -543,12 +552,6 @@ export const addUserApi = async(script: string, options: AddUserApiOptions = {})
     id: `user_api_${Math.random().toString().substring(2, 5)}_${Date.now()}`,
     ...scriptInfo,
     allowShowUpdateAlert: true,
-    ...(options.isPreset
-      ? {
-          isPreset: true,
-          presetId: options.presetId,
-        }
-      : {}),
   }
   userApis.push(apiInfo)
   await saveDataMultiple([

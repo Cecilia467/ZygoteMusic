@@ -1,4 +1,5 @@
 import { memo, useEffect, useState } from 'react'
+import { ScopedTheme } from 'uniwind'
 
 import themeState, { ThemeContext } from '../theme/state'
 
@@ -22,7 +23,9 @@ export default memo(({ children }: {
 
   return (
     <ThemeContext.Provider value={theme}>
-      {children}
+      <ScopedTheme theme={theme.isDark ? 'dark' : 'light'}>
+        {children}
+      </ScopedTheme>
     </ThemeContext.Provider>
   )
 })

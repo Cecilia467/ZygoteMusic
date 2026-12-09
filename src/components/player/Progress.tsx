@@ -1,166 +1,68 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { View, PanResponder } from 'react-native'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { PanResponder, StyleSheet, View } from 'react-native'
 import { useDrag } from '@/utils/hooks'
-import { createStyle } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
-// import { scaleSizeW } from '@/utils/pixelRatio'
-// import { AppColors } from '@/theme'
 
-
-const DefaultBar = memo(() => {
-  // const theme = useTheme()
-
-  return <View style={{
-    ...styles.progressBar,
-    // backgroundColor: theme['c-primary-light-200-alpha-900'],
-    position: 'absolute',
-    width: '100%',
-    left: 0,
-    top: 0,
-  }}></View>
-})
-
-const BufferedBar = memo(({ progress }: { progress: number }) => {
-  // console.log(bufferedProgress)
-  const theme = useTheme()
-  return <View style={{ ...styles.progressBar, backgroundColor: theme['c-primary-light-600-alpha-900'], position: 'absolute', width: `${progress * 100}%`, left: 0, top: 0 }}></View>
-})
-
-const PreassBar = memo(({ onDragState, setDragProgress, onSetProgress }: {
-  onDragState: (drag: boolean) => void
-  setDragProgress: (progress: number) => void
-  onSetProgress: (progress: number) => void
-}) => {
-  const {
-    onLayout,
-    onDragStart,
-    onDragEnd,
-    onDrag,
-  } = useDrag(onSetProgress, onDragState, setDragProgress)
-  // const handlePress = useCallback((event: GestureResponderEvent) => {
-  //   onPress(event.nativeEvent.locationX)
-  // }, [onPress])
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponderCapture: (evt, gestureState) => true,
-      onMoveShouldSetPanResponderCapture: (evt, gestureState) => true,
-
-      // onMoveShouldSetPanResponder: () => true,
-      onPanResponderMove: (evt, gestureState) => {
-        onDrag(gestureState.dx)
-      },
-      onPanResponderGrant: (evt, gestureState) => {
-        // console.log(evt.nativeEvent.locationX, gestureState)
-        onDragStart(gestureState.dx, evt.nativeEvent.locationX)
-      },
-      onPanResponderRelease: () => {
-        onDragEnd()
-      },
-      // onPanResponderTerminate: (evt, gestureState) => {
-      //   onDragEnd()
-      // },
-    }),
-  ).current
-
-  return <View onLayout={onLayout} style={styles.pressBar} {...panResponder.panHandlers} />
-})
-
-
-export const ProgressPlain = ({ progress, duration, buffered, paddingTop }: {
+interface ProgressProps {
   progress: number
   duration: number
   buffered: number
-  paddingTop?: number
-}) => {
-  // const { progress } = usePlayTimeBuffer()
-  const theme = useTheme()
-  // console.log(progress)
-  const progressStr: `${number}%` = `${progress * 100}%`
+  full?: boolean
+}
 
-  const durationRef = useRef(duration)
-  useEffect(() => {
-    durationRef.current = duration
-  }, [duration])
+const width = (fraction: number): `${number}%` => `${(Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0) * 100}%`
 
+function Track({ buffered, progress, preview, full }: Pick<ProgressProps, 'buffered' | 'progress' | 'full'> & { preview?: number }) {
   return (
-    <View style={{ ...styles.progress, paddingTop }}>
-      <View style={{ flex: 1 }}>
-        <DefaultBar />
-        <BufferedBar progress={buffered} />
-        <View style={{ ...styles.progressBar, backgroundColor: theme['c-primary-alpha-900'], width: progressStr, position: 'absolute', left: 0, top: 0 }} />
-      </View>
-      <View style={styles.pressBar} />
+    <View className={full ? 'mx-1.5 h-0.5' : 'h-0.5'} pointerEvents="none">
+      <View className="absolute inset-0 bg-foreground opacity-20" />
+      <View className="absolute inset-y-0 left-0 bg-foreground opacity-50" style={{ width: width(buffered) }} />
+      <View className="absolute inset-y-0 left-0 bg-foreground" style={{ width: width(progress), opacity: preview == null ? 1 : 0.45 }} />
+      {preview != null && <View className="absolute inset-y-0 left-0 bg-foreground" style={{ width: width(preview) }} />}
+      {full && <View className="absolute -top-1 size-2.5 bg-foreground" style={{ left: width(preview ?? progress), marginLeft: -5 }} />}
     </View>
   )
 }
 
-const Progress = ({ progress, duration, buffered, paddingTop }: {
-  progress: number
-  duration: number
-  buffered: number
-  paddingTop?: number
-}) => {
-  // const { progress } = usePlayTimeBuffer()
-  const theme = useTheme()
-  const [draging, setDraging] = useState(false)
+export function ProgressPlain({ progress, buffered, full }: ProgressProps) {
+  return (
+    <View className={full ? 'h-7 justify-center' : 'h-3 justify-center'}>
+      <Track buffered={buffered} progress={progress} full={full} />
+    </View>
+  )
+}
+
+export default function Progress({ progress, duration, buffered, full }: ProgressProps) {
+  const [dragging, setDragging] = useState(false)
   const [dragProgress, setDragProgress] = useState(0)
-  // console.log(progress)
-  const progressStr: `${number}%` = `${progress * 100}%`
-
   const durationRef = useRef(duration)
   useEffect(() => {
     durationRef.current = duration
   }, [duration])
-  const onSetProgress = useCallback((progress: number) => {
-    global.app_event.setProgress(progress * durationRef.current)
+
+  const seek = useCallback((fraction: number) => {
+    if (Number.isFinite(fraction) && durationRef.current > 0) global.app_event.setProgress(fraction * durationRef.current)
   }, [])
+  const { onLayout, onDragStart, onDrag, onDragEnd } = useDrag(seek, setDragging, setDragProgress)
+  const panResponder = useRef(PanResponder.create({
+    onStartShouldSetPanResponderCapture: () => true,
+    onMoveShouldSetPanResponderCapture: () => true,
+    onPanResponderGrant: (event, gesture) => { onDragStart(gesture.dx, event.nativeEvent.locationX) },
+    onPanResponderMove: (_event, gesture) => { onDrag(gesture.dx) },
+    onPanResponderRelease: onDragEnd,
+    onPanResponderTerminate: () => { setDragging(false) },
+  })).current
 
   return (
-    <View style={{ ...styles.progress, paddingTop }}>
-      <View style={{ flex: 1 }}>
-        <DefaultBar />
-        <BufferedBar progress={buffered} />
-        {
-          draging
-            ? (
-                <>
-                  <View style={{ ...styles.progressBar, backgroundColor: theme['c-primary-light-200-alpha-900'], width: progressStr, position: 'absolute', left: 0, top: 0 }} />
-                  <View style={{ ...styles.progressBar, backgroundColor: theme['c-primary-light-100-alpha-800'], width: `${dragProgress * 100}%`, position: 'absolute', left: 0, top: 0 }} />
-                </>
-              ) : (
-                <View style={{ ...styles.progressBar, backgroundColor: theme['c-primary-alpha-900'], width: progressStr, position: 'absolute', left: 0, top: 0 }} />
-              )
-        }
-      </View>
-      <PreassBar onDragState={setDraging} setDragProgress={setDragProgress} onSetProgress={onSetProgress} />
-      {/* <View style={{ ...styles.progressBar, height: '100%', width: progressStr }}><Pressable style={styles.progressDot}></Pressable></View> */}
+    <View className={full ? 'h-7 justify-center' : 'h-5 justify-center'}>
+      <Track buffered={buffered} progress={progress} preview={dragging ? dragProgress : undefined} full={full} />
+      <View style={[StyleSheet.absoluteFill, full && styles.fullTouchArea]} onLayout={onLayout} {...panResponder.panHandlers} />
     </View>
   )
 }
 
-
-// const progressContentPadding = 9
-// const progressHeight = 3
-const styles = createStyle({
-  progress: {
-    flex: 1,
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-    zIndex: 1,
-  },
-  progressBar: {
-    height: '100%',
-    borderRadius: 0,
-  },
-  pressBar: {
-    position: 'absolute',
-    // backgroundColor: 'rgba(0,0,0,0.5)',
-    left: 0,
-    top: 0,
-    // height: progressContentPadding * 2 + progressHeight,
-    height: '100%',
-    width: '100%',
+const styles = StyleSheet.create({
+  fullTouchArea: {
+    left: 6,
+    right: 6,
   },
 })
-
-export default Progress

@@ -1,8 +1,6 @@
 import { useCallback, useRef } from 'react'
-import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
+import { ListText } from '@/components/OnlineList/ListPresentation'
 import Button, { type BtnType } from '@/components/common/Button'
-import { createStyle } from '@/utils/tools'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { type BoardItem } from '@/store/leaderboard/state'
 
@@ -21,7 +19,6 @@ export interface ListItemProps {
 }
 
 export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMenu }: ListItemProps) => {
-  const theme = useTheme()
   const itemHeight = scaleSizeH(44)
   const buttonRef = useRef<BtnType>(null)
 
@@ -39,32 +36,14 @@ export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMe
   return (
     <Button
       ref={buttonRef}
-      style={{
-        ...styles.button,
-        height: itemHeight,
-        borderBottomColor: theme['c-border-background'],
-        backgroundColor: active ? theme['c-primary-background-hover'] : index == longPressIndex ? theme['c-button-background-active'] : 'transparent',
-      }}
+      className={`flex-row items-center rounded-none border-b border-border/20 px-4 ${active || index === longPressIndex ? 'bg-foreground/10' : ''}`}
+      style={{ height: itemHeight }}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
       key={item.id} onLongPress={setPosition}
       onPress={() => { onBoundChange(item) }}
     >
-      <Text style={{ ...styles.listName, ...(active ? styles.listNameActive : null) }} size={14} textBreakStrategy="simple" color={theme['c-font']} numberOfLines={1}>{item.name}</Text>
+      <ListText className={`min-w-0 flex-1 ${active ? 'font-semibold' : ''}`} size={14} numberOfLines={1}>{item.name}</ListText>
     </Button>
   )
 }
-
-const styles = createStyle({
-  button: {
-    paddingHorizontal: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-  },
-  listName: {
-    flexGrow: 1,
-    flexShrink: 1,
-  },
-  listNameActive: {
-    fontWeight: '600',
-  },
-})

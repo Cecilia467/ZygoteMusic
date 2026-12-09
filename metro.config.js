@@ -17,4 +17,9 @@ const config = {
   },
 }
 
-module.exports = mergeConfig(getDefaultConfig(__dirname), config)
+const { withUniwindConfig } = require('uniwind/metro')
+
+module.exports = withUniwindConfig(mergeConfig(getDefaultConfig(__dirname), config), {
+  cssEntryFile: './global.css',
+  dtsFile: './src/uniwind-types.d.ts',
+})

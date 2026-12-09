@@ -1,21 +1,7 @@
-// import { useLrcPlay } from '@/plugins/lyric'
 import { useStatusText } from '@/store/player/hook'
-import { createStyle } from '@/utils/tools'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
 
-
-export default () => {
-  // const { text } = useLrcPlay()
+export default function Status() {
   const statusText = useStatusText()
-  // console.log('render status')
-
-  // const status = playerStatus.isPlay ? text : playerStatus.statusText
-
-  return <Text style={styles.text} numberOfLines={1} size={13}>{statusText}</Text>
+  return <Text className="text-center text-xs opacity-70" numberOfLines={1}>{statusText}</Text>
 }
-
-const styles = createStyle({
-  text: {
-    textAlign: 'center',
-  },
-})

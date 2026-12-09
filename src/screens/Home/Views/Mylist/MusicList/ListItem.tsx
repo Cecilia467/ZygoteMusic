@@ -1,14 +1,10 @@
+import { ListBadge, ListIcon, ListRowAction, ListText } from '@/components/OnlineList/ListPresentation'
 import { memo, useRef, type ComponentRef } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { View, Pressable, type TouchableOpacity } from 'react-native'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
-// import { BorderWidths } from '@/theme'
-import { Icon } from '@/components/common/Icon'
-import { createStyle, type RowInfo } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
+import { type RowInfo } from '@/utils/tools'
 import { useAssertApiSupport } from '@/store/common/hook'
 import { scaleSizeH } from '@/utils/pixelRatio'
-import Text from '@/components/common/Text'
-import Badge from '@/components/common/Badge'
 
 export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPress, selectedList, rowInfo, isShowAlbumName, isShowInterval }: {
   item: LX.Music.MusicInfo
@@ -22,7 +18,6 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
   isShowAlbumName: boolean
   isShowInterval: boolean
 }) => {
-  const theme = useTheme()
   // 在渲染时计算，确保字体缩放设置已生效，避免与其他列表行高不一致
   const itemHeight = scaleSizeH(LIST_ITEM_HEIGHT)
 
@@ -43,35 +38,21 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
   const singer = `${item.singer}${isShowAlbumName && item.meta.albumName ? ` · ${item.meta.albumName}` : ''}`
 
   return (
-    <View style={{ ...styles.listItem, width: rowInfo.rowWidth, height: itemHeight, borderBottomColor: theme['c-border-background'], backgroundColor: isSelected ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)', opacity: isSupported ? 1 : 0.5 }}>
-      <TouchableOpacity style={styles.listItemLeft} onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
-        {
-          active
-            ? <Icon style={styles.sn} name="play-outline" size={16} color={theme['c-primary-font']} />
-            : <Text style={styles.sn} size={12} color={theme['c-font-label']}>{index + 1}</Text>
-        }
-        <View style={styles.itemInfo}>
-          {/* <View style={styles.listItemTitle}> */}
-          <Text size={14} color={active ? theme['c-primary-font'] : theme['c-font']} numberOfLines={1}>{item.name}</Text>
-          {/* </View> */}
-          <View style={styles.listItemSingle}>
-            <Badge>{item.source.toUpperCase()}</Badge>
-            <Text style={styles.listItemSingleText} size={12} color={active ? theme['c-primary-alpha-200'] : theme['c-font-label']} numberOfLines={1}>
-              {singer}
-            </Text>
+    <View className={`flex-row items-center border-b border-border/20 ${isSelected || active ? 'bg-foreground/10' : ''}`} style={{ width: rowInfo.rowWidth, height: itemHeight, opacity: isSupported ? 1 : 0.5 }}>
+      <Pressable className="h-full min-w-0 flex-1 flex-row items-center gap-2 pr-2 active:bg-foreground/10" accessibilityRole="button" accessibilityState={{ selected: isSelected }} onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
+        <View className="w-10 items-center">
+          {active ? <ListIcon name="play-outline" size={16} /> : <ListText className="tabular-nums text-muted-foreground/70" size={12}>{index + 1}</ListText>}
+        </View>
+        <View className="min-w-0 flex-1 gap-0.5">
+          <ListText className="font-semibold" numberOfLines={1}>{item.name}</ListText>
+          <View className="flex-row items-center gap-1.5">
+            <ListBadge>{item.source.toUpperCase()}</ListBadge>
+            <ListText className="shrink text-muted-foreground/75" size={12} numberOfLines={1}>{singer}</ListText>
           </View>
         </View>
-        {
-          isShowInterval ? (
-            <Text size={12} color={active ? theme['c-primary-alpha-400'] : theme['c-font-label']} numberOfLines={1}>{item.interval}</Text>
-          ) : null
-        }
-      </TouchableOpacity>
-      {/* <View style={styles.listItemRight}> */}
-      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton}>
-        <Icon name="dots-vertical" style={{ color: theme['c-font-label'] }} size={16} />
-      </TouchableOpacity>
-      {/* </View> */}
+        {isShowInterval ? <ListText className="tabular-nums text-muted-foreground/75" size={12} numberOfLines={1}>{item.interval}</ListText> : null}
+      </Pressable>
+      <ListRowAction onPress={handleShowMenu} ref={moreButtonRef} />
     </View>
   )
 }, (prevProps, nextProps) => {
@@ -83,76 +64,4 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
     nextProps.activeIndex != nextProps.index &&
     nextProps.selectedList.includes(nextProps.item) == prevProps.selectedList.includes(nextProps.item)
   )
-})
-
-
-const styles = createStyle({
-  listItem: {
-    // width: '50%',
-    flexDirection: 'row',
-    flexWrap: 'nowrap',
-    paddingHorizontal: 8,
-    alignItems: 'center',
-    borderBottomWidth: 1,
-  },
-  listItemLeft: {
-    flex: 1,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  sn: {
-    width: 38,
-    // fontSize: 12,
-    textAlign: 'center',
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-    paddingLeft: 3,
-    paddingRight: 3,
-  },
-  itemInfo: {
-    flexGrow: 1,
-    flexShrink: 1,
-    // paddingTop: 10,
-    // paddingBottom: 10,
-    paddingRight: 2,
-  },
-  // listItemTitle: {
-  //   flexGrow: 0,
-  //   flexShrink: 1,
-  // },
-  listItemSingle: {
-    paddingTop: 3,
-    flexDirection: 'row',
-    // alignItems: 'flex-end',
-  },
-  listItemSingleText: {
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-    flexGrow: 0,
-    flexShrink: 1,
-    fontWeight: '300',
-    // fontSize: 15,
-  },
-  // listItemBadge: {
-  //   // fontSize: 10,
-  //   paddingLeft: 5,
-  //   paddingTop: 2,
-  //   alignSelf: 'flex-start',
-  // },
-  listItemRight: {
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: 'auto',
-    justifyContent: 'center',
-  },
-
-  moreButton: {
-    height: '80%',
-    paddingLeft: 16,
-    paddingRight: 8,
-    // paddingTop: 10,
-    // paddingBottom: 10,
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-    justifyContent: 'center',
-  },
 })

@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useMemo, useState } from 'react'
+import { forwardRef, memo, useImperativeHandle, useState } from 'react'
 
 import Basic from './settings/Basic'
 import Appearance from './settings/Appearance'
@@ -26,9 +26,21 @@ export const SETTING_SCREENS = [
 
 export type SettingScreenIds = typeof SETTING_SCREENS[number]
 
-// interface MainProps {
-//   onUpdateActiveId: (id: string) => void
-// }
+export const SettingSection = memo(({ id }: { id: SettingScreenIds }) => {
+  switch (id) {
+    case 'appearance': return <Appearance />
+    case 'player': return <Player />
+    case 'lyric_desktop': return <LyricDesktop />
+    case 'search': return <Search />
+    case 'list': return <List />
+    case 'download': return <Download />
+    case 'source': return <Source />
+    case 'backup': return <Backup />
+    case 'other': return <Other />
+    case 'basic': return <Basic />
+  }
+})
+
 export interface MainType {
   setActiveId: (id: SettingScreenIds) => void
 }
@@ -50,23 +62,7 @@ const Main = forwardRef<MainType, {}>((props, ref) => {
     },
   }))
 
-  const component = useMemo(() => {
-    switch (id) {
-      case 'appearance': return <Appearance />
-      case 'player': return <Player />
-      case 'lyric_desktop': return <LyricDesktop />
-      case 'search': return <Search />
-      case 'list': return <List />
-      case 'download': return <Download />
-      case 'source': return <Source />
-      case 'backup': return <Backup />
-      case 'other': return <Other />
-      case 'basic':
-      default: return <Basic />
-    }
-  }, [id])
-
-  return component
+  return <SettingSection id={id} />
 })
 
 

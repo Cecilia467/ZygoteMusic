@@ -40,7 +40,7 @@ export default ({ list, loading, onSetPath, toParentDir }: {
       keyboardShouldPersistTaps={'always'}
       style={styles.list}
       data={list}
-      numColumns={rowInfo.current.rowNum}
+      numColumns={rowInfo.current.rowNum ?? 1}
       renderItem={({ item }) => <ListItem item={item} rowInfo={rowInfo.current} onPress={onSetPath} />}
       keyExtractor={item => item.path + '/' + item.name}
       removeClippedSubviews={true}

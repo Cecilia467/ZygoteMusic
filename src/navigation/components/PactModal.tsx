@@ -157,7 +157,7 @@ const PactModal = ({ componentId }: { componentId: string }) => {
   const modalRef = useRef<ModalContentType>(null)
 
   return (
-    <ModalContent ref={modalRef}>
+    <ModalContent ref={modalRef} title="许可协议">
       <Content />
       <Footer componentId={componentId} modalRef={modalRef} />
     </ModalContent>
@@ -166,10 +166,9 @@ const PactModal = ({ componentId }: { componentId: string }) => {
 
 const styles = createStyle({
   main: {
-    // flexGrow: 0,
     flexShrink: 1,
-    marginTop: 15,
-    marginBottom: 10,
+    marginTop: 8,
+    marginBottom: 8,
   },
   content: {
     flexGrow: 0,
@@ -204,7 +203,9 @@ const styles = createStyle({
   },
   btns: {
     flexDirection: 'row',
-    padding: 8,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 16,
     gap: 8,
   },
   btn: {

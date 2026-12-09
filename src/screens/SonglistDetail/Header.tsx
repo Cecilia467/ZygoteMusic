@@ -6,7 +6,8 @@ import { useNavigationComponentDidAppear } from '@/navigation'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
-import Text, { AnimatedText } from '@/components/common/Text'
+import { AnimatedText } from '@/components/common/Text'
+import { ListText } from '@/components/OnlineList/ListPresentation'
 import { createStyle } from '@/utils/tools'
 import Image from '@/components/common/Image'
 import { useListInfo } from './state'
@@ -74,7 +75,6 @@ export interface DetailInfo {
 
 export default forwardRef<HeaderType, HeaderProps>(({ componentId }: { componentId: string }, ref) => {
   const statusBarHeight = useStatusbarHeight()
-  const theme = useTheme()
   const info = useListInfo()
   const [detailInfo, setDetailInfo] = useState<DetailInfo>({ name: '', desc: '', playCount: '', imgUrl: info.img })
 
@@ -85,13 +85,13 @@ export default forwardRef<HeaderType, HeaderProps>(({ componentId }: { component
   }), [])
 
   return (
-    <View style={{ ...styles.container, paddingTop: statusBarHeight, borderBottomColor: theme['c-border-background'] }}>
-      <View style={{ flexDirection: 'row', flexGrow: 0, flexShrink: 0, padding: 12 }}>
+    <View className="border-b border-border/20 bg-background" style={{ paddingTop: statusBarHeight }}>
+      <View className="flex-row items-center gap-4 px-4 py-4">
         <Pic componentId={componentId} playCount={detailInfo.playCount} imgUrl={detailInfo.imgUrl} />
-        <View style={{ flexDirection: 'column', flexGrow: 1, flexShrink: 1, paddingLeft: 10 }} nativeID={NAV_SHEAR_NATIVE_IDS.songlistDetail_title}>
-          <Text size={14} numberOfLines={ 1 }>{detailInfo.name}</Text>
+        <View className="min-w-0 flex-1 gap-1" nativeID={NAV_SHEAR_NATIVE_IDS.songlistDetail_title}>
+          <ListText size={18} className="font-semibold" numberOfLines={2}>{detailInfo.name}</ListText>
           <View style={{ flexGrow: 0, flexShrink: 1 }}>
-            <Text size={12} color={theme['c-font-label']} numberOfLines={ 4 }>{detailInfo.desc}</Text>
+            <ListText size={12} className="text-muted-foreground/75" numberOfLines={4}>{detailInfo.desc}</ListText>
           </View>
         </View>
       </View>

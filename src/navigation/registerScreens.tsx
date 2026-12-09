@@ -1,4 +1,4 @@
-// @flow
+import '../../global.css'
 
 import { Navigation } from 'react-native-navigation'
 import { View, type GestureResponderEvent } from 'react-native'
@@ -11,6 +11,7 @@ import {
 } from '@/screens'
 import { Provider } from '@/store/Provider'
 import { setLastPressPoint } from '@/utils/pressPoint'
+import ErrorBoundary from '@/components/common/ErrorBoundary'
 
 import {
   HOME_SCREEN,
@@ -34,11 +35,13 @@ function WrappedComponent(Component: any) {
   return function inject(props: Record<string, any>) {
     const EnhancedComponent = () => (
       <Provider>
-        <View style={{ flex: 1 }} onStartShouldSetResponderCapture={handleTouchStart}>
-          <Component
-            {...props}
-          />
-        </View>
+        <ErrorBoundary>
+          <View style={{ flex: 1 }} onStartShouldSetResponderCapture={handleTouchStart}>
+            <Component
+              {...props}
+            />
+          </View>
+        </ErrorBoundary>
       </Provider>
     )
 

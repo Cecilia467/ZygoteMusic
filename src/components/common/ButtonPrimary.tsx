@@ -13,11 +13,8 @@ export interface ButtonProps extends BtnProps {
   variant?: ButtonVariant
 }
 
-/**
- * 全站唯一按钮：0px 圆角、细边框、无阴影。
- * primary 为近黑/近白主色，outline 为描边按钮，ghost 为纯文字按钮。
- */
-export default memo(({ disabled, size = 14, variant = 'primary', onPress, children, style }: ButtonProps) => {
+/** 全站唯一按钮：方角、细边框、无阴影。 */
+export default memo(({ disabled, size = 14, variant = 'primary', onPress, children, style, ...props }: ButtonProps) => {
   const theme = useTheme()
 
   const variantStyle = variant === 'primary'
@@ -35,6 +32,7 @@ export default memo(({ disabled, size = 14, variant = 'primary', onPress, childr
       style={StyleSheet.compose({ ...styles.button, ...variantStyle }, style)}
       onPress={onPress}
       disabled={disabled}
+      {...props}
     >
       <Text size={size} color={textColor}>{children}</Text>
     </Button>

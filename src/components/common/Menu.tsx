@@ -3,6 +3,8 @@ import { View, Animated, TouchableHighlight } from 'react-native'
 import { useWindowSize } from '@/utils/hooks'
 
 import Modal, { type ModalType } from './Modal'
+import { Card } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
 
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
@@ -28,30 +30,10 @@ export interface MenuSize { width?: number, height?: number }
 export type Menus = Readonly<Array<{ action: string, label: string, disabled?: boolean }>>
 
 const styles = createStyle({
-  mask: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    opacity: 0,
-    backgroundColor: 'black',
-  },
-  menu: {
-    position: 'absolute',
-    borderColor: 'lightgray',
-    borderRadius: 0,
-    backgroundColor: 'white',
-  },
   menuItem: {
-    paddingLeft: 12,
-    paddingRight: 12,
+    paddingHorizontal: 12,
     justifyContent: 'center',
   },
-  // menuText: {
-  //   // textAlign: 'center',
-  //   fontSize: 14,
-  // },
 })
 
 interface Props<M extends Menus = Menus> {
@@ -102,7 +84,7 @@ const Menu = ({
   }, [menus, fontSize, menuSize, width, height, windowSize.width])
 
   const menuStyle = useMemo(() => {
-    let menuHeight = menus.length * menuItemStyle.height
+    let menuHeight = menus.length * menuItemStyle.height + Math.max(0, menus.length - 1) + 2
     const topHeight = buttonPosition.y - 20
     const bottomHeight = windowSize.height - buttonPosition.y - buttonPosition.h - 20
     if (menuHeight > topHeight && menuHeight > bottomHeight) menuHeight = Math.max(topHeight, bottomHeight)
@@ -134,49 +116,45 @@ const Menu = ({
   // console.log(menuStyle)
   // console.log(menuItemStyle)
   return (
-    <View style={{
-      ...styles.menu,
+    <Card className="absolute gap-0 overflow-hidden rounded-none border p-0 shadow-none" style={{
       ...menuStyle,
       backgroundColor: theme['c-content-background'],
       borderColor: theme['c-border-background'],
-      borderWidth: 1,
     }} onStartShouldSetResponder={() => true}>
       <Animated.ScrollView keyboardShouldPersistTaps={'always'}>
-        {
-          menus.map((menu, index) => (
-            menu.disabled
-              ? (
-                  <View
-                    key={menu.action}
-                    style={{ ...styles.menuItem, width: menuItemStyle.width, height: menuItemStyle.height, opacity: 0.4 }}
-                  >
-                    <Text style={{ textAlign: center ? 'center' : 'left' }} size={fontSize} numberOfLines={1}>{menu.label}</Text>
-                  </View>
-                )
-              : menu.action == activeId
+        {menus.map((menu, index) => {
+          const active = menu.action == activeId
+          const itemStyle = { ...styles.menuItem, height: menuItemStyle.height }
+          const label = (
+            <Text style={{ textAlign: center ? 'center' : 'left' }} size={fontSize} numberOfLines={1}>{menu.label}</Text>
+          )
+
+          return (
+            <View key={menu.action}>
+              {index > 0 ? <Separator className="opacity-30" /> : null}
+              {Boolean(menu.disabled) || active
                 ? (
-                    <View
-                      key={menu.action}
-                      style={{ ...styles.menuItem, width: menuItemStyle.width, height: menuItemStyle.height, backgroundColor: theme['c-primary-background'] }}
+                    <View style={[itemStyle, menu.disabled
+                      ? { opacity: 0.4 }
+                      : { backgroundColor: theme['c-primary-background'] }]}
                     >
-                      <Text style={{ textAlign: center ? 'center' : 'left' }} color={theme['c-primary-font-active']} size={fontSize} numberOfLines={1}>{menu.label}</Text>
+                      {label}
                     </View>
                   )
                 : (
                     <TouchableHighlight
-                      key={menu.action}
-                      style={{ ...styles.menuItem, width: menuItemStyle.width, height: menuItemStyle.height }}
+                      style={itemStyle}
                       underlayColor={theme['c-primary-background-hover']}
                       onPress={() => { menuPress(menu) }}
                     >
-                      <Text style={{ textAlign: center ? 'center' : 'left' }} size={fontSize} numberOfLines={1}>{menu.label}</Text>
+                      {label}
                     </TouchableHighlight>
-                  )
-
-          ))
-        }
+                  )}
+            </View>
+          )
+        })}
       </Animated.ScrollView>
-    </View>
+    </Card>
   )
 }
 

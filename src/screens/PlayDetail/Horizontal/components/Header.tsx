@@ -1,87 +1,34 @@
 import { memo, useRef } from 'react'
-
-import { View, StyleSheet, TouchableOpacity } from 'react-native'
-
-import { Icon } from '@/components/common/Icon'
+import { View } from 'react-native'
+import { Text } from '@/components/ui/text'
 import { pop } from '@/navigation'
-import { useTheme } from '@/store/theme/hook'
 import { usePlayerMusicInfo } from '@/store/player/hook'
-import Text from '@/components/common/Text'
-import { scaleSizeH } from '@/utils/pixelRatio'
-import { HEADER_HEIGHT as _HEADER_HEIGHT, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
+import { useI18n } from '@/lang'
+import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import commonState from '@/store/common/state'
 import CommentBtn from './CommentBtn'
 import Btn from './Btn'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
 import DesktopLyricBtn from './DesktopLyricBtn'
 
-export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
-
-const Title = () => {
-  const theme = useTheme()
-  const musicInfo = usePlayerMusicInfo()
-
-
-  return (
-    <View style={styles.titleContent}>
-      <Text numberOfLines={1} style={styles.title} size={14}>{musicInfo.name}</Text>
-      <Text numberOfLines={1} style={styles.title} size={12} color={theme['c-font-label']}>{musicInfo.singer}</Text>
-    </View>
-  )
-}
-
-export default memo(() => {
+export default memo(function Header() {
   const popupRef = useRef<SettingPopupType>(null)
-
-  const back = () => {
-    void pop(commonState.componentIds.playDetail!)
-  }
-  const showSetting = () => {
-    popupRef.current?.show()
-  }
+  const musicInfo = usePlayerMusicInfo()
+  const t = useI18n()
 
   return (
-    <View style={{ height: HEADER_HEIGHT }} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}>
-      <View style={styles.container}>
-        <TouchableOpacity onPress={back} style={{ ...styles.button, width: HEADER_HEIGHT }}>
-          <Icon name="chevron-left" size={18} />
-        </TouchableOpacity>
-        <Title />
+    <View nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}>
+      <View className="flex-row items-center px-2 py-1">
+        <Btn icon="chevron-left" width={36} label={t('back')} onPress={() => { void pop(commonState.componentIds.playDetail!) }} />
+        <View className="min-w-0 flex-1 px-1">
+          <Text variant="h1" className="text-left text-lg font-bold leading-5 tracking-tight" numberOfLines={1}>{musicInfo.name}</Text>
+          <Text className="text-xs leading-4 opacity-70" numberOfLines={1}>{musicInfo.singer}</Text>
+        </View>
         <DesktopLyricBtn />
         <CommentBtn />
-        <Btn icon="slider" onPress={showSetting} />
+        <Btn icon="slider" width={36} label={t('play_detail_setting_title')} onPress={() => { popupRef.current?.show() }} />
       </View>
       <SettingPopup ref={popupRef} position="left" direction="horizontal" />
     </View>
   )
-})
-
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 0,
-    // backgroundColor: '#ccc',
-    flexDirection: 'row',
-    // justifyContent: 'center',
-    height: '100%',
-  },
-  button: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    height: '100%',
-    flex: 0,
-  },
-  titleContent: {
-    flex: 1,
-    // alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    // flex: 1,
-    // textAlign: 'center',
-  },
-  icon: {
-    paddingLeft: 4,
-    paddingRight: 4,
-  },
 })

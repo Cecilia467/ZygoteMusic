@@ -7,7 +7,25 @@ const rootPath = path.join(__dirname, './')
 
 const trackPlayerMetadataPath = path.join(rootPath, 'node_modules/react-native-track-player/android/src/main/java/com/guichaguri/trackplayer/service/metadata/MetadataManager.java')
 
+const trackPlayerServicePath = path.join(rootPath, 'node_modules/react-native-track-player/android/src/main/java/com/guichaguri/trackplayer/service/MusicService.java')
+
 const patchs = [
+  [
+    trackPlayerServicePath,
+    'extends HeadlessJsTaskService',
+    'extends com.facebook.react.HeadlessJsTaskService',
+  ],
+  [
+    trackPlayerServicePath,
+    `            ReactInstanceManager reactInstanceManager = getReactNativeHost().getReactInstanceManager();
+            ReactContext reactContext = reactInstanceManager.getCurrentReactContext();`,
+    '            ReactContext reactContext = getReactContext();',
+  ],
+  [
+    trackPlayerMetadataPath,
+    'PendingIntent.getActivity(context, 0, openApp, PendingIntent.FLAG_CANCEL_CURRENT)',
+    'PendingIntent.getActivity(context, 0, openApp, PendingIntent.FLAG_CANCEL_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0))',
+  ],
   [
     trackPlayerMetadataPath,
     `    public void updateTitles(Bundle data) {

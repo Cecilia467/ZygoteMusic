@@ -1,4 +1,6 @@
+import { Card, CardContent } from '@/components/ui/card'
 import Text from '@/components/common/Text'
+import { Icon } from '@/components/common/Icon'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
@@ -48,16 +50,19 @@ export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => 
     visible
       ? isShowHotSearch || isShowHistorySearch
         ? (
-            <ScrollView>
-              <View style={styles.content}>
-                { isShowHotSearch ? <HotSearch ref={hotSearchRef} onSearch={onSearch} /> : null }
-                { isShowHistorySearch ? <HistorySearch ref={historySearchRef} onSearch={onSearch} /> : null }
-              </View>
+            <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+              {isShowHotSearch ? <HotSearch ref={hotSearchRef} onSearch={onSearch} /> : null}
+              {isShowHistorySearch ? <HistorySearch ref={historySearchRef} onSearch={onSearch} /> : null}
             </ScrollView>
           )
         : (
             <View style={styles.welcome}>
-              <Text size={22} color={theme['c-font-label']}>{t('search__welcome')}</Text>
+              <Card className="gap-0 rounded-none py-5 shadow-none" style={{ backgroundColor: theme['c-content-background'], borderColor: theme['c-border-background'] }}>
+                <CardContent className="flex-row items-center gap-3 px-5">
+                  <Icon name="search" size={20} color={theme['c-font']} />
+                  <Text style={styles.welcomeText} size={16}>{t('search__welcome')}</Text>
+                </CardContent>
+              </Card>
             </View>
           )
       : null
@@ -68,14 +73,14 @@ export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => 
 
 const styles = createStyle({
   content: {
-    // paddingTop: 15,
-    paddingBottom: 15,
-    paddingLeft: 8,
-    paddingRight: 8,
+    padding: 16,
+    gap: 16,
   },
   welcome: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 16,
   },
+  welcomeText: { flexShrink: 1 },
 })

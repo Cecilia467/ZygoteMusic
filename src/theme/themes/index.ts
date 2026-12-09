@@ -68,9 +68,8 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     id: theme.id,
     name: theme.name,
     isDark: theme.isDark,
-    ...theme.config.themeColors,
     ...theme.config.extInfo,
-    ...createSemanticColors(theme.config.themeColors, theme.config.extInfo, theme.isDark),
+    ...createSemanticColors(theme.config.themeColors, theme.isDark),
     'bg-image': bgImg,
   } as const
 }

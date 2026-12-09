@@ -10,7 +10,8 @@ import { useI18n } from '@/lang'
 import styles from './style'
 import { setPlaybackRate, updateMetaData } from '@/plugins/player'
 import { setPlaybackRate as setLyricPlaybackRate } from '@/core/lyric'
-import ButtonPrimary from '@/components/common/ButtonPrimary'
+import { Button } from '@/components/ui/button'
+import { Text as ButtonText } from '@/components/ui/text'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
 
@@ -66,7 +67,9 @@ export default () => {
           value={playbackRate}
         />
       </View>
-      <ButtonPrimary onPress={handleReset}>{t('play_detail_setting_playback_rate_reset')}</ButtonPrimary>
+      <Button variant="outline" size="sm" className="rounded-none shadow-none" onPress={handleReset}>
+        <ButtonText>{t('play_detail_setting_playback_rate_reset')}</ButtonText>
+      </Button>
     </View>
   )
 }

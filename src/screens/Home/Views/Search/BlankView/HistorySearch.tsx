@@ -1,34 +1,16 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { TouchableOpacity, View } from 'react-native'
-import { type InitState } from '@/store/hotSearch/state'
-import Button from '@/components/common/Button'
+import { View } from 'react-native'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import Text from '@/components/common/Text'
-import { createStyle } from '@/utils/tools'
+import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { clearHistoryList, getSearchHistory, removeHistoryWord } from '@/core/search/search'
-import { Icon } from '@/components/common/Icon'
+import { type List } from './HotSearch'
+import KeywordButton from './KeywordButton'
 
-
-export type List = NonNullable<InitState['sourceList'][keyof InitState['sourceList']]>
-
-const ListItem = ({ keyword, onSearch, onRemove }: {
-  keyword: string
-  onSearch: (keyword: string) => void
-  onRemove: (keyword: string) => void
-}) => {
-  const theme = useTheme()
-  return (
-    <Button
-      style={{ ...styles.button, borderColor: theme['c-border-background'] }}
-      onPress={() => { onSearch(keyword) }}
-      onLongPress={() => { onRemove(keyword) }}
-    >
-      <Text color={theme['c-font']} size={13}>{keyword}</Text>
-    </Button>
-  )
-}
-
+const clearHistoryLabels = { zh_cn: '清除搜索历史', zh_tw: '清除搜尋歷史', en_us: 'Clear search history' }
 
 interface HistorySearchProps {
   onSearch: (keyword: string) => void
@@ -37,7 +19,7 @@ export interface HistorySearchType {
   show: () => void
 }
 
-export default forwardRef<HistorySearchType, HistorySearchProps>((props, ref) => {
+export default forwardRef<HistorySearchType, HistorySearchProps>(({ onSearch }, ref) => {
   const [list, setList] = useState<List>([])
   const isUnmountedRef = useRef(false)
   const t = useI18n()
@@ -74,63 +56,20 @@ export default forwardRef<HistorySearchType, HistorySearchProps>((props, ref) =>
     })
   }, [])
 
+  if (!list.length) return null
   return (
-    list.length
-      ? (
-          <View>
-            <View style={styles.titleContent}>
-              <Text size={16} style={styles.title}>{t('search_history_search')}</Text>
-              <TouchableOpacity onPress={handleClear} style={styles.titleBtn}>
-                <Icon name="eraser" color={theme['c-font-label']} size={16} />
-              </TouchableOpacity>
-            </View>
-            <View style={styles.list}>
-              {
-                list.map(keyword => <ListItem keyword={keyword} key={keyword} onSearch={props.onSearch} onRemove={handleRemove} />)
-              }
-            </View>
-          </View>
-        )
-      : null
+    <Card className="gap-2 rounded-none py-4 shadow-none" style={{ backgroundColor: theme['c-content-background'], borderColor: theme['c-border-background'] }}>
+      <CardHeader className="flex-row items-center justify-between px-4">
+        <Text accessibilityRole="header" style={{ flexShrink: 1 }} size={18}>{t('search_history_search')}</Text>
+        <Button variant="ghost" size="icon" className="h-12 w-12 rounded-none shadow-none" accessibilityLabel={clearHistoryLabels[global.i18n.locale]} onPress={handleClear}>
+          <Icon name="eraser" color={theme['c-font']} size={18} />
+        </Button>
+      </CardHeader>
+      <CardContent className="px-4">
+        <View className="flex-row flex-wrap gap-2">
+          {list.map(keyword => <KeywordButton keyword={keyword} key={keyword} onSearch={onSearch} onRemove={handleRemove} />)}
+        </View>
+      </CardContent>
+    </Card>
   )
-})
-
-
-const styles = createStyle({
-  titleContent: {
-    paddingTop: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  title: {
-    fontSize: 16,
-    fontWeight: '600',
-    // paddingLeft: 15,
-    // paddingBottom: 5,
-  },
-  titleBtn: {
-    marginLeft: 10,
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  list: {
-    // paddingLeft: 15,
-    // paddingRight: 15,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    // paddingBottom: 15,
-  },
-  button: {
-    textAlign: 'center',
-    paddingLeft: 8,
-    paddingRight: 8,
-    paddingTop: 5,
-    paddingBottom: 5,
-    borderWidth: 1,
-    borderRadius: 0,
-    marginRight: 8,
-    marginTop: 8,
-  },
 })

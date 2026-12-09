@@ -14,9 +14,8 @@ const theme: LX.ActiveTheme = {
   id: defaultTheme.id,
   name: defaultTheme.name,
   isDark: defaultTheme.isDark,
-  ...defaultTheme.config.themeColors,
   ...defaultTheme.config.extInfo,
-  ...createSemanticColors(defaultTheme.config.themeColors, defaultTheme.config.extInfo, defaultTheme.isDark),
+  ...createSemanticColors(defaultTheme.config.themeColors, defaultTheme.isDark),
   'bg-image': undefined,
 }
 

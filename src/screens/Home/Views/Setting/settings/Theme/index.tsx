@@ -1,14 +1,13 @@
 import { memo, useCallback } from 'react'
-import { TouchableOpacity, View } from 'react-native'
+import { View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
 import IsDynamicBg from './IsDynamicBg'
-import Text from '@/components/common/Text'
-import { Icon } from '@/components/common/Icon'
-import { createStyle } from '@/utils/tools'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
-import { useTheme } from '@/store/theme/hook'
 import { updateSetting } from '@/core/common'
 import { applyTheme } from '@/core/theme'
 import { getTheme } from '@/theme/themes'
@@ -22,7 +21,6 @@ const THEME_IDS: Record<Exclude<ThemeMode, 'system'>, string> = {
 
 export default memo(() => {
   const t = useI18n()
-  const theme = useTheme()
   const isAutoTheme = useSettingValue('common.isAutoTheme')
   const themeId = useSettingValue('theme.id')
 
@@ -47,41 +45,30 @@ export default memo(() => {
 
   return (
     <SubTitle title={t('setting_basic_theme')}>
-      <View style={{ ...styles.list, borderTopColor: theme['c-border-background'] }}>
+      <View className="mb-2 flex-row flex-wrap gap-2">
         {modes.map(({ id, label }) => {
           const isActive = activeMode === id
           return (
-            <TouchableOpacity
+            <Button
               key={id}
-              activeOpacity={0.7}
-              style={{ ...styles.item, borderBottomColor: theme['c-border-background'] }}
+              variant="ghost"
+              className="h-auto min-h-10 max-w-full rounded-none p-0"
+              accessibilityState={{ selected: isActive }}
               onPress={() => { setMode(id) }}
             >
-              <Text size={14} color={theme['c-font']}>{label}</Text>
-              <Icon
-                name={isActive ? 'checkbox-marked' : 'checkbox-blank-outline'}
-                size={16}
-                color={isActive ? theme['c-primary'] : theme['c-font-label']}
-              />
-            </TouchableOpacity>
+              <Badge
+                variant={isActive ? 'default' : 'outline'}
+                className={isActive ? 'min-h-10 shrink rounded-none px-3' : 'min-h-10 shrink rounded-none border-black/20 px-3 dark:border-white/25'}
+              >
+                <Text className="shrink text-sm">
+                  {label}
+                </Text>
+              </Badge>
+            </Button>
           )
         })}
-        <IsDynamicBg />
       </View>
+      <IsDynamicBg />
     </SubTitle>
   )
-})
-
-const styles = createStyle({
-  list: {
-    borderTopWidth: 1,
-  },
-  item: {
-    // 与其他设置行保持相同高度
-    paddingVertical: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: 1,
-  },
 })

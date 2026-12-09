@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react'
 import { TouchableOpacity } from 'react-native'
+import { Button } from '@/components/ui/button'
 
-import { Icon } from '@/components/common/Icon'
 import { BorderWidths } from '@/theme'
 import { useTheme } from '@/store/theme/hook'
 import { useActiveListId, useListFetching } from '@/store/list/hook'
@@ -9,7 +9,7 @@ import listState from '@/store/list/state'
 import { createStyle } from '@/utils/tools'
 import { getListPrevSelectId } from '@/utils/data'
 import { setActiveList } from '@/core/list'
-import Text from '@/components/common/Text'
+import { ListIcon, ListText } from '@/components/OnlineList/ListPresentation'
 import { LIST_IDS } from '@/config/constant'
 import Loading from '@/components/common/Loading'
 import { useSettingValue } from '@/store/setting/hook'
@@ -60,12 +60,12 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
 
   return (
     <TouchableOpacity onPress={showList} onLongPress={onScrollToTop} style={{ ...styles.currentList, opacity: visibleBar ? 1 : 0, borderBottomColor: theme['c-border-background'] }}>
-      <Icon style={styles.currentListIcon} color={theme['c-button-font']} name="chevron-right" size={12} />
+      <ListIcon style={styles.currentListIcon} name="chevron-right" size={12} />
       { fetching ? <Loading color={theme['c-button-font']} style={styles.loading} /> : null }
-      <Text style={styles.currentListText} numberOfLines={1} color={theme['c-button-font']}>{currentListName}</Text>
-      <TouchableOpacity style={styles.currentListBtns} onPress={onShowSearchBar}>
-        <Icon color={theme['c-button-font']} name="search-2" />
-      </TouchableOpacity>
+      <ListText className="font-semibold" style={styles.currentListText} numberOfLines={1}>{currentListName}</ListText>
+      <Button variant="ghost" size="icon" className="h-full w-11 rounded-none border-l border-border/20" accessibilityLabel={global.i18n.t('nav_search')} onPress={onShowSearchBar}>
+        <ListIcon name="search-2" />
+      </Button>
     </TouchableOpacity>
   )
 })

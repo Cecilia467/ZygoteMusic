@@ -1,0 +1,41 @@
+@import 'tailwindcss';
+@import 'uniwind';
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--background);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--background);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--foreground);
+  --color-primary-foreground: var(--background);
+  --color-secondary: var(--background);
+  --color-secondary-foreground: var(--foreground);
+  --color-accent: var(--background);
+  --color-accent-foreground: var(--foreground);
+  --color-muted: var(--background);
+  --color-muted-foreground: var(--foreground);
+  --color-destructive: var(--foreground);
+  --color-border: var(--foreground);
+  --color-input: var(--foreground);
+  --color-ring: var(--foreground);
+  --radius-*: initial;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+}
+
+@layer theme {
+  :root {
+    @variant light {
+      --background: #ffffff;
+      --foreground: #000000;
+    }
+    @variant dark {
+      --background: #000000;
+      --foreground: #ffffff;
+    }
+  }
+}

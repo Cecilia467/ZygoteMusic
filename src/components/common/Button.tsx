@@ -1,8 +1,9 @@
-import { useTheme } from '@/store/theme/hook'
-import { useMemo, useRef, useImperativeHandle, forwardRef, type ComponentRef } from 'react'
-import { Pressable, type PressableProps, type ViewProps } from 'react-native'
-// import { AppColors } from '@/theme'
+import { forwardRef, useImperativeHandle, useMemo, useRef, type ComponentRef } from 'react'
+import type { Pressable, PressableProps, ViewProps } from 'react-native'
 
+import { Button as UniwindButton } from '@/components/ui/button'
+import { cn } from '@/components/ui/utils'
+import { useTheme } from '@/store/theme/hook'
 
 export interface BtnProps extends PressableProps {
   ripple?: PressableProps['android_ripple']
@@ -12,12 +13,11 @@ export interface BtnProps extends PressableProps {
   children: React.ReactNode
 }
 
-
 export interface BtnType {
   measure: (callback: (x: number, y: number, width: number, height: number, pageX: number, pageY: number) => void) => void
 }
 
-export default forwardRef<BtnType, BtnProps>(({ ripple: propsRipple = {}, disabled, children, style, ...props }, ref) => {
+export default forwardRef<BtnType, BtnProps>(({ ripple: propsRipple = {}, disabled, children, className, style, ...props }, ref) => {
   const theme = useTheme()
   const btnRef = useRef<ComponentRef<typeof Pressable>>(null)
   const ripple = useMemo(() => ({
@@ -32,7 +32,10 @@ export default forwardRef<BtnType, BtnProps>(({ ripple: propsRipple = {}, disabl
   }))
 
   return (
-    <Pressable
+    <UniwindButton
+      variant={null}
+      size={null}
+      className={cn('flex-col items-stretch justify-start gap-0 rounded-none', className)}
       android_ripple={ripple}
       disabled={disabled}
       style={[{ opacity: disabled ? 0.3 : 1 }, style]}
@@ -40,7 +43,6 @@ export default forwardRef<BtnType, BtnProps>(({ ripple: propsRipple = {}, disabl
       ref={btnRef}
     >
       {children}
-    </Pressable>
+    </UniwindButton>
   )
 })
-

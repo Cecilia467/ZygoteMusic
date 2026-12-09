@@ -2,14 +2,18 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { View, Animated, Easing, StyleSheet } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
+import { Card } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
+import Text from '@/components/common/Text'
 import { OVERLAY_COLOR } from '@/config/constant'
 // import { useWindowSize } from '@/utils/hooks'
-const HEADER_HEIGHT = 20
+const HEADER_HEIGHT = 48
 
 const DURATION_IN = 200
 const DURATION_OUT = 160
 
 interface Props {
+  title: string
   children: React.ReactNode
 }
 
@@ -18,7 +22,7 @@ export interface ModalContentType {
   hide: (then?: () => void) => void
 }
 
-export default forwardRef<ModalContentType, Props>(({ children }, ref) => {
+export default forwardRef<ModalContentType, Props>(({ title, children }, ref) => {
   const theme = useTheme()
   const anim = useRef(new Animated.Value(0)).current
   const hiddenRef = useRef(false)
@@ -56,8 +60,6 @@ export default forwardRef<ModalContentType, Props>(({ children }, ref) => {
       />
       <Animated.View style={{
         ...styles.modalView,
-        backgroundColor: theme['c-content-background'],
-        borderColor: theme['c-border-background'],
         opacity: anim,
         transform: [{
           scale: anim.interpolate({
@@ -66,8 +68,16 @@ export default forwardRef<ModalContentType, Props>(({ children }, ref) => {
           }),
         }],
       }}>
-        <View style={styles.header}></View>
-        {children}
+        <Card className="shrink gap-0 rounded-none border py-0 shadow-none" style={{
+          backgroundColor: theme['c-content-background'],
+          borderColor: theme['c-border-background'],
+        }}>
+          <View style={styles.header}>
+            <Text role="heading" size={16} color={theme['c-font']} style={styles.title}>{title}</Text>
+          </View>
+          <Separator className="opacity-30" />
+          {children}
+        </Card>
       </Animated.View>
     </View>
   )
@@ -84,14 +94,17 @@ const styles = createStyle({
     maxWidth: '90%',
     minWidth: '60%',
     maxHeight: '78%',
-    borderRadius: 0,
-    borderWidth: 1,
-    elevation: 3,
+    overflow: 'hidden',
   },
   header: {
     flexGrow: 0,
     flexShrink: 0,
     flexDirection: 'row',
     height: HEADER_HEIGHT,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+  },
+  title: {
+    fontWeight: '600',
   },
 })

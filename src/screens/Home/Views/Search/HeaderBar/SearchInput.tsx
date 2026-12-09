@@ -1,7 +1,12 @@
 import { useCallback, useRef, forwardRef, useImperativeHandle, useState } from 'react'
-// import { StyleSheet } from 'react-native'
-import Input, { type InputType, type InputProps } from '@/components/common/Input'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Icon } from '@/components/common/Icon'
+import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
+import { useFontFamily } from '@/theme/fontFamily'
+
+const clearSearchLabels = { zh_cn: '清除搜索', zh_tw: '清除搜尋', en_us: 'Clear search' }
 
 export interface SearchInputProps {
   onChangeText: (text: string) => void
@@ -9,62 +14,62 @@ export interface SearchInputProps {
   onBlur: () => void
   onTouchStart: () => void
 }
-
 export interface SearchInputType {
   setText: (text: string) => void
-  // getText: () => string
   focus: () => void
   blur: () => void
 }
 
 export default forwardRef<SearchInputType, SearchInputProps>(({ onChangeText, onSubmit, onBlur, onTouchStart }, ref) => {
-  // const theme = useTheme()
   const t = useI18n()
+  const theme = useTheme()
+  const fontFamily = useFontFamily()
   const [text, setText] = useState('')
-  const inputRef = useRef<InputType>(null)
+  const inputRef = useRef<React.ElementRef<typeof Input>>(null)
 
   useImperativeHandle(ref, () => ({
-    // getText() {
-    //   return text.trim()
-    // },
-    setText(text) {
-      setText(text)
-    },
-    focus() {
-      inputRef.current?.focus()
-    },
-    blur() {
-      inputRef.current?.blur()
-    },
+    setText(text) { setText(text) },
+    focus() { inputRef.current?.focus() },
+    blur() { inputRef.current?.blur() },
   }))
 
   const handleChangeText = (text: string) => {
     setText(text)
     onChangeText(text.trim())
   }
-
   const handleClearText = useCallback(() => {
     setText('')
     onChangeText('')
     onSubmit('')
   }, [onChangeText, onSubmit])
-
-  const handleSubmit = useCallback<NonNullable<InputProps['onSubmitEditing']>>(({ nativeEvent: { text } }) => {
+  const handleSubmit = useCallback<NonNullable<React.ComponentProps<typeof Input>['onSubmitEditing']>>(({ nativeEvent: { text } }) => {
     onSubmit(text)
   }, [onSubmit])
 
   return (
-    <Input
-      ref={inputRef}
-      placeholder={t('search__welcome')}
-      value={text}
-      onChangeText={handleChangeText}
-      // style={{ ...styles.input, backgroundColor: theme['c-primary-input-background'] }}
-      onBlur={onBlur}
-      onSubmitEditing={handleSubmit}
-      onClearText={handleClearText}
-      onTouchStart={onTouchStart}
-      clearBtn
-    />
+    <>
+      <Input
+        ref={inputRef}
+        accessibilityLabel={t('search__welcome')}
+        placeholder={t('search__welcome')}
+        placeholderTextColor={theme['c-font-label']}
+        selectionColor={theme['c-primary-light-100-alpha-300']}
+        autoCapitalize="none"
+        autoComplete="off"
+        value={text}
+        onChangeText={handleChangeText}
+        onBlur={onBlur}
+        onSubmitEditing={handleSubmit}
+        onTouchStart={onTouchStart}
+        returnKeyType="search"
+        className="h-10 min-w-0 flex-1 rounded-none border-0 bg-transparent px-2 text-base shadow-none"
+        style={{ color: theme['c-font'], fontFamily }}
+      />
+      {text.length > 0 ? (
+        <Button variant="ghost" size="icon" accessibilityLabel={clearSearchLabels[global.i18n.locale]} className="h-12 w-12 rounded-none shadow-none" onPress={handleClearText}>
+          <Icon name="remove" color={theme['c-font-label']} size={16} />
+        </Button>
+      ) : null}
+    </>
   )
 })

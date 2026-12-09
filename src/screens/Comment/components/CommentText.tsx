@@ -1,8 +1,8 @@
 import { memo, useMemo, useState } from 'react'
-import { TouchableOpacity, View } from 'react-native'
+import { View } from 'react-native'
 import { createStyle } from '@/utils/tools'
-import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
+import { ListText } from '@/components/OnlineList/ListPresentation'
+import { Button } from '@/components/ui/button'
 
 const TEXT_LIMIT = 160
 const SUB_TEXT_LIMIT = TEXT_LIMIT * 1.2
@@ -10,7 +10,6 @@ const SUB_TEXT_LIMIT = TEXT_LIMIT * 1.2
 
 export default memo(({ text }: { text: string }) => {
   const [show, setShow] = useState(false)
-  const theme = useTheme()
 
   const length = useMemo(() => {
     // text.length + (text.match(CHAR_RXP)?.length ?? 0) * 40
@@ -36,15 +35,15 @@ export default memo(({ text }: { text: string }) => {
     length ? (
       <View>
         {
-          show ? <Text selectable style={styles.text}>{text}</Text>
-            : <Text selectable style={styles.text}>{text.substring(0, length)} <Text color={theme['c-font-label']}>……</Text></Text>
+          show ? <ListText selectable style={styles.text}>{text}</ListText>
+            : <ListText selectable style={styles.text}>{text.substring(0, length)} <ListText className="text-muted-foreground/70">……</ListText></ListText>
         }
-        <TouchableOpacity style={styles.toggle} onPress={() => { setShow(!show) }}>
-          <Text color={theme['c-primary-font']}>{show ? global.i18n.t('comment_hide_text') : global.i18n.t('comment_show_text')}</Text>
-        </TouchableOpacity>
+        <Button variant="outline" size="sm" className="mt-3 self-end rounded-none border-border/30 shadow-none" onPress={() => { setShow(!show) }}>
+          <ListText className="text-foreground">{show ? global.i18n.t('comment_hide_text') : global.i18n.t('comment_show_text')}</ListText>
+        </Button>
 
       </View>
-    ) : <Text selectable style={styles.text}>{text}</Text>
+    ) : <ListText selectable style={styles.text}>{text}</ListText>
   )
 })
 

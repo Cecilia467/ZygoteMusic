@@ -22,10 +22,6 @@ declare namespace LX {
       author: string
       homepage: string
       version: string
-      /** 是否为应用预置音源 */
-      isPreset?: boolean
-      /** 预置音源标识，用于重新初始化后恢复选择 */
-      presetId?: string
       sources?: UserApiSources
     }
 

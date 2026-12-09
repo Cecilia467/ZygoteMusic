@@ -1,8 +1,4 @@
-import { View } from 'react-native'
-
-import { createStyle } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
-import Text from '@/components/common/Text'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 
 interface Props {
@@ -10,28 +6,11 @@ interface Props {
   children: React.ReactNode | React.ReactNode[]
 }
 
-export default ({ title, children }: Props) => {
-  const theme = useTheme()
-
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title} size={18} color={theme['c-font']}>{title}</Text>
-      <View style={{ borderTopWidth: 1, borderTopColor: theme['c-border-background'] }}>
-        {children}
-      </View>
-    </View>
-  )
-}
-
-
-const styles = createStyle({
-  container: {
-    // 保持与原先“SubTitle 底部间距 + Section 底部间距”相同的分组间距
-    marginBottom: 48,
-  },
-  title: {
-    marginBottom: 12,
-    fontWeight: '600',
-    letterSpacing: 0.2,
-  },
-})
+export default ({ title, children }: Props) => (
+  <Card className="mb-5 gap-0 rounded-none border-black/15 bg-white py-0 shadow-none dark:border-white/15 dark:bg-black">
+    <CardHeader className="border-b border-black/10 px-4 py-3 dark:border-white/15">
+      <CardTitle variant="h4" className="text-lg text-black dark:text-white">{title}</CardTitle>
+    </CardHeader>
+    <CardContent className="px-4 py-1">{children}</CardContent>
+  </Card>
+)

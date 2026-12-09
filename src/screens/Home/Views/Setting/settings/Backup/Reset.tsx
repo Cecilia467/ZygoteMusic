@@ -2,7 +2,7 @@ import { memo, useCallback } from 'react'
 import { View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
-import ButtonPrimary from '@/components/common/ButtonPrimary'
+import Button from '../../components/Button'
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
 import type { I18n } from '@/lang/i18n'
@@ -53,9 +53,9 @@ export default memo(() => {
       <View style={styles.content}>
         <Text size={13} color={theme['c-font-label']}>{t('setting_backup_reset_tip')}</Text>
         <View style={styles.btn}>
-          <ButtonPrimary variant="outline" onPress={handleReset}>
+          <Button variant="outline" onPress={handleReset}>
             {t('setting_backup_reset_confirm')}
-          </ButtonPrimary>
+          </Button>
         </View>
       </View>
     </SubTitle>

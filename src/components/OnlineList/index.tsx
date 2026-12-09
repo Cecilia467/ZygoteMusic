@@ -16,6 +16,7 @@ export interface OnlineListProps {
   onPlayList?: ListProps['onPlayList']
   progressViewOffset?: ListProps['progressViewOffset']
   ListHeaderComponent?: ListProps['ListHeaderComponent']
+  ListEmptyComponent?: ListProps['ListHeaderComponent']
   checkHomePagerIdle?: boolean
   rowType?: RowInfoType
 }
@@ -30,6 +31,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
   onPlayList,
   progressViewOffset,
   ListHeaderComponent,
+  ListEmptyComponent,
   checkHomePagerIdle = false,
   rowType,
 }, ref) => {
@@ -93,6 +95,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
           onPlayList={onPlayList}
           progressViewOffset={progressViewOffset}
           ListHeaderComponent={ListHeaderComponent}
+          ListEmptyComponent={ListEmptyComponent}
           checkHomePagerIdle={checkHomePagerIdle}
           rowType={rowType}
         />

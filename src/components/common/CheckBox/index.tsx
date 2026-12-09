@@ -28,11 +28,11 @@ export default ({ check, label, children, onChange, helpTitle, helpDesc, disable
   const [isDisabled, setDisabled] = useState(false)
   const tintColors = {
     true: theme['c-primary'],
-    false: theme['c-600'],
+    false: theme['c-border-background'],
   }
   const disabledTintColors = {
     true: theme['c-primary-alpha-600'],
-    false: theme['c-400'],
+    false: theme['c-border-background'],
   }
 
   useEffect(() => {

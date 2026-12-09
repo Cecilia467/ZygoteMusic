@@ -81,6 +81,9 @@ android {
             reset()
             enable enableSeparateBuildPerCPUArchitecture
             universalApk true  // If true, also generate a universal APK
+            // universal 包需要包含全部 ABI 才能在任意设备上安装，
+            // 因此这里仍按 reactNativeArchitectures 生成，
+            // 构建结束后只保留 arm64-v8a 分包与 universal 包（见文件末尾的清理任务）。
             include (*reactNativeArchitectures())
         }
     }
@@ -167,6 +170,28 @@ dependencies {
         implementation("com.facebook.react:hermes-android")
     } else {
         implementation jscFlavor
+    }
+}
+
+/**
+ * 发布构建只保留两个产物：arm64-v8a 分包 与 universal 通用包。
+ * ABI splits 的 universal 包必须包含 splits include 列表里的全部 ABI，
+ * 所以这里在构建完成后删除其余 ABI 的分包 APK，而不是缩小 include 列表。
+ */
+def pruneReleaseAbiSplits = { String variantName ->
+    def outputDir = file("$buildDir/outputs/apk/$variantName")
+    if (!outputDir.exists()) return
+    outputDir.listFiles()?.each { file ->
+        if (!file.name.endsWith('.apk')) return
+        if (file.name.contains('-universal.apk')) return
+        if (file.name.contains('-arm64-v8a.apk')) return
+        if (!file.delete()) throw new GradleException("无法清理多余的分包 APK: ${file.name}")
+    }
+}
+
+tasks.configureEach { task ->
+    if (task.name == 'assembleRelease') {
+        task.doLast { pruneReleaseAbiSplits('release') }
     }
 }
 

@@ -5,7 +5,7 @@ import { Icon } from '@/components/common/Icon'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { type Comment } from '../utils'
-import Text from '@/components/common/Text'
+import { ListText } from '@/components/OnlineList/ListPresentation'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { useLayout } from '@/utils/hooks'
 import { useI18n } from '@/lang'
@@ -52,7 +52,7 @@ const CommentFloor = memo(({ comment, isLast }: {
     return (
       <View style={styles.like}>
         <Icon name="thumbs-up" style={{ color: theme['c-450'] }} size={12} />
-        <Text style={styles.likedCount} size={12} color={ theme['c-450'] }>{comment.likedCount}</Text>
+        <ListText style={styles.likedCount} size={12} className="text-muted-foreground/75">{comment.likedCount}</ListText>
       </View>
     )
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -70,12 +70,12 @@ const CommentFloor = memo(({ comment, isLast }: {
         <View style={styles.right}>
           <View style={styles.info}>
             <View>
-              <Text selectable numberOfLines={1} size={14}>
+              <ListText selectable numberOfLines={1} size={14} className="font-semibold">
                 {comment.userName}
-              </Text>
+              </ListText>
               <View style={styles.metaInfo}>
-                <Text numberOfLines={1} size={12} color={theme['c-450']}>{comment.timeStr}</Text>
-                { comment.location ? <Text numberOfLines={1} style={styles.location} size={12} color={theme['c-450']}>{t('location', { location: comment.location })}</Text> : null }
+                <ListText numberOfLines={1} size={12} className="text-muted-foreground/75">{comment.timeStr}</ListText>
+                { comment.location ? <ListText numberOfLines={1} style={styles.location} size={12} className="text-muted-foreground/75">{t('location', { location: comment.location })}</ListText> : null }
               </View>
             </View>
             {likedCount}
@@ -106,7 +106,7 @@ const styles = createStyle({
     marginTop: GAP,
     paddingBottom: GAP,
     borderBottomWidth: BorderWidths.normal,
-    borderStyle: 'dashed',
+    borderStyle: 'solid',
   },
   comment: {
     flex: 1,
@@ -146,6 +146,8 @@ const styles = createStyle({
   replyFloor: {
     marginTop: GAP,
     marginLeft: 20,
+    paddingLeft: 12,
+    borderLeftWidth: BorderWidths.normal,
     borderTopWidth: BorderWidths.normal,
     // backgroundColor: 'rgba(0,0,0,0.1)',
     borderStyle: 'dashed',

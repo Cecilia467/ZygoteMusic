@@ -259,5 +259,4 @@ export default async(setting: LX.AppSetting) => {
   // 已有音源但未选择时，自动选中第一个可用音源
   if (!setting['common.apiSource'] && list.length) setting['common.apiSource'] = list[0].id
   setUserApiList(list)
-  // 预置音源由 core/presetUserApi 在初始化流程中自动拉取
 }

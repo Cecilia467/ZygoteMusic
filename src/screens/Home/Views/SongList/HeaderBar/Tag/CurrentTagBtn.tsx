@@ -1,5 +1,5 @@
 import Button from '@/components/common/Button'
-import Text from '@/components/common/Text'
+import { ListText } from '@/components/OnlineList/ListPresentation'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import { forwardRef, useImperativeHandle, useState } from 'react'
@@ -26,7 +26,7 @@ export default forwardRef<CurrentTagBtnType, CurrentTagBtnProps>(({ onShowList }
 
   return (
     <Button style={styles.btn} onPress={onShowList}>
-      <Text style={styles.sourceMenu}>{name}</Text>
+      <ListText size={12} className="font-semibold">{name}</ListText>
     </Button>
   )
 })

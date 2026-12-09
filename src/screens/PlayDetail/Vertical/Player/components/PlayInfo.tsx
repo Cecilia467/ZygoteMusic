@@ -1,65 +1,22 @@
-import { memo } from 'react'
 import { View } from 'react-native'
-
 import Progress from '@/components/player/ProgressBar'
+import { Text } from '@/components/ui/text'
 import Status from './Status'
 import { useProgress } from '@/store/player/hook'
-import { useTheme } from '@/store/theme/hook'
-import { createStyle } from '@/utils/tools'
-import Text from '@/components/common/Text'
 import { useBufferProgress } from '@/plugins/player'
 
-// const FONT_SIZE = 13
-
-const PlayTimeCurrent = ({ timeStr }: { timeStr: string }) => {
-  const theme = useTheme()
-  // console.log(timeStr)
-  return <Text color={theme['c-500']}>{timeStr}</Text>
-}
-
-const PlayTimeMax = memo(({ timeStr }: { timeStr: string }) => {
-  const theme = useTheme()
-  return <Text color={theme['c-500']}>{timeStr}</Text>
-})
-
-export default () => {
+export default function PlayInfo() {
   const { maxPlayTimeStr, nowPlayTimeStr, progress, maxPlayTime } = useProgress()
   const buffered = useBufferProgress()
 
-  // console.log('render playInfo')
-
   return (
-    <>
-      <View style={styles.progress}><Progress progress={progress} duration={maxPlayTime} buffered={buffered} /></View>
-      <View style={styles.info}>
-        <PlayTimeCurrent timeStr={nowPlayTimeStr} />
-        <View style={styles.status} >
-          <Status />
-        </View>
-        <PlayTimeMax timeStr={maxPlayTimeStr} />
+    <View>
+      <Progress progress={progress} duration={maxPlayTime} buffered={buffered} />
+      <View className="flex-row items-center gap-3">
+        <Text className="text-xs tabular-nums opacity-70">{nowPlayTimeStr}</Text>
+        <View className="min-w-0 flex-1"><Status /></View>
+        <Text className="text-xs tabular-nums opacity-70">{maxPlayTimeStr}</Text>
       </View>
-    </>
+    </View>
   )
 }
-
-
-const styles = createStyle({
-  progress: {
-    flexGrow: 1,
-    flexShrink: 0,
-    flexDirection: 'column',
-    justifyContent: 'center',
-  },
-  info: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    // alignItems: 'center',
-    // backgroundColor: '#ccc',
-  },
-  status: {
-    flexGrow: 1,
-    flexShrink: 1,
-    paddingLeft: 10,
-    paddingRight: 10,
-  },
-})

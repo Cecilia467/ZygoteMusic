@@ -1,4 +1,4 @@
-import { Dimensions, StatusBar } from 'react-native'
+import { Dimensions } from 'react-native'
 import { getWindowSize as getWindowSizeRaw } from './nativeModules/utils'
 // import { log } from './log'
 
@@ -48,7 +48,7 @@ export const windowSizeTools = {
       // log.info('Dimensions window size', window)
       this.size = {
         width: Math.round(window.width),
-        height: Math.round(window.height) + (StatusBar.currentHeight ?? 0),
+        height: Math.round(window.height),
       }
     }
     // console.log('init windowSizeTools')

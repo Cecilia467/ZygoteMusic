@@ -125,9 +125,10 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         androidx.core.view.WindowInsetsCompat windowInsets = androidx.core.view.ViewCompat.getRootWindowInsets(decor);
         if (windowInsets != null) {
           androidx.core.graphics.Insets insets = windowInsets.getInsets(
-              androidx.core.view.WindowInsetsCompat.Type.navigationBars()
+              androidx.core.view.WindowInsetsCompat.Type.systemBars()
                   | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
           float density = reactContext.getResources().getDisplayMetrics().density;
+          result.putDouble("top", insets.top / density);
           result.putDouble("left", insets.left / density);
           result.putDouble("right", insets.right / density);
           // React Native Navigation already resizes the content for the keyboard.

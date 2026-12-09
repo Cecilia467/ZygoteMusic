@@ -64,9 +64,9 @@ export const onScreenStateChange = (handler: (state: 'ON' | 'OFF') => void): () 
   }
 }
 
-export const getSystemBarInsets = async(): Promise<{ left: number, right: number, bottom: number }> => {
+export const getSystemBarInsets = async(): Promise<{ top?: number, left?: number, right?: number, bottom?: number }> => {
   if (Platform.OS == 'android') return UtilsModule.getSystemBarInsets()
-  return { left: 0, right: 0, bottom: 0 }
+  return { top: 0, left: 0, right: 0, bottom: 0 }
 }
 
 export const setNavigationBarStyle = (darkIcons: boolean) => {

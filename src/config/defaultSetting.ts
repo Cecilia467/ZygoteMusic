@@ -13,6 +13,8 @@ const defaultSetting: LX.AppSetting = {
   'common.showExitBtn': true,
   'common.useSystemFileSelector': true,
   'common.alwaysKeepStatusbarHeight': false,
+  'common.safeAreaTop': 0,
+  'common.safeAreaBottom': 0,
 
   'player.startupAutoPlay': false,
   'player.startupPushPlayDetailScreen': false,

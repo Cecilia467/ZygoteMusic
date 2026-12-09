@@ -40,7 +40,7 @@ export default () => {
             variant="ghost"
             role="tab"
             accessibilityState={{ selected }}
-            className="h-auto min-h-12 rounded-none border-b-2 px-3 shadow-none"
+            className="h-10 rounded-none border-b-2 px-3 py-0 shadow-none"
             style={{ borderBottomColor: selected ? theme['c-font'] : 'transparent' }}
             onPress={() => { handleTypeChange(id) }}
           >
@@ -53,7 +53,7 @@ export default () => {
 }
 
 const styles = createStyle({
-  container: { flexGrow: 0, flexShrink: 1 },
+  container: { flexGrow: 0, flexShrink: 0, height: 40 },
   tabs: { alignItems: 'stretch' },
   selected: { fontWeight: '600' },
 })

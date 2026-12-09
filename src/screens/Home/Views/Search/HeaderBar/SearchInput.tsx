@@ -54,6 +54,7 @@ export default forwardRef<SearchInputType, SearchInputProps>(({ onChangeText, on
         placeholder={t('search__welcome')}
         placeholderTextColor={theme['c-font-label']}
         selectionColor={theme['c-primary-light-100-alpha-300']}
+        multiline={false}
         autoCapitalize="none"
         autoComplete="off"
         value={text}
@@ -66,7 +67,7 @@ export default forwardRef<SearchInputType, SearchInputProps>(({ onChangeText, on
         style={{ color: theme['c-font'], fontFamily }}
       />
       {text.length > 0 ? (
-        <Button variant="ghost" size="icon" accessibilityLabel={clearSearchLabels[global.i18n.locale]} className="h-12 w-12 rounded-none shadow-none" onPress={handleClearText}>
+        <Button variant="ghost" size="icon" accessibilityLabel={clearSearchLabels[global.i18n.locale]} className="h-10 w-10 rounded-none shadow-none" onPress={handleClearText}>
           <Icon name="remove" color={theme['c-font-label']} size={16} />
         </Button>
       ) : null}

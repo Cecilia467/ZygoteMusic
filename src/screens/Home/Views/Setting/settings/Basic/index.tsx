@@ -9,7 +9,7 @@ import IsAutoHidePlayBar from './IsAutoHidePlayBar'
 import IsHomePageScroll from './IsHomePageScroll'
 import IsAllowProgressBarSeek from './IsAllowProgressBarSeek'
 import IsUseSystemFileSelector from './IsUseSystemFileSelector'
-import IsAlwaysKeepStatusbarHeight from './IsAlwaysKeepStatusbarHeight'
+import SafeArea from './SafeArea'
 import { useI18n } from '@/lang/i18n'
 
 export default memo(() => {
@@ -18,13 +18,13 @@ export default memo(() => {
 
   return (
     <Section title={t('setting_basic')}>
+      <SafeArea />
       <IsStartupAutoPlay />
       <IsStartupPushPlayDetailScreen />
       <IsAutoHidePlayBar />
       <IsHomePageScroll />
       <IsAllowProgressBarSeek />
       <IsUseSystemFileSelector />
-      <IsAlwaysKeepStatusbarHeight />
       <ShareType />
       <Language />
     </Section>

@@ -75,3 +75,6 @@ buck-out/
 *.aab
 *.bak-*
 /.screenshots/
+
+# editor settings
+.vscode/

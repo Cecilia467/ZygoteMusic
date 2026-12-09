@@ -32,7 +32,7 @@ export function ListBadge({ children }: { children: ReactNode }) {
 export const ListRowAction = forwardRef<ComponentRef<typeof Button>, ComponentProps<typeof Button> & { label?: string }>(({ label, className, ...props }, ref) => {
   const t = useI18n()
   return (
-    <Button ref={ref} accessibilityLabel={label ?? t('download_task_actions')} variant="ghost" size="icon" className={cn('h-full w-10 flex-col rounded-none border-l border-border/15 active:bg-foreground/10', className)} {...props}>
+    <Button ref={ref} accessibilityLabel={label ?? t('download_task_actions')} variant="ghost" size="icon" className={cn('h-full w-12 flex-col rounded-none active:bg-foreground/10', className)} {...props}>
       <ListIcon name="dots-vertical" size={16} />
     </Button>
   )
@@ -40,11 +40,15 @@ export const ListRowAction = forwardRef<ComponentRef<typeof Button>, ComponentPr
 
 export function ListEmpty({ label, icon = 'comment' }: { label: string, icon?: string }) {
   return (
-    <Card className="m-4 items-center gap-3 rounded-none border-border/30 px-4 py-8 shadow-none">
-      <View className="size-10 items-center justify-center border border-border/50">
-        <ListIcon name={icon} size={18} />
+    <Card className="mx-5 my-6 items-start gap-5 rounded-none border-0 bg-card px-6 py-8 shadow-none">
+      <View className="flex-row items-center gap-3">
+        <View className="size-12 items-center justify-center bg-secondary">
+          <ListIcon name={icon} size={22} />
+        </View>
+        <ListText size={9} className="tracking-[2px] text-muted-foreground">YOUR MUSIC SPACE</ListText>
       </View>
-      <ListText className="text-center font-medium">{label}</ListText>
+      <View className="h-px w-10 bg-foreground/30" />
+      <ListText className="font-medium text-muted-foreground" size={14}>{label}</ListText>
     </Card>
   )
 }

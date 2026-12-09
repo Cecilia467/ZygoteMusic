@@ -1,15 +1,13 @@
 import { memo, useCallback, useRef, useEffect } from 'react'
 import { type LayoutChangeEvent, StyleSheet, View, StatusBar, Dimensions } from 'react-native'
 import commonState from '@/store/common/state'
-import settingState from '@/store/setting/state'
 import { setStatusbarHeight } from '@/core/common'
 import { windowSizeTools, getWindowSize } from '@/utils/windowSizeTools'
 
 const getStatusbarHeight = (winHeight: number, layoutHeight: number) => {
-  const height = (!settingState.setting['common.alwaysKeepStatusbarHeight'] &&
-          parseFloat(winHeight.toFixed(2)) >= parseFloat(layoutHeight.toFixed(2)))
-    ? 0
-    : (StatusBar.currentHeight ?? 0)
+  // Edge-to-edge windows always include the status bar in the root layout.
+  // Keep controls below it regardless of legacy full-window height heuristics.
+  const height = StatusBar.currentHeight ?? 0
 
   return height
 }

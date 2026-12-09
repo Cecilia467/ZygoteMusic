@@ -7,5 +7,5 @@ export default function Status({ autoUpdate }: { autoUpdate: boolean }) {
   const statusText = useStatusText()
   const isPlay = useIsPlay()
 
-  return <Text className="text-xs leading-4 opacity-70" numberOfLines={1}>{isPlay ? text : statusText}</Text>
+  return <Text className="text-xs leading-4 text-[#a7a7a2]" numberOfLines={1}>{isPlay ? text : statusText}</Text>
 }

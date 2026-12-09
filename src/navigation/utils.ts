@@ -33,8 +33,8 @@ export const showPactModal = () => {
           backgroundColor: 'transparent',
         },
         navigationBar: {
-          // visible: false,
-          backgroundColor: theme['c-content-background'],
+          drawBehind: true,
+          backgroundColor: 'transparent',
         },
         // animations: {
 

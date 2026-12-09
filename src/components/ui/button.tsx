@@ -13,30 +13,11 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: cn(
-          'bg-primary active:bg-primary/90 shadow-sm shadow-black/5',
-          Platform.select({ web: 'hover:bg-primary/90' }),
-        ),
-        destructive: cn(
-          'bg-destructive active:bg-destructive/90 border border-destructive',
-          Platform.select({
-            web: 'hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
-          }),
-        ),
-        outline: cn(
-          'border-border bg-background active:bg-accent dark:bg-input/30 dark:border-input dark:active:bg-input/50 border shadow-sm shadow-black/5',
-          Platform.select({
-            web: 'hover:bg-accent dark:hover:bg-input/50',
-          }),
-        ),
-        secondary: cn(
-          'bg-secondary active:bg-secondary/80 shadow-sm shadow-black/5',
-          Platform.select({ web: 'hover:bg-secondary/80' }),
-        ),
-        ghost: cn(
-          'active:bg-accent dark:active:bg-accent/50',
-          Platform.select({ web: 'hover:bg-accent dark:hover:bg-accent/50' }),
-        ),
+        default: cn('bg-primary active:bg-primary/90', Platform.select({ web: 'hover:bg-primary/90' })),
+        destructive: cn('bg-destructive active:bg-destructive/90 border border-destructive', Platform.select({ web: 'hover:bg-destructive/90' })),
+        outline: cn('border-border bg-background active:bg-accent dark:bg-input/30 dark:border-input dark:active:bg-input/50 border', Platform.select({ web: 'hover:bg-accent dark:hover:bg-input/50' })),
+        secondary: cn('bg-secondary active:bg-secondary/80', Platform.select({ web: 'hover:bg-secondary/80' })),
+        ghost: cn('active:bg-accent dark:active:bg-accent/50', Platform.select({ web: 'hover:bg-accent dark:hover:bg-accent/50' })),
         link: '',
       },
       size: {
@@ -46,56 +27,36 @@ const buttonVariants = cva(
         icon: 'h-10 w-10 sm:h-9 sm:w-9',
       },
     },
-    defaultVariants: {
-      variant: 'default',
-      size: 'default',
-    },
+    defaultVariants: { variant: 'default', size: 'default' },
   },
 )
 
 const buttonTextVariants = cva(
-  cn(
-    'text-foreground text-sm font-medium',
-    Platform.select({ web: 'pointer-events-none transition-colors' }),
-  ),
+  cn('text-foreground text-sm font-medium', Platform.select({ web: 'pointer-events-none transition-colors' })),
   {
     variants: {
       variant: {
         default: 'text-primary-foreground',
         destructive: 'text-primary-foreground',
-        outline: cn(
-          'group-active:text-accent-foreground',
-          Platform.select({ web: 'group-hover:text-accent-foreground' }),
-        ),
+        outline: cn('group-active:text-accent-foreground', Platform.select({ web: 'group-hover:text-accent-foreground' })),
         secondary: 'text-secondary-foreground',
         ghost: 'group-active:text-accent-foreground',
-        link: cn(
-          'text-primary group-active:underline',
-          Platform.select({ web: 'underline-offset-4 hover:underline group-hover:underline' }),
-        ),
+        link: cn('text-primary group-active:underline', Platform.select({ web: 'underline-offset-4 hover:underline group-hover:underline' })),
       },
-      size: {
-        default: '',
-        sm: '',
-        lg: '',
-        icon: '',
-      },
+      size: { default: '', sm: '', lg: '', icon: '' },
     },
-    defaultVariants: {
-      variant: 'default',
-      size: 'default',
-    },
+    defaultVariants: { variant: 'default', size: 'default' },
   },
 )
 
-type ButtonProps = React.ComponentProps<typeof Pressable> &
-VariantProps<typeof buttonVariants>
+type ButtonProps = React.ComponentProps<typeof Pressable> & VariantProps<typeof buttonVariants>
 
-function Button({ className, variant, size, ...props }: ButtonProps) {
+function Button({ className, variant, size, style, ...props }: ButtonProps) {
   return (
     <TextClassContext.Provider value={buttonTextVariants({ variant, size })}>
       <Pressable
-        className={cn(props.disabled && 'opacity-50', buttonVariants({ variant, size }), className)}
+        className={cn('overflow-hidden', props.disabled && 'opacity-45', buttonVariants({ variant, size }), className)}
+        style={(state) => [typeof style === 'function' ? style(state) : style, { opacity: props.disabled ? 0.45 : state.pressed ? 0.72 : 1 }]}
         role="button"
         {...props}
       />

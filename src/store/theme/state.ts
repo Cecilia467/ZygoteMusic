@@ -8,7 +8,7 @@ interface InitState {
   theme: LX.ActiveTheme
 }
 
-const defaultTheme = themes[0]
+const defaultTheme = themes.find(theme => theme.id == 'black')!
 
 const theme: LX.ActiveTheme = {
   id: defaultTheme.id,
@@ -20,7 +20,7 @@ const theme: LX.ActiveTheme = {
 }
 
 const state: InitState = {
-  shouldUseDarkColors: false,
+  shouldUseDarkColors: true,
   theme,
 }
 

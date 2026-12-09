@@ -69,7 +69,15 @@ export const updateSetting = (setting?: Partial<LX.AppSetting> | null, isInit: b
     originSetting = { ...defaultSetting }
   } else originSetting = settingState.setting
 
-  const result = mergeSetting(originSetting, setting)
+  // Keep legacy appearance keys compatible with backups while enforcing the fixed appearance.
+  const result = mergeSetting(originSetting, {
+    ...setting,
+    'common.isAutoTheme': false,
+    'theme.id': 'black',
+    'theme.dynamicBg': false,
+    'theme.fontShadow': false,
+    'theme.fontFamily': 'system',
+  })
 
   result.setting.version = defaultSetting.version
 

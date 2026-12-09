@@ -50,7 +50,7 @@ export default memo(function Horizontal({ componentId }: { componentId: string }
         </View>
         <Player />
       </View>
-      <Separator orientation="vertical" className="opacity-30" />
+      <Separator orientation="vertical" className="bg-[#393939]" />
       <View className="min-w-0 flex-1">
         <Lyric />
       </View>

@@ -1,7 +1,6 @@
 import { forwardRef, memo, useImperativeHandle, useState } from 'react'
 
 import Basic from './settings/Basic'
-import Appearance from './settings/Appearance'
 import Player from './settings/Player'
 import LyricDesktop from './settings/LyricDesktop'
 import Search from './settings/Search'
@@ -13,7 +12,6 @@ import Other from './settings/Other'
 
 export const SETTING_SCREENS = [
   'basic',
-  'appearance',
   'player',
   'lyric_desktop',
   'search',
@@ -28,7 +26,6 @@ export type SettingScreenIds = typeof SETTING_SCREENS[number]
 
 export const SettingSection = memo(({ id }: { id: SettingScreenIds }) => {
   switch (id) {
-    case 'appearance': return <Appearance />
     case 'player': return <Player />
     case 'lyric_desktop': return <LyricDesktop />
     case 'search': return <Search />

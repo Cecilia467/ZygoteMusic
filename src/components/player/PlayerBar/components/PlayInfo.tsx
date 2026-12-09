@@ -25,7 +25,7 @@ export default function PlayInfo({ isHome }: { isHome: boolean }) {
     <View>
       <View className="flex-row items-center gap-2">
         <View className="min-w-0 flex-1"><Status autoUpdate={autoUpdate} /></View>
-        <Text className="shrink-0 text-xs tabular-nums leading-4 opacity-70">{nowPlayTimeStr} / {maxPlayTimeStr}</Text>
+        <Text className="shrink-0 text-[10px] tabular-nums leading-4 text-[#a7a7a2]">{nowPlayTimeStr} / {maxPlayTimeStr}</Text>
       </View>
       <Track progress={progress} duration={maxPlayTime} buffered={buffered} />
     </View>

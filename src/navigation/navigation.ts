@@ -72,8 +72,8 @@ export async function pushHomeScreen() {
                 backgroundColor: 'transparent',
               },
               navigationBar: {
-                // visible: false,
-                backgroundColor: theme['c-content-background'],
+                drawBehind: true,
+                backgroundColor: 'transparent',
               },
               layout: {
                 componentBackgroundColor: theme['c-content-background'],
@@ -137,8 +137,8 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
             backgroundColor: 'transparent',
           },
           navigationBar: {
-            // visible: false,
-            backgroundColor: theme['c-content-background'],
+            drawBehind: true,
+            backgroundColor: 'transparent',
           },
           layout: {
             componentBackgroundColor: theme['c-content-background'],
@@ -246,8 +246,8 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
             backgroundColor: 'transparent',
           },
           navigationBar: {
-            // visible: false,
-            backgroundColor: theme['c-content-background'],
+            drawBehind: true,
+            backgroundColor: 'transparent',
           },
           layout: {
             componentBackgroundColor: theme['c-content-background'],
@@ -355,8 +355,8 @@ export function pushCommentScreen(componentId: string) {
             backgroundColor: 'transparent',
           },
           navigationBar: {
-            // visible: false,
-            backgroundColor: theme['c-content-background'],
+            drawBehind: true,
+            backgroundColor: 'transparent',
           },
           layout: {
             componentBackgroundColor: theme['c-content-background'],

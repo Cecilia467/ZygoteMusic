@@ -55,13 +55,13 @@ export default memo(({ value, label, onChanged, ...props }: InputItemProps) => {
     textRef.current = nextText
   }
   return (
-    <View className="border-b border-black/10 py-2.5 dark:border-white/15">
-      <Text className="mb-2 text-sm text-black dark:text-white">{label}</Text>
+    <View className="border-b border-border py-2.5">
+      <Text className="mb-2 text-sm text-foreground">{label}</Text>
       <Input
         accessibilityLabel={label}
         autoCapitalize="none"
         autoComplete="off"
-        className="max-w-[300px] rounded-none border-black/20 bg-white text-black shadow-none dark:border-white/25 dark:bg-black dark:text-white"
+        className="max-w-[300px] rounded-none border-border bg-background text-foreground shadow-none"
         value={text}
         onChangeText={handleSetSelectMode}
         {...props}

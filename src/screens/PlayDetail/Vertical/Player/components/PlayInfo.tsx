@@ -13,9 +13,9 @@ export default function PlayInfo() {
     <View>
       <Progress progress={progress} duration={maxPlayTime} buffered={buffered} />
       <View className="flex-row items-center gap-3">
-        <Text className="text-xs tabular-nums opacity-70">{nowPlayTimeStr}</Text>
+        <Text className="text-xs tabular-nums text-[#a7a7a2]">{nowPlayTimeStr}</Text>
         <View className="min-w-0 flex-1"><Status /></View>
-        <Text className="text-xs tabular-nums opacity-70">{maxPlayTimeStr}</Text>
+        <Text className="text-xs tabular-nums text-[#a7a7a2]">{maxPlayTimeStr}</Text>
       </View>
     </View>
   )

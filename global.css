@@ -4,21 +4,21 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-card: var(--background);
+  --color-card: var(--surface);
   --color-card-foreground: var(--foreground);
-  --color-popover: var(--background);
+  --color-popover: var(--surface);
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--foreground);
   --color-primary-foreground: var(--background);
-  --color-secondary: var(--background);
+  --color-secondary: var(--surface);
   --color-secondary-foreground: var(--foreground);
-  --color-accent: var(--background);
+  --color-accent: var(--surface-hover);
   --color-accent-foreground: var(--foreground);
-  --color-muted: var(--background);
-  --color-muted-foreground: var(--foreground);
+  --color-muted: var(--surface);
+  --color-muted-foreground: var(--muted-foreground);
   --color-destructive: var(--foreground);
-  --color-border: var(--foreground);
-  --color-input: var(--foreground);
+  --color-border: var(--border);
+  --color-input: var(--border);
   --color-ring: var(--foreground);
   --radius-*: initial;
   --radius-sm: 0px;
@@ -30,12 +30,20 @@
 @layer theme {
   :root {
     @variant light {
-      --background: #ffffff;
-      --foreground: #000000;
+      --background: #141414;
+      --foreground: #f4f4f4;
+      --surface: #1e1e1e;
+      --surface-hover: #252525;
+      --muted-foreground: #aaaaaa;
+      --border: #363636;
     }
     @variant dark {
-      --background: #000000;
-      --foreground: #ffffff;
+      --background: #141414;
+      --foreground: #f4f4f4;
+      --surface: #1e1e1e;
+      --surface-hover: #252525;
+      --muted-foreground: #aaaaaa;
+      --border: #363636;
     }
   }
 }

@@ -63,8 +63,8 @@ export default memo(function Vertical({ componentId }: { componentId: string }) 
         </View>
       </PagerView>
       <View className="flex-row gap-1.5 px-6 pb-3" accessible={false}>
-        <View className={pageIndex === 0 ? 'h-0.5 w-5 bg-foreground' : 'h-0.5 w-5 bg-foreground opacity-30'} />
-        <View className={pageIndex === 1 ? 'h-0.5 w-5 bg-foreground' : 'h-0.5 w-5 bg-foreground opacity-30'} />
+        <View className={pageIndex === 0 ? 'h-0.5 w-5 bg-[#eeeeeb]' : 'h-0.5 w-5 bg-[#eeeeeb] opacity-30'} />
+        <View className={pageIndex === 1 ? 'h-0.5 w-5 bg-[#eeeeeb]' : 'h-0.5 w-5 bg-[#eeeeeb] opacity-30'} />
       </View>
       <Player />
     </>

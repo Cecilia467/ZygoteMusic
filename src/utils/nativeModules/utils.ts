@@ -1,4 +1,4 @@
-import { AppState, NativeEventEmitter, NativeModules } from 'react-native'
+import { AppState, NativeEventEmitter, NativeModules, Platform } from 'react-native'
 
 const { UtilsModule } = NativeModules
 
@@ -62,6 +62,15 @@ export const onScreenStateChange = (handler: (state: 'ON' | 'OFF') => void): () 
   return () => {
     eventListener.remove()
   }
+}
+
+export const getSystemBarInsets = async(): Promise<{ left: number, right: number, bottom: number }> => {
+  if (Platform.OS == 'android') return UtilsModule.getSystemBarInsets()
+  return { left: 0, right: 0, bottom: 0 }
+}
+
+export const setNavigationBarStyle = (darkIcons: boolean) => {
+  if (Platform.OS == 'android') UtilsModule.setNavigationBarStyle(darkIcons)
 }
 
 export const getWindowSize = async(): Promise<{ width: number, height: number }> => {

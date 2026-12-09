@@ -1,6 +1,5 @@
 import { Icon } from '@/components/common/Icon'
 import { Button } from '@/components/ui/button'
-import { useTheme } from '@/store/theme/hook'
 
 interface Props {
   icon: string
@@ -15,19 +14,18 @@ interface Props {
 }
 
 export default function PlayerIconButton({ icon, width = 40, height = 40, size = 20, color, label, selected, onPress, onLongPress }: Props) {
-  const theme = useTheme()
   return (
     <Button
       variant={selected ? 'default' : 'ghost'}
       size="icon"
-      className="rounded-none shadow-none active:opacity-60"
-      style={{ width, height }}
+      className={selected ? 'rounded-none bg-[#eeeeeb] shadow-none active:opacity-60' : 'rounded-none bg-transparent shadow-none active:bg-[#333333]'}
+      style={{ width: Math.max(44, width), height: Math.max(44, height) }}
       accessibilityLabel={label}
       accessibilityState={selected == null ? undefined : { selected }}
       onPress={onPress}
       onLongPress={onLongPress}
     >
-      <Icon name={icon} rawSize={size} color={selected ? theme['c-button-font-selected'] : color} />
+      <Icon name={icon} rawSize={size} color={selected ? '#181818' : color ?? '#eeeeeb'} />
     </Button>
   )
 }

@@ -1,59 +1,35 @@
-import { useEffect, useRef } from 'react'
-// import { getWindowSise, onDimensionChange } from '@/utils/tools'
-import DrawerNav from './DrawerNav'
+import { ScrollView, View } from 'react-native'
 import Header from './Header'
 import Main from './Main'
-import { useSettingValue } from '@/store/setting/hook'
-import { COMPONENT_IDS } from '@/config/constant'
-import DrawerLayoutFixed, { type DrawerLayoutFixedType } from '@/components/common/DrawerLayoutFixed'
-import { scaleSizeW } from '@/utils/pixelRatio'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+import { Icon } from '@/components/common/Icon'
+import { NAV_MENUS } from '@/config/constant'
+import { useNavActiveId } from '@/store/common/hook'
+import { useTheme } from '@/store/theme/hook'
+import { setNavActiveId } from '@/core/common'
+import { useI18n } from '@/lang'
 
-const MAX_WIDTH = scaleSizeW(300)
-
-const Content = () => {
-  const drawer = useRef<DrawerLayoutFixedType>(null)
-  const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
-
-  useEffect(() => {
-    const changeVisible = (visible: boolean) => {
-      if (visible) {
-        drawer.current?.openDrawer()
-      } else {
-        drawer.current?.closeDrawer()
-      }
-    }
-
-    global.app_event.on('changeMenuVisible', changeVisible)
-
-    return () => {
-      global.app_event.off('changeMenuVisible', changeVisible)
-    }
-  }, [])
-
-  const navigationView = () => <DrawerNav />
-
+// A visible destination strip replaces the upstream drawer navigation.
+export default () => {
+  const activeId = useNavActiveId()
+  const theme = useTheme()
+  const t = useI18n()
   return (
-    <DrawerLayoutFixed
-      ref={drawer}
-      widthPercentage={0.7}
-      widthPercentageMax={MAX_WIDTH}
-      visibleNavNames={[COMPONENT_IDS.home]}
-      // drawerWidth={width}
-      drawerPosition={drawerLayoutPosition}
-      renderNavigationView={navigationView}
-    >
+    <View className="flex-1 bg-background">
       <Header />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 14, gap: 8 }}>
+        {NAV_MENUS.map(({ id, icon }) => {
+          const active = id === activeId
+          return (
+            <Button key={id} variant={active ? 'default' : 'secondary'} className="h-11 gap-2 rounded-none px-4 shadow-none" accessibilityState={{ selected: active }} onPress={() => { setNavActiveId(id) }}>
+              <Icon name={icon} size={16} color={active ? theme['c-app-background'] : theme['c-font-label']} />
+              <Text className={active ? 'text-primary-foreground text-xs' : 'text-muted-foreground text-xs'}>{t(id)}</Text>
+            </Button>
+          )
+        })}
+      </ScrollView>
       <Main />
-      {/* <View style={styles.container}>
-      </View> */}
-    </DrawerLayoutFixed>
+    </View>
   )
 }
-
-// const styles = createStyle({
-//   container: {
-//     flex: 1,
-//   },
-// })
-
-export default Content

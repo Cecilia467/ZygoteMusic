@@ -28,8 +28,8 @@ export default function Title() {
     : musicInfo.id ? musicInfo.name : ''
 
   return (
-    <Pressable accessibilityRole="button" className="active:opacity-60" onLongPress={handleLongPress} onPress={handlePress}>
-      <Text className="text-sm font-bold leading-5" numberOfLines={1}>{title}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={title || musicInfo.name} className="active:opacity-60" onLongPress={handleLongPress} onPress={handlePress}>
+      <Text className="text-sm font-semibold leading-5 text-[#eeeeeb]" numberOfLines={1}>{title}</Text>
     </Pressable>
   )
 }

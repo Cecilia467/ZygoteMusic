@@ -116,6 +116,40 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   @ReactMethod
+  public void getSystemBarInsets(Promise promise) {
+    reactContext.runOnUiQueueThread(() -> {
+      Activity activity = reactContext.getCurrentActivity();
+      WritableMap result = Arguments.createMap();
+      if (activity != null) {
+        android.view.View decor = activity.getWindow().getDecorView();
+        androidx.core.view.WindowInsetsCompat windowInsets = androidx.core.view.ViewCompat.getRootWindowInsets(decor);
+        if (windowInsets != null) {
+          androidx.core.graphics.Insets insets = windowInsets.getInsets(
+              androidx.core.view.WindowInsetsCompat.Type.navigationBars()
+                  | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+          float density = reactContext.getResources().getDisplayMetrics().density;
+          result.putDouble("left", insets.left / density);
+          result.putDouble("right", insets.right / density);
+          // React Native Navigation already resizes the content for the keyboard.
+          result.putDouble("bottom", windowInsets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) ? 0 : insets.bottom / density);
+        }
+      }
+      promise.resolve(result);
+    });
+  }
+
+  @ReactMethod
+  public void setNavigationBarStyle(boolean darkIcons) {
+    reactContext.runOnUiQueueThread(() -> {
+      Activity activity = reactContext.getCurrentActivity();
+      if (activity != null) {
+        new androidx.core.view.WindowInsetsControllerCompat(activity.getWindow(), activity.getWindow().getDecorView())
+            .setAppearanceLightNavigationBars(darkIcons);
+      }
+    });
+  }
+
+  @ReactMethod
   public void getSupportedAbis(Promise promise) {
     // https://github.com/react-native-device-info/react-native-device-info/blob/ff8f672cb08fa39a887567d6e23e2f08778e8340/android/src/main/java/com/learnium/RNDeviceInfo/RNDeviceModule.java#L877
     WritableArray array = new WritableNativeArray();

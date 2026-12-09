@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactElement, type ReactNode } from 're
 import { Pressable, ScrollView, Text, View } from 'react-native'
 
 import { log } from '@/utils/log'
+import { setNavActiveId } from '@/core/common'
 
 interface Props {
   children: ReactNode
@@ -38,6 +39,11 @@ export default class ErrorBoundary extends Component<Props, State> {
     this.setState({ error: null })
   }
 
+  handleOpenSettings = () => {
+    setNavActiveId('nav_setting')
+    this.setState({ error: null })
+  }
+
   render(): ReactElement {
     const { error } = this.state
     if (error == null) return <>{this.props.children}</>
@@ -52,7 +58,7 @@ export default class ErrorBoundary extends Component<Props, State> {
             <Pressable style={({ pressed }) => [styles.btn, styles.btnPrimary, pressed && styles.btnPressed]} onPress={this.handleRetry}>
               <Text style={styles.btnPrimaryText}>重试</Text>
             </Pressable>
-            <Pressable style={({ pressed }) => [styles.btn, pressed && styles.btnPressed]} onPress={() => { global.app_event?.changeMenuVisible?.(true) }}>
+            <Pressable style={({ pressed }) => [styles.btn, pressed && styles.btnPressed]} onPress={this.handleOpenSettings}>
               <Text style={styles.btnText}>打开菜单</Text>
             </Pressable>
           </View>
@@ -65,7 +71,7 @@ export default class ErrorBoundary extends Component<Props, State> {
 const styles = {
   root: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#141414',
   },
   content: {
     padding: 24,
@@ -74,19 +80,19 @@ const styles = {
   title: {
     fontSize: 18,
     fontWeight: '600' as const,
-    color: '#000000',
+    color: '#f4f4f4',
   },
   desc: {
     fontSize: 14,
     lineHeight: 20,
-    color: 'rgba(0, 0, 0, 0.7)',
+    color: 'rgba(244, 244, 244, 0.72)',
   },
   stack: {
     fontSize: 12,
     lineHeight: 18,
-    color: 'rgba(0, 0, 0, 0.55)',
+    color: 'rgba(244, 244, 244, 0.55)',
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.15)',
+    borderColor: '#363636',
     padding: 12,
   },
   actions: {
@@ -100,10 +106,10 @@ const styles = {
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     borderWidth: 1,
-    borderColor: '#000000',
+    borderColor: '#363636',
   },
   btnPrimary: {
-    backgroundColor: '#000000',
+    backgroundColor: '#1e1e1e',
   },
   btnPressed: {
     opacity: 0.7,
@@ -116,6 +122,6 @@ const styles = {
   btnText: {
     fontSize: 14,
     fontWeight: '600' as const,
-    color: '#000000',
+    color: '#f4f4f4',
   },
 }

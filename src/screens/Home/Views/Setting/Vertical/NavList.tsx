@@ -16,8 +16,8 @@ export default ({ onChangeId }: { onChangeId: (id: SettingScreenIds) => void }) 
       contentContainerStyle={styles.content}
     >
       {SETTING_SCREENS.map(id => (
-        <Button key={id} variant="outline" className="rounded-none border-black/20 bg-white shadow-none dark:border-white/25 dark:bg-black" onPress={() => { onChangeId(id) }}>
-          <Text className="text-black dark:text-white">{t(`setting_${id}`)}</Text>
+        <Button key={id} variant="outline" className="rounded-none border-border bg-card shadow-none" onPress={() => { onChangeId(id) }}>
+          <Text className="text-foreground">{t(`setting_${id}`)}</Text>
         </Button>
       ))}
     </ScrollView>

@@ -7,6 +7,8 @@ import SourceSelector, {
 import SearchInput, { type SearchInputType, type SearchInputProps } from './SearchInput'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
+import { Icon } from '@/components/common/Icon'
+import { Text } from '@/components/ui/text'
 import { type Source as MusicSource } from '@/store/search/music/state'
 import { type Source as SonglistSource } from '@/store/search/songlist/state'
 
@@ -39,11 +41,15 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSourceChange, onTi
   }), [])
 
   return (
-    <View style={{ ...styles.searchBar, borderBottomColor: theme['c-border-background'] }}>
-      <View style={styles.selector}>
-        <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} center />
+    <View style={styles.searchBar}>
+      <View className="mb-2 flex-row items-center justify-between">
+        <Text className="text-[9px] tracking-[2px] text-muted-foreground">FIND YOUR SOUND</Text>
+        <View style={styles.selector}>
+          <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} center />
+        </View>
       </View>
-      <View style={{ ...styles.inputFrame, borderColor: theme['c-border-background'], backgroundColor: theme['c-primary-input-background'] }}>
+      <View style={{ ...styles.inputFrame, borderColor: theme['c-border-background'], backgroundColor: theme['c-primary-background'] }}>
+        <Icon name="search-2" size={19} color={theme['c-font-label']} />
         <SearchInput ref={searchInputRef} onChangeText={onTipSearch} onSubmit={onSearch} onBlur={onHideTipList} onTouchStart={onShowTipList} />
       </View>
     </View>
@@ -52,20 +58,16 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ onSourceChange, onTi
 
 const styles = createStyle({
   searchBar: {
-    flexDirection: 'row',
-    minHeight: 58,
+    minHeight: 92,
     zIndex: 2,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    alignItems: 'center',
-    borderBottomWidth: 1,
+    paddingHorizontal: 20,
+    paddingBottom: 10,
   },
-  selector: { height: 48, justifyContent: 'center' },
+  selector: { height: 36, justifyContent: 'center' },
   inputFrame: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 48,
+    minHeight: 54,
     borderWidth: 1,
     borderRadius: 0,
     paddingHorizontal: 8,

@@ -83,14 +83,13 @@ const defaultSetting: LX.AppSetting = {
   'download.isEmbedLyricR': false,
   'download.isUseOtherSource': false,
 
-  // 'theme.id': 'blue_plus',
-  'theme.id': 'green',
+  'theme.id': 'black',
   'theme.lightId': 'green',
   'theme.darkId': 'black',
   'theme.hideBgDark': false,
   'theme.dynamicBg': false,
   'theme.fontShadow': false,
-  'theme.fontFamily': 'serif',
+  'theme.fontFamily': 'system',
 }
 
 

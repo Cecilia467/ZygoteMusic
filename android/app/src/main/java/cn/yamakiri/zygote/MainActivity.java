@@ -1,13 +1,11 @@
 package cn.yamakiri.zygote;
 
 import com.reactnativenavigation.NavigationActivity;
-import com.facebook.react.ReactActivityDelegate;
-import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint;
-import com.facebook.react.defaults.DefaultReactActivityDelegate;
 
 public class MainActivity extends NavigationActivity {
-
-
-
-
+    @Override
+    protected void enableEdgeToEdge() {
+        // Keep system bars transparent on every supported Android version.
+        activateEdgeToEdge();
+    }
 }

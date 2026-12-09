@@ -53,7 +53,9 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
   return (
     <View className={`flex-row items-center border-b border-border/20 ${isSelected ? 'bg-foreground/10' : ''}`} style={{ width: rowInfo.rowWidth, height: itemHeight }}>
       <Pressable className="h-full min-w-0 flex-1 flex-row items-center gap-2 pr-2 active:bg-foreground/10" accessibilityRole="button" accessibilityState={{ selected: isSelected }} onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
-        <ListText className="w-10 text-center tabular-nums text-muted-foreground/70" size={12}>{index + 1}</ListText>
+        <View className="ml-3 h-9 w-9 items-center justify-center bg-secondary">
+          <ListText className="text-center tabular-nums text-muted-foreground" size={10}>{String(index + 1).padStart(2, '0')}</ListText>
+        </View>
         <View className="min-w-0 flex-1 gap-0.5">
           <ListText className="font-semibold" numberOfLines={1}>{item.name}</ListText>
           <View className="flex-row items-center gap-1.5">

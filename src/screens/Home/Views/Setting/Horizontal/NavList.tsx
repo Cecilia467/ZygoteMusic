@@ -26,11 +26,11 @@ export default ({ onChangeId }: { onChangeId: (id: SettingScreenIds) => void }) 
             variant={active ? 'default' : 'ghost'}
             accessibilityState={{ selected: active }}
             className={active
-              ? 'h-auto min-h-10 justify-start rounded-none bg-black px-3 shadow-none dark:bg-white'
-              : 'h-auto min-h-10 justify-start rounded-none px-3 shadow-none active:bg-black/10 dark:active:bg-white/15'}
+              ? 'h-auto min-h-10 justify-start rounded-none bg-secondary px-3 shadow-none'
+              : 'h-auto min-h-10 justify-start rounded-none px-3 shadow-none active:bg-accent'}
             onPress={() => { handleChangeId(id) }}
           >
-            <Text className={active ? 'shrink text-white dark:text-black' : 'shrink text-black dark:text-white'}>
+            <Text className="shrink text-foreground">
               {t(`setting_${id}`)}
             </Text>
           </Button>

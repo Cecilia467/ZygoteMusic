@@ -2,12 +2,10 @@ import { useRef } from 'react'
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native'
 
 import { Separator } from '@/components/ui/separator'
-import { useBgPic } from '@/store/common/hook'
 import NavList from './NavList'
 import { SettingSection, SETTING_SCREENS, type SettingScreenIds } from '../Main'
 
 export default () => {
-  const bgPic = useBgPic()
   const scrollRef = useRef<ScrollViewInstance>(null)
   const sectionOffsets = useRef<Partial<Record<SettingScreenIds, number>>>({})
 
@@ -17,9 +15,9 @@ export default () => {
   }
 
   return (
-    <View className={bgPic ? 'flex-1' : 'flex-1 bg-white dark:bg-black'}>
+    <View className="flex-1 bg-background">
       <NavList onChangeId={scrollToSection} />
-      <Separator className="bg-black/15 dark:bg-white/20" />
+      <Separator className="bg-border" />
       <ScrollView
         ref={scrollRef}
         keyboardShouldPersistTaps="always"

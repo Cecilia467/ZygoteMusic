@@ -1,17 +1,34 @@
-# Zygote
+# Zygote Music
 
-基于 [LX Music Mobile](https://github.com/lyswhut/lx-music-mobile) 的修改版：React Native 0.88 + React Native Navigation 8.9，界面按 React Native Reusables（shadcn 风格）重写，纯黑白配色、0px 圆角。
+又一个 LX Music 移动版分支
+
+## 生成式人工智能使用披露
+
+该项目本质是 AI Slop，我不建议你化身肉编器直接阅读项目代码，以免你不小心吃到屎。
+
+区别于某些装货，我们负责任地披露项目的主要代码使用以下模型生成：
+
+- GPT-6.1-Sol
+- GPT-6.2-Sol
+- DeepSeek-v4.1-Flash-1017
+
+你可以自行携带你的 Agent 加入这个大模型竞技场，但如果你使用纯 AI 发布Issue 和 Pull Request ，那我会[*说了一些关于家人的文明用语]
+
+## 上游说明
+
+本项目基于 LX Music Mobile 修改而来，本项目更新了原项目所用的框架和依赖并重写了用户界面组件。
 
 ## 特性
 
-- 在线搜索 / 歌单 / 排行榜（内置 kw、kg、tx、wy、mg 数据源实现），播放、下载、歌词、桌面歌词等沿用上游能力
-- **不内置、不自动拉取任何第三方音源脚本**：播放前需在「设置 → 音源 → 自定义源管理」中导入自己的 LX 音源脚本
-- 纯黑白 UI、0px 圆角；主题仅「深色 / 浅色 / 跟随系统」
-- Android 发布构建只产出 `arm64-v8a` 分包与 universal 通用包
+- 兼容 LX Music 音源，绝大多数为 LX Music 设计的音源都可以正常使用。如有问题请提交 Issue。
+
+- 为了避免可能的供应链投毒和法律隐患，本项目不会内置任何用于播放的音源，请自行寻找并添加。本项目不对使用第三方音源导致的设备损坏以及法律问题负责。
+
+- 全新用户界面...可能会更好看也可能更丑...
 
 ## 构建
 
-要求：Node ≥ 22.11、JDK 17、Android SDK（compileSdk 37 / buildTools 37.0.0 / NDK 27.1.12297006）。
+Node ≥ 22.11、JDK 17、Android SDK（compileSdk 37 / buildTools 37.0.0 / NDK 27.1.12297006）。
 
 ```bash
 npm install     # 自动执行 dependencies-patch.js 与 patch-rnn-android.js
@@ -48,9 +65,8 @@ npm run dev        # 安装并运行到已连接设备
 
 ## 说明
 
-- 保留 LX 的搜索、歌单和排行榜实现；播放链接由使用者导入的音源脚本提供。
 - 本地构建未配置发布证书时使用开发签名；正式分发前应配置自己的签名证书。
 - 依赖补丁会检查源码上下文；安装失败时应先解决补丁错误，再进行构建。
 - 项目源代码使用 [Apache License 2.0](LICENSE)。上游归属和第三方声明见 [NOTICE](NOTICE)，组件依各自许可证授权。
 - Android 本地媒体元数据模块内含带 LGPL 声明的 jaudiotagger 代码及带 Oracle 版权声明的文件。对外分发前需核对对应源码的授权、随包许可文本与适用的源码交付和替换要求。
-- 目前仅验证 Android；iOS 工程未测试。
+- 目前仅验证 Android；iOS 工程暂无条件测试。

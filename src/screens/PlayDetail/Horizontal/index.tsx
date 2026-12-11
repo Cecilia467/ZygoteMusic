@@ -3,7 +3,6 @@ import { View, AppState } from 'react-native'
 import { Separator } from '@/components/ui/separator'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
-import { useStatusbarHeight } from '@/store/common/hook'
 import Header from './components/Header'
 import MoreBtn from './MoreBtn'
 import Pic from './Pic'
@@ -11,8 +10,6 @@ import Lyric from './Lyric'
 import Player from './Player'
 
 export default memo(function Horizontal({ componentId }: { componentId: string }) {
-  const statusBarHeight = useStatusbarHeight()
-
   useEffect(() => {
     screenkeepAwake()
     const appstateListener = AppState.addEventListener('change', (state) => {
@@ -41,7 +38,7 @@ export default memo(function Horizontal({ componentId }: { componentId: string }
   }, [])
 
   return (
-    <View className="flex-1 flex-row" style={{ paddingTop: statusBarHeight }}>
+    <View className="flex-1 flex-row">
       <View className="min-w-0 basis-[46%]">
         <Header />
         <View className="min-h-0 flex-1 flex-row px-3">

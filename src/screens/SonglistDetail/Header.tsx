@@ -12,7 +12,6 @@ import { createStyle } from '@/utils/tools'
 import Image from '@/components/common/Image'
 import { useListInfo } from './state'
 import { useAnimateOnecNumber } from '@/utils/hooks/useAnimateNumber'
-import { useStatusbarHeight } from '@/store/common/hook'
 
 const IMAGE_WIDTH = scaleSizeW(70)
 
@@ -74,7 +73,6 @@ export interface DetailInfo {
 }
 
 export default forwardRef<HeaderType, HeaderProps>(({ componentId }: { componentId: string }, ref) => {
-  const statusBarHeight = useStatusbarHeight()
   const info = useListInfo()
   const [detailInfo, setDetailInfo] = useState<DetailInfo>({ name: '', desc: '', playCount: '', imgUrl: info.img })
 
@@ -85,7 +83,7 @@ export default forwardRef<HeaderType, HeaderProps>(({ componentId }: { component
   }), [])
 
   return (
-    <View className="border-b border-border/20 bg-background" style={{ paddingTop: statusBarHeight }}>
+    <View className="border-b border-border/20 bg-background">
       <View className="flex-row items-center gap-4 px-4 py-4">
         <Pic componentId={componentId} playCount={detailInfo.playCount} imgUrl={detailInfo.imgUrl} />
         <View className="min-w-0 flex-1 gap-1" nativeID={NAV_SHEAR_NATIVE_IDS.songlistDetail_title}>

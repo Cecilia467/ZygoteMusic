@@ -335,7 +335,7 @@
   "setting_basic": "基本设置",
   "setting_basic_allow_progress_bar_seek": "允许通过底栏进度条调整播放进度",
   "setting_basic_always_keep_statusbar_height": "总是保留状态栏高度",
-  "setting_basic_always_keep_statusbar_height_tip": "默认情况下，软件会动态判断是否需要为系统状态栏保留间距，但如果在你的设备上出现软件可交互内容与状态栏内容显示重叠的情况，可以启用该选项以始终为系统状态栏保留空间。",
+  "setting_basic_always_keep_statusbar_height_tip": "开启后，即使系统状态栏暂时隐藏，页面顶部也会为它保留空间。关闭后，页面留白随系统状态栏的可见状态变化。",
   "setting_basic_animation": "弹出层随机动画",
   "setting_basic_auto_hide_play_bar": "弹出键盘时自动隐藏播放栏",
   "setting_basic_drawer_layout_position": "导航、收藏列表弹出方向",

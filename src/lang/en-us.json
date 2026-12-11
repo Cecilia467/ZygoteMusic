@@ -335,7 +335,7 @@
   "setting_basic": "General",
   "setting_basic_allow_progress_bar_seek": "Allow to adjust playback progress by progress bar in bottom",
   "setting_basic_always_keep_statusbar_height": "Always keep status bar height",
-  "setting_basic_always_keep_statusbar_height_tip": "By default, the app dynamically determines whether spacing needs to be kept for the system status bar, but if there is a situation on your device where the app's interactable content overlaps with the display of the status bar content, you can enable this option to always keep space for the system status bar.",
+  "setting_basic_always_keep_statusbar_height_tip": "Keep space at the top of the screen even when the system status bar is temporarily hidden. When disabled, the spacing follows the status bar visibility.",
   "setting_basic_animation": "Randomize pop-up animation",
   "setting_basic_auto_hide_play_bar": "Hide playbar when keyboard pops up",
   "setting_basic_drawer_layout_position": "Direction of Navigation & List Popup",

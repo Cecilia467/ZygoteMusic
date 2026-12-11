@@ -1,5 +1,5 @@
 import { type COMPONENT_IDS } from '@/config/constant'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import state, { type InitState } from './state'
 
 export const useFontSize = () => {
@@ -15,18 +15,16 @@ export const useFontSize = () => {
   return value
 }
 
-export const useStatusbarHeight = () => {
-  const [value, update] = useState(state.statusbarHeight)
-
-  useEffect(() => {
-    global.state_event.on('statusbarHeightUpdated', update)
-    return () => {
-      global.state_event.off('statusbarHeightUpdated', update)
-    }
-  }, [])
-
-  return value
+const subscribeStatusbarHeight = (update: () => void) => {
+  global.state_event.on('statusbarHeightUpdated', update)
+  return () => {
+    global.state_event.off('statusbarHeightUpdated', update)
+  }
 }
+
+const getStatusbarHeight = () => state.statusbarHeight
+
+export const useStatusbarHeight = () => useSyncExternalStore(subscribeStatusbarHeight, getStatusbarHeight)
 
 export const useComponentIds = () => {
   const [value, update] = useState(state.componentIds)

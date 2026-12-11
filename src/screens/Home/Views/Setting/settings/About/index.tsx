@@ -1,5 +1,5 @@
 import { memo, useState } from 'react'
-import { Platform, View } from 'react-native'
+import { Platform, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
@@ -40,7 +40,7 @@ export default memo(() => {
     : `${Platform.OS === 'ios' ? Platform.constants.systemName : Platform.OS} ${Platform.Version}`
 
   return (
-    <>
+    <ScrollView className="flex-1" contentContainerClassName="gap-3 p-4" keyboardShouldPersistTaps="handled">
       <View className="items-center gap-1 py-5">
         <Text variant="h1" className="text-3xl">{APP_NAME}</Text>
         <Text className="text-center text-muted-foreground">{t('about_author')}: 曦予</Text>
@@ -93,6 +93,6 @@ export default memo(() => {
           )}
         </View>
       </SubTitle>
-    </>
+    </ScrollView>
   )
 })

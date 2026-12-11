@@ -1,4 +1,4 @@
-import { AppState, NativeEventEmitter, NativeModules, Platform } from 'react-native'
+import { AppState, NativeEventEmitter, NativeModules, Platform, StatusBar } from 'react-native'
 
 const { UtilsModule } = NativeModules
 
@@ -64,10 +64,102 @@ export const onScreenStateChange = (handler: (state: 'ON' | 'OFF') => void): () 
   }
 }
 
-export const getSystemBarInsets = async(): Promise<{ left: number, right: number, bottom: number }> => {
-  if (Platform.OS == 'android') return UtilsModule.getSystemBarInsets()
-  return { left: 0, right: 0, bottom: 0 }
+export interface SystemBarInsets {
+  left: number
+  right: number
+  bottom: number
+  statusBarTop: number
+  stableStatusBarTop: number
+  cutoutTop: number
 }
+
+const sanitizeInset = (value: unknown, fallback = 0) => {
+  if (typeof value != 'number' || !Number.isFinite(value)) return fallback
+  return Math.max(0, value)
+}
+
+const fallbackStatusBarHeight = Platform.OS == 'android' ? sanitizeInset(StatusBar.currentHeight) : 0
+let latestInsets: SystemBarInsets = {
+  left: 0,
+  right: 0,
+  bottom: 0,
+  statusBarTop: fallbackStatusBarHeight,
+  stableStatusBarTop: fallbackStatusBarHeight,
+  cutoutTop: 0,
+}
+const insetSubscribers = new Set<() => void>()
+let stopListening: (() => void) | undefined
+let insetRevision = 0
+
+export const getLatestSystemBarInsets = () => latestInsets
+
+const publishSystemBarInsets = (value: unknown) => {
+  if (typeof value != 'object' || value == null) return
+  const insets = value as Partial<Record<keyof SystemBarInsets, unknown>>
+  const next: SystemBarInsets = {
+    left: sanitizeInset(insets.left, latestInsets.left),
+    right: sanitizeInset(insets.right, latestInsets.right),
+    bottom: sanitizeInset(insets.bottom, latestInsets.bottom),
+    statusBarTop: sanitizeInset(insets.statusBarTop, latestInsets.statusBarTop),
+    stableStatusBarTop: sanitizeInset(insets.stableStatusBarTop, latestInsets.stableStatusBarTop),
+    cutoutTop: sanitizeInset(insets.cutoutTop, latestInsets.cutoutTop),
+  }
+  if ((Object.keys(next) as Array<keyof SystemBarInsets>).every(key => next[key] == latestInsets[key])) return
+  latestInsets = next
+  insetSubscribers.forEach(listener => { listener() })
+}
+
+export const getSystemBarInsets = async(): Promise<SystemBarInsets | null> => {
+  if (Platform.OS != 'android' || typeof UtilsModule.getSystemBarInsets != 'function') return null
+  try {
+    return await UtilsModule.getSystemBarInsets() as SystemBarInsets | null
+  } catch {
+    return null
+  }
+}
+
+const refreshSystemBarInsets = () => {
+  const revision = ++insetRevision
+  void getSystemBarInsets().then(value => {
+    if (revision == insetRevision) publishSystemBarInsets(value)
+  })
+}
+
+export const subscribeSystemBarInsets = (listener: () => void) => {
+  if (Platform.OS != 'android') return () => {}
+  insetSubscribers.add(listener)
+  if (insetSubscribers.size == 1) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+    const eventEmitter = new NativeEventEmitter(UtilsModule)
+    const insetSubscription = eventEmitter.addListener('system-bar-insets-changed', (value: unknown) => {
+      // An in-flight query may describe the layout before this event.
+      if (value == null) return
+      insetRevision++
+      publishSystemBarInsets(value)
+    })
+    const appStateSubscription = AppState.addEventListener('change', state => {
+      if (state == 'active') refreshSystemBarInsets()
+    })
+    refreshSystemBarInsets()
+    stopListening = () => {
+      insetRevision++
+      insetSubscription.remove()
+      appStateSubscription.remove()
+    }
+  }
+  return () => {
+    insetSubscribers.delete(listener)
+    if (insetSubscribers.size != 0) return
+    stopListening?.()
+    stopListening = undefined
+  }
+}
+
+export const getStatusBarPadding = (insets: SystemBarInsets, alwaysKeepStatusBarHeight: boolean) => Math.max(
+  insets.statusBarTop,
+  alwaysKeepStatusBarHeight ? insets.stableStatusBarTop : 0,
+  insets.cutoutTop,
+)
 
 export const setNavigationBarStyle = (darkIcons: boolean) => {
   if (Platform.OS == 'android') UtilsModule.setNavigationBarStyle(darkIcons)

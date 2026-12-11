@@ -12,30 +12,58 @@ import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.util.Log;
+import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 
+import androidx.annotation.Nullable;
 import androidx.core.app.LocaleManagerCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
 import androidx.core.os.LocaleListCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.facebook.react.bridge.Arguments;
+import com.facebook.react.bridge.LifecycleEventListener;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
+import com.facebook.react.bridge.UiThreadUtil;
 import com.facebook.react.bridge.WritableArray;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.bridge.WritableNativeArray;
+import com.facebook.react.common.LifecycleState;
 
 import java.io.File;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Objects;
+
+import cn.yamakiri.zygote.MainActivity;
 
 public class UtilsModule extends ReactContextBaseJavaModule {
   private final ReactApplicationContext reactContext;
 
-  private int listenerCount = 0;
+  private MainActivity observingActivity;
+  private int listenerCount;
+  private volatile boolean insetEventActive;
+  private volatile boolean invalidated;
+  @Nullable private double[] lastInsetsSnapshot;
+  private final LifecycleEventListener insetLifecycleListener = new LifecycleEventListener() {
+    @Override public void onHostResume() {
+      updateInsetsObserver();
+    }
+
+    @Override public void onHostPause() {
+      bindInsetsObserver(null);
+    }
+
+    @Override public void onHostDestroy() {
+      bindInsetsObserver(null);
+    }
+  };
 
   UtilsEvent utilsEvent;
 
@@ -47,25 +75,110 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   }
 
   @Override
+  public void initialize() {
+    super.initialize();
+    reactContext.addLifecycleEventListener(insetLifecycleListener);
+  }
+
+  @Override
+  public void invalidate() {
+    invalidated = true;
+    reactContext.removeLifecycleEventListener(insetLifecycleListener);
+    UiThreadUtil.runOnUiThread(() -> bindInsetsObserver(null));
+    super.invalidate();
+  }
+
+  private void bindInsetsObserver(@Nullable MainActivity activity) {
+    if (observingActivity == activity) return;
+    if (observingActivity != null) observingActivity.setInsetsChangedListener(null);
+    observingActivity = activity;
+    lastInsetsSnapshot = null;
+    if (activity != null) activity.setInsetsChangedListener(this::emitInsetsSnapshot);
+  }
+
+  private void updateInsetsObserver() {
+    Activity activity = reactContext.getCurrentActivity();
+    boolean shouldObserve = !invalidated && insetEventActive
+        && reactContext.getLifecycleState() == LifecycleState.RESUMED;
+    bindInsetsObserver(shouldObserve && activity instanceof MainActivity ? (MainActivity) activity : null);
+  }
+
+  private void emitInsetsSnapshot() {
+    if (invalidated || !insetEventActive || !reactContext.hasActiveReactInstance()
+        || observingActivity != reactContext.getCurrentActivity()) return;
+    double[] snapshot = readSystemBarInsets(observingActivity);
+    if (snapshot != null && !Arrays.equals(lastInsetsSnapshot, snapshot)) {
+      lastInsetsSnapshot = snapshot;
+      utilsEvent.sendEvent(UtilsEvent.SYSTEM_BAR_INSETS_CHANGED, toInsetsMap(snapshot));
+    }
+  }
+
+  @Nullable
+  private double[] readSystemBarInsets(@Nullable Activity activity) {
+    if (activity == null) return null;
+    View decor = activity.getWindow().getDecorView();
+    WindowInsetsCompat wi = ViewCompat.getRootWindowInsets(decor);
+    if (wi == null) return null;
+
+    Insets navigation = wi.getInsets(WindowInsetsCompat.Type.navigationBars());
+    Insets cutout = wi.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout());
+    Insets statusVisible = wi.getInsets(WindowInsetsCompat.Type.statusBars());
+    Insets statusStable = wi.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars());
+    boolean keyboardVisible = wi.isVisible(WindowInsetsCompat.Type.ime());
+    double density = decor.getResources().getDisplayMetrics().density;
+
+    // RNN resizes for the IME, so omit bottom navigation padding while typing.
+    int bottom = keyboardVisible ? 0 : Math.max(navigation.bottom, cutout.bottom);
+    return new double[] {
+        Math.max(navigation.left, cutout.left) / density,
+        Math.max(navigation.right, cutout.right) / density,
+        bottom / density,
+        statusVisible.top / density,
+        statusStable.top / density,
+        cutout.top / density,
+        keyboardVisible ? 1 : 0 // Detect IME visibility even when bottom padding was already zero.
+    };
+  }
+
+  private WritableMap toInsetsMap(double[] snapshot) {
+    WritableMap result = Arguments.createMap();
+    result.putDouble("left", snapshot[0]);
+    result.putDouble("right", snapshot[1]);
+    result.putDouble("bottom", snapshot[2]);
+    result.putDouble("statusBarTop", snapshot[3]);
+    result.putDouble("stableStatusBarTop", snapshot[4]);
+    result.putDouble("cutoutTop", snapshot[5]);
+    return result;
+  }
+
+  @Override
   public String getName() {
     return "UtilsModule";
   }
 
   @ReactMethod
   public void addListener(String eventName) {
-    if (listenerCount == 0) {
-      // Set up any upstream listeners or background tasks as necessary
-    }
-
-    listenerCount += 1;
+    reactContext.runOnUiQueueThread(() -> {
+      if (invalidated) return;
+      listenerCount++;
+      if (UtilsEvent.SYSTEM_BAR_INSETS_CHANGED.equals(eventName)) {
+        insetEventActive = true;
+        updateInsetsObserver();
+      }
+    });
   }
 
   @ReactMethod
   public void removeListeners(Integer count) {
-    listenerCount -= count;
-    if (listenerCount == 0) {
-      // Remove upstream listeners, stop unnecessary background tasks
-    }
+    reactContext.runOnUiQueueThread(() -> {
+      if (invalidated || count == null || count <= 0) return;
+      // RN supplies a count across all events, so only detach at zero.
+      listenerCount = Math.max(0, listenerCount - count);
+      if (listenerCount == 0) {
+        insetEventActive = false;
+        updateInsetsObserver();
+      }
+    });
   }
 
   private void registerScreenBroadcastReceiver() {
@@ -118,23 +231,8 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void getSystemBarInsets(Promise promise) {
     reactContext.runOnUiQueueThread(() -> {
-      Activity activity = reactContext.getCurrentActivity();
-      WritableMap result = Arguments.createMap();
-      if (activity != null) {
-        android.view.View decor = activity.getWindow().getDecorView();
-        androidx.core.view.WindowInsetsCompat windowInsets = androidx.core.view.ViewCompat.getRootWindowInsets(decor);
-        if (windowInsets != null) {
-          androidx.core.graphics.Insets insets = windowInsets.getInsets(
-              androidx.core.view.WindowInsetsCompat.Type.navigationBars()
-                  | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
-          float density = reactContext.getResources().getDisplayMetrics().density;
-          result.putDouble("left", insets.left / density);
-          result.putDouble("right", insets.right / density);
-          // React Native Navigation already resizes the content for the keyboard.
-          result.putDouble("bottom", windowInsets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) ? 0 : insets.bottom / density);
-        }
-      }
-      promise.resolve(result);
+      double[] snapshot = readSystemBarInsets(reactContext.getCurrentActivity());
+      promise.resolve(snapshot != null ? toInsetsMap(snapshot) : null);
     });
   }
 

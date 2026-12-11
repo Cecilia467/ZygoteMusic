@@ -7,6 +7,7 @@ import My from './Views/My'
 import Mylist from './Views/Mylist'
 import Download from './Views/Download'
 import Setting from './Views/Setting'
+import About from './Views/Setting/settings/About'
 
 export const pages: Record<Exclude<NAV_ID_Type, SettingPageId>, ComponentType> = {
   nav_search: Search,
@@ -14,6 +15,7 @@ export const pages: Record<Exclude<NAV_ID_Type, SettingPageId>, ComponentType> =
   nav_songlist: SongList,
   nav_my: My,
   nav_love: Mylist,
+  setting_about: About,
   download: Download,
   nav_setting: Setting,
 }

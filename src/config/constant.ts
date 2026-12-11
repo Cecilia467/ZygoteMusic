@@ -100,7 +100,7 @@ export const HOME_TABS = [
   { id: 'nav_my', label: 'nav_my' },
 ] as const
 
-export const MY_PAGES = ['nav_love', 'download', 'nav_setting'] as const
+export const MY_PAGES = ['nav_love', 'download', 'nav_setting', 'setting_about'] as const
 
 export const SETTING_PAGES = [
   'setting_basic',
@@ -112,7 +112,6 @@ export const SETTING_PAGES = [
   'setting_source',
   'setting_backup',
   'setting_other',
-  'setting_about',
 ] as const
 
 export type SettingPageId = typeof SETTING_PAGES[number]

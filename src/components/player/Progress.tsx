@@ -15,18 +15,20 @@ const width = (fraction: number): `${number}%` => `${(Number.isFinite(fraction) 
 function Track({ buffered, progress, preview, full }: Pick<ProgressProps, 'buffered' | 'progress' | 'full'> & { preview?: number }) {
   return (
     <View className={full ? 'mx-1.5 h-0.5' : 'h-0.5'} pointerEvents="none">
-      <View className="absolute inset-0 bg-[#eeeeeb] opacity-20" />
-      <View className="absolute inset-y-0 left-0 bg-[#eeeeeb] opacity-50" style={{ width: width(buffered) }} />
-      <View className="absolute inset-y-0 left-0 bg-[#eeeeeb]" style={{ width: width(progress), opacity: preview == null ? 1 : 0.45 }} />
-      {preview != null && <View className="absolute inset-y-0 left-0 bg-[#eeeeeb]" style={{ width: width(preview) }} />}
-      {full && <View className="absolute -top-1 size-2.5 bg-[#eeeeeb]" style={{ left: width(preview ?? progress), marginLeft: -5 }} />}
+      <View className="absolute inset-0 bg-foreground opacity-20" />
+      <View className="absolute inset-y-0 left-0 bg-foreground opacity-50" style={{ width: width(buffered) }} />
+      <View className="absolute inset-y-0 left-0 bg-foreground" style={{ width: width(progress), opacity: preview == null ? 1 : 0.45 }} />
+      {preview != null && <View className="absolute inset-y-0 left-0 bg-foreground" style={{ width: width(preview) }} />}
+      {full && <View className="absolute -top-1 size-2.5 bg-foreground" style={{ left: width(preview ?? progress), marginLeft: -5 }} />}
     </View>
   )
 }
 
+const compactTrackLayout = 'h-3 justify-center'
+
 export function ProgressPlain({ progress, buffered, full }: ProgressProps) {
   return (
-    <View className={full ? 'h-7 justify-center' : 'h-3 justify-center'}>
+    <View className={full ? 'h-7 justify-center' : compactTrackLayout}>
       <Track buffered={buffered} progress={progress} full={full} />
     </View>
   )
@@ -56,7 +58,7 @@ export default function Progress({ progress, duration, buffered, full }: Progres
 
   return (
     <View
-      className={full ? 'h-11 justify-center' : 'h-5 justify-center'}
+      className={full ? 'h-11 justify-center' : compactTrackLayout}
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel={t('download_task_progress')}

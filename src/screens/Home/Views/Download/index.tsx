@@ -1,13 +1,14 @@
 import { useCallback, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { FlatList, ScrollView, View, type TouchableOpacity, type FlatListProps } from 'react-native'
 
+import ArtworkVisibility, { useArtworkVisibility } from '@/components/OnlineList/ArtworkVisibility'
 import { ListEmpty, ListIcon, ListRowAction, ListText } from '@/components/OnlineList/ListPresentation'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lang'
 import { useDownloadList } from '@/store/download/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { createStyle, confirmDialog, toast } from '@/utils/tools'
-import { LIST_IDS, HEADER_HEIGHT } from '@/config/constant'
+import { LIST_IDS, HEADER_HEIGHT, LIST_ITEM_HEIGHT } from '@/config/constant'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { playList } from '@/core/player/player'
 import {
@@ -23,6 +24,12 @@ import BatchMenu, { type BatchMenuType } from './BatchMenu'
 import type { Position } from '@/components/common/Menu'
 
 type Filter = 'all' | 'running' | 'completed' | 'error' | 'paused'
+type TaskListProps = FlatListProps<LX.Download.ListItem>
+
+const getItemLayout: TaskListProps['getItemLayout'] = (data, index) => {
+  const itemHeight = scaleSizeH(LIST_ITEM_HEIGHT)
+  return { length: itemHeight, offset: itemHeight * index, index }
+}
 
 const FILTERS: Filter[] = ['all', 'running', 'completed', 'error', 'paused']
 
@@ -46,6 +53,7 @@ export default () => {
   const t = useI18n()
   const downloadList = useDownloadList()
   const playMusicInfo = usePlayMusicInfo()
+  const artworkVisibility = useArtworkVisibility()
   const [filter, setFilter] = useState<Filter>('all')
   const batchButtonRef = useRef<ComponentRef<typeof TouchableOpacity>>(null)
   const batchMenuRef = useRef<BatchMenuType>(null)
@@ -147,16 +155,15 @@ export default () => {
     }
   }, [])
 
-  const renderItem: FlatListProps<LX.Download.ListItem>['renderItem'] = ({ item, index }) => (
+  const renderItem: TaskListProps['renderItem'] = ({ item }) => (
     <TaskItem
       item={item}
-      index={index}
       isPlaying={item.id == currentPlayId}
       onPlay={handlePlay}
       onShowMenu={handleShowTaskMenu}
     />
   )
-  const keyExtractor: FlatListProps<LX.Download.ListItem>['keyExtractor'] = item => item.id
+  const keyExtractor: TaskListProps['keyExtractor'] = item => item.id
 
   return (
     <View style={styles.container}>
@@ -188,19 +195,26 @@ export default () => {
           }
         </ScrollView>
       </View>
-      <FlatList
-        className="bg-background"
-        style={styles.list}
-        data={filteredList}
-        renderItem={renderItem}
-        keyExtractor={keyExtractor}
-        initialNumToRender={10}
-        maxToRenderPerBatch={6}
-        windowSize={8}
-        removeClippedSubviews={true}
-        contentContainerStyle={filteredList.length ? undefined : styles.emptyContent}
-        ListEmptyComponent={<ListEmpty label={t('download_list_empty')} icon="download-2" />}
-      />
+      <ArtworkVisibility.Provider value={artworkVisibility}>
+        <FlatList
+          className="bg-background"
+          style={styles.list}
+          data={filteredList}
+          renderItem={renderItem}
+          keyExtractor={keyExtractor}
+          getItemLayout={getItemLayout}
+          onViewableItemsChanged={artworkVisibility.onViewableItemsChanged}
+          viewabilityConfig={artworkVisibility.viewabilityConfig}
+          initialNumToRender={10}
+          maxToRenderPerBatch={6}
+          updateCellsBatchingPeriod={32}
+          windowSize={5}
+          {...artworkVisibility.scrollHandlers}
+          removeClippedSubviews={true}
+          contentContainerStyle={filteredList.length ? undefined : styles.emptyContent}
+          ListEmptyComponent={<ListEmpty label={t('download_list_empty')} icon="download-2" />}
+        />
+      </ArtworkVisibility.Provider>
       <TaskMenu
         ref={taskMenuRef}
         onPlay={handlePlay}

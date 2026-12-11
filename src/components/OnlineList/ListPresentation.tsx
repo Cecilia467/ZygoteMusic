@@ -4,7 +4,6 @@ import { useCSSVariable } from 'uniwind'
 import { Icon } from '@/components/common/Icon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Text } from '@/components/ui/text'
 import { cn } from '@/components/ui/utils'
 import { useI18n } from '@/lang'
@@ -38,18 +37,12 @@ export const ListRowAction = forwardRef<ComponentRef<typeof Button>, ComponentPr
   )
 })
 
-export function ListEmpty({ label, icon = 'comment' }: { label: string, icon?: string }) {
+export function ListEmpty({ label, icon }: { label: string, icon?: string }) {
   return (
-    <Card className="mx-5 my-6 items-start gap-5 rounded-none border-0 bg-card px-6 py-8 shadow-none">
-      <View className="flex-row items-center gap-3">
-        <View className="size-12 items-center justify-center bg-secondary">
-          <ListIcon name={icon} size={22} />
-        </View>
-        <ListText size={9} className="tracking-[2px] text-muted-foreground">YOUR MUSIC SPACE</ListText>
-      </View>
-      <View className="h-px w-10 bg-foreground/30" />
-      <ListText className="font-medium text-muted-foreground" size={14}>{label}</ListText>
-    </Card>
+    <View className="flex-row items-center justify-center gap-2 px-4 py-6">
+      {icon ? <ListIcon name={icon} size={16} /> : null}
+      <ListText className="shrink text-muted-foreground" size={14}>{label}</ListText>
+    </View>
   )
 }
 

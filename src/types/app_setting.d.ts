@@ -42,11 +42,6 @@ declare global {
       'common.drawerLayoutPosition': 'left' | 'right'
 
       /**
-       * 启用首页滑动
-       */
-      'common.homePageScroll': boolean
-
-      /**
        * 允许通过底栏进度条调整进度
        */
       'common.allowProgressBarSeek': boolean
@@ -60,11 +55,6 @@ declare global {
        * 是否显示退出按钮
        */
       'common.showExitBtn': boolean
-
-      /**
-       * 使用系统文件选择器
-       */
-      'common.useSystemFileSelector': boolean
 
       /**
        * 总是保留状态栏高度

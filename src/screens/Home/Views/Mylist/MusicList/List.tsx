@@ -1,3 +1,4 @@
+import ArtworkVisibility, { useArtworkVisibility } from '@/components/OnlineList/ArtworkVisibility'
 import { ListEmpty } from '@/components/OnlineList/ListPresentation'
 import { useI18n } from '@/lang'
 import { playList } from '@/core/player/player'
@@ -53,10 +54,13 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   const flatListRef = useRef<FlatList>(null)
   const [currentList, setList] = useState<LX.List.ListMusics>([])
   const listFirstScrollRef = useRef(false)
+  const lastPositionUpdate = useRef(0)
   const isMultiSelectModeRef = useRef(false)
   const selectModeRef = useRef<SelectMode>('single')
   const prevSelectIndexRef = useRef(-1)
   const [selectedList, setSelectedList] = useState<LX.List.ListMusics>([])
+  const selectedItems = useMemo(() => new Set(selectedList), [selectedList])
+  const artworkVisibility = useArtworkVisibility()
   const selectedListRef = useRef<LX.List.ListMusics>([])
   const currentListIdRef = useRef('')
   const waitJumpListPositionRef = useRef(false)
@@ -226,10 +230,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   }
 
   const handlePress = (item: LX.Music.MusicInfo, index: number) => {
-    // console.log(global.lx.homePagerIdle)
     requestAnimationFrame(() => {
-      // console.log(global.lx.homePagerIdle)
-      if (!global.lx.homePagerIdle) return
       if (isMultiSelectModeRef.current) {
         handleSelect(item, index)
       } else {
@@ -245,12 +246,16 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
     onMuiltSelectMode()
   }
 
-  const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+  const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>, settled = false) => {
     if (listFirstScrollRef.current) {
       listFirstScrollRef.current = false
       return
     }
-    void saveListPosition(listState.activeListId, nativeEvent.contentOffset.y)
+    const id = currentListIdRef.current
+    const now = Date.now()
+    if (!id || id !== listState.activeListId || (!settled && now - lastPositionUpdate.current < 100)) return
+    lastPositionUpdate.current = now
+    void saveListPosition(id, nativeEvent.contentOffset.y)
   }
 
 
@@ -262,7 +267,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       onPress={handlePress}
       onLongPress={handleLongPress}
       onShowMenu={onShowMenu}
-      selectedList={selectedList}
+      selectedItems={selectedItems}
       rowInfo={rowInfo.current}
       isShowAlbumName={isShowAlbumName}
       isShowInterval={isShowInterval}
@@ -275,25 +280,39 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   }
 
   return (
-    <FlatList
-      ref={flatListRef}
-      onScroll={handleScroll}
-      style={styles.list}
-      className="bg-background"
-      data={currentList}
-      ListEmptyComponent={<ListEmpty label={t('no_item')} />}
-      maxToRenderPerBatch={4}
-      numColumns={rowInfo.current.rowNum ?? 1}
-      horizontal={false}
-      // updateCellsBatchingPeriod={80}
-      windowSize={8}
-      removeClippedSubviews={true}
-      initialNumToRender={12}
-      renderItem={renderItem}
-      keyExtractor={getkey}
-      extraData={activeIndex}
-      getItemLayout={getItemLayout}
-    />
+    <ArtworkVisibility.Provider value={artworkVisibility}>
+      <FlatList
+        ref={flatListRef}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+        {...artworkVisibility.scrollHandlers}
+        onScrollEndDrag={event => {
+          artworkVisibility.scrollHandlers.onScrollEndDrag()
+          handleScroll(event, true)
+        }}
+        onMomentumScrollEnd={event => {
+          artworkVisibility.scrollHandlers.onMomentumScrollEnd()
+          handleScroll(event, true)
+        }}
+        style={styles.list}
+        className="bg-background"
+        data={currentList}
+        ListEmptyComponent={<ListEmpty label={t('no_item')} />}
+        maxToRenderPerBatch={6}
+        numColumns={rowInfo.current.rowNum ?? 1}
+        horizontal={false}
+        updateCellsBatchingPeriod={32}
+        windowSize={5}
+        removeClippedSubviews={true}
+        initialNumToRender={12}
+        renderItem={renderItem}
+        keyExtractor={getkey}
+        extraData={activeIndex}
+        getItemLayout={getItemLayout}
+        onViewableItemsChanged={artworkVisibility.onViewableItemsChanged}
+        viewabilityConfig={artworkVisibility.viewabilityConfig}
+      />
+    </ArtworkVisibility.Provider>
   )
 })
 

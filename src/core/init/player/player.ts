@@ -1,5 +1,5 @@
 import { addPlayedList, clearPlayedList } from '@/core/player/playedList'
-import { pause, playNext } from '@/core/player/player'
+import { finishCurrentTrack, pause, resetRandomNextMusicInfo } from '@/core/player/player'
 import { setStatusText, setIsPlay } from '@/core/player/playStatus'
 // import { resetPlayerMusicInfo } from '@/core/player/playInfo'
 import { setStop } from '@/plugins/player'
@@ -27,7 +27,7 @@ export default async(setting: LX.AppSetting) => {
     // global.app_event.stop()
     global.app_event.setProgress(0)
     setStatusText(global.i18n.t('player__end'))
-    void playNext(true)
+    void finishCurrentTrack().catch((err) => { console.warn('finish track failed', err) })
     // })
   }
 
@@ -45,7 +45,12 @@ export default async(setting: LX.AppSetting) => {
   }
 
   const handleConfigUpdated: typeof global.state_event.configUpdated = (keys, settings) => {
+    if (keys.includes('player.isAutoCleanPlayedList')) {
+      playerState.completedQueueIds.clear()
+      resetRandomNextMusicInfo()
+    }
     if (keys.includes('player.togglePlayMethod')) {
+      resetRandomNextMusicInfo()
       const newValue = settings['player.togglePlayMethod']
       if (playerState.playedList.length) clearPlayedList()
       const playMusicInfo = playerState.playMusicInfo

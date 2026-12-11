@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import Lyric, { type Lines } from 'lrc-file-parser'
 // import { getStore, subscribe } from '@/store'
 export type Line = Lines[number]
-type PlayHook = (line: number, text: string) => void
+type PlayHook = () => void
 type SetLyricHook = (lines: Lines) => void
 
 const lrcTools = {
@@ -12,7 +12,7 @@ const lrcTools = {
   currentLines: [] as Lines,
   playHooks: [] as PlayHook[],
   setLyricHooks: [] as SetLyricHook[],
-  isPlay: false,
+  offset: 0,
   isShowTranslation: false,
   isShowRoma: false,
   lyricText: '',
@@ -29,24 +29,14 @@ const lrcTools = {
     })
   },
   onPlay(line: number, text: string) {
-    this.currentLineData.line = line
-    // console.log(line)
-    this.currentLineData.text = text
-    for (const hook of this.playHooks) hook(line, text)
+    if (this.currentLineData.line === line && this.currentLineData.text === text) return
+    this.currentLineData = { line, text }
+    for (const hook of this.playHooks) hook()
   },
-  onSetLyric(lines: Lines) {
+  onSetLyric(lines: Lines, offset: number, globalOffset: number) {
+    this.offset = offset + globalOffset
     this.currentLines = lines
-    this.currentLineData.line = 0
-    this.currentLineData.text = ''
-    for (const hook of this.playHooks) hook(-1, '')
     for (const hook of this.setLyricHooks) hook(lines)
-  },
-  addPlayHook(hook: PlayHook) {
-    this.playHooks.push(hook)
-    hook(this.currentLineData.line, this.currentLineData.text)
-  },
-  removePlayHook(hook: PlayHook) {
-    this.playHooks.splice(this.playHooks.indexOf(hook), 1)
   },
   addSetLyricHook(hook: SetLyricHook) {
     this.setLyricHooks.push(hook)
@@ -69,57 +59,52 @@ export const init = async() => {
 }
 
 export const setLyric = (lyric: string, translation?: string, romalrc?: string) => {
-  lrcTools.isPlay = false
+  if (lrcTools.lyricText === lyric && lrcTools.translationText === translation && lrcTools.romaText === romalrc) return false
   lrcTools.lyricText = lyric
   lrcTools.translationText = translation
   lrcTools.romaText = romalrc
   lrcTools.setLyric()
+  lrcTools.onPlay(0, '')
+  return true
 }
 export const setPlaybackRate = (playbackRate: number) => {
   lrcTools.lrc!.setPlaybackRate(playbackRate)
 }
 export const toggleTranslation = (isShow: boolean) => {
+  if (lrcTools.isShowTranslation === isShow) return
   lrcTools.isShowTranslation = isShow
-  if (!lrcTools.lyricText) return
-  lrcTools.setLyric()
+  if (lrcTools.lyricText) lrcTools.setLyric()
 }
 export const toggleRoma = (isShow: boolean) => {
+  if (lrcTools.isShowRoma === isShow) return
   lrcTools.isShowRoma = isShow
-  if (!lrcTools.lyricText) return
-  lrcTools.setLyric()
+  if (lrcTools.lyricText) lrcTools.setLyric()
 }
 export const play = (time: number) => {
-  // console.log(time)
-  lrcTools.isPlay = true
   lrcTools.lrc!.play(time)
 }
 export const pause = () => {
-  // console.log('pause')
-  lrcTools.isPlay = false
   lrcTools.lrc!.pause()
 }
 
-// on lyric play hook
-export const useLrcPlay = (autoUpdate = true) => {
-  const [lrcInfo, setLrcInfo] = useState(lrcTools.currentLineData)
-  useEffect(() => {
-    if (!autoUpdate) return
-    const setLrcCallback: SetLyricHook = () => {
-      setLrcInfo({ line: 0, text: '' })
-    }
-    const playCallback: PlayHook = (line, text) => {
-      setLrcInfo({ line, text })
-    }
-    lrcTools.addSetLyricHook(setLrcCallback)
-    lrcTools.addPlayHook(playCallback)
-    setLrcInfo(lrcTools.currentLineData)
-    return () => {
-      lrcTools.removeSetLyricHook(setLrcCallback)
-      lrcTools.removePlayHook(playCallback)
-    }
-  }, [autoUpdate])
+export const seek = (time: number) => {
+  const { currentLines, offset } = lrcTools
+  if (!currentLines.length) return
+  const position = time + offset
+  let line = currentLines.length - 1
+  while (line > 0 && currentLines[line].time > position) line--
+  lrcTools.onPlay(line, currentLines[line].text)
+}
 
-  return lrcInfo
+const subscribePlay = (hook: PlayHook) => {
+  lrcTools.playHooks.push(hook)
+  return () => { lrcTools.playHooks.splice(lrcTools.playHooks.indexOf(hook), 1) }
+}
+const subscribeInactive = () => () => {}
+const getLineSnapshot = () => lrcTools.currentLineData
+
+export const useLrcPlay = (autoUpdate = true) => {
+  return useSyncExternalStore(autoUpdate ? subscribePlay : subscribeInactive, getLineSnapshot)
 }
 
 // on lyric set hook

@@ -6,7 +6,6 @@ import {
   type OpenDocumentOptions,
   type Encoding,
   type HashAlgorithm,
-  getExternalStoragePaths as _getExternalStoragePaths,
 } from 'react-native-file-system'
 
 export type {
@@ -18,18 +17,10 @@ export type {
 export const extname = (name: string) => name.lastIndexOf('.') > 0 ? name.substring(name.lastIndexOf('.') + 1) : ''
 
 export const temporaryDirectoryPath = Dirs.CacheDir
-export const externalStorageDirectoryPath = Dirs.SDCardDir
 export const privateStorageDirectoryPath = Dirs.DocumentDir
-
-export const getExternalStoragePaths = async(is_removable?: boolean) => _getExternalStoragePaths(is_removable)
 
 export const selectManagedFolder = async(isPersist: boolean = false) => AndroidScoped.openDocumentTree(isPersist)
 export const selectFile = async(options: OpenDocumentOptions) => AndroidScoped.openDocument(options)
-export const removeManagedFolder = async(path: string) => AndroidScoped.releasePersistableUriPermission(path)
-export const getManagedFolders = async() => AndroidScoped.getPersistedUriPermissions()
-
-export const getPersistedUriList = async() => AndroidScoped.getPersistedUriPermissions()
-
 
 export const readDir = async(path: string) => FileSystem.ls(path)
 

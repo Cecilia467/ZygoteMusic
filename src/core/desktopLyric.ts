@@ -22,6 +22,7 @@ import {
   openOverlayPermissionActivity,
   onPositionChange,
 } from '@/utils/nativeModules/lyricDesktop'
+import defaultSetting from '@/config/defaultSetting'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
 import { tranditionalize } from '@/utils/simplify-chinese-main'
@@ -29,6 +30,12 @@ import { getPosition } from '@/plugins/player'
 export {
   onLyricLinePlay,
 } from '@/utils/nativeModules/lyricDesktop'
+
+type DesktopLyricSettingKey = Extract<keyof LX.AppSetting, `desktopLyric.${string}`>
+
+export const desktopLyricDefaults = Object.fromEntries(
+  Object.entries(defaultSetting).filter(([key]) => key.startsWith('desktopLyric.')),
+) as Readonly<Pick<LX.AppSetting, DesktopLyricSettingKey>>
 
 export const showDesktopLyric = async() => {
   const setting = settingState.setting

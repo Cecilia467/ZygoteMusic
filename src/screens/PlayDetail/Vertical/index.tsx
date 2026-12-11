@@ -1,25 +1,39 @@
-import { memo, useState, useRef, useEffect } from 'react'
+import { memo, useRef, useEffect, useState } from 'react'
 import { View, AppState, StyleSheet } from 'react-native'
-import PagerView, { type PagerViewOnPageSelectedEvent } from 'react-native-pager-view'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+import { useSettingValue } from '@/store/setting/hook'
 import Header from './components/Header'
 import Player from './Player'
 import Pic from './Pic'
 import Lyric from './Lyric'
 
+const VIEW_LABELS = {
+  zh_cn: ['封面', '歌词'],
+  zh_tw: ['封面', '歌詞'],
+  en_us: ['Cover', 'Lyrics'],
+} as const
+
+type PlayerView = 'cover' | 'lyrics'
+
 export default memo(function Vertical({ componentId }: { componentId: string }) {
-  const [pageIndex, setPageIndex] = useState(0)
+  const [activeView, setActiveView] = useState<PlayerView>('cover')
   const [lyricsOpened, setLyricsOpened] = useState(false)
   const showLyricRef = useRef(false)
+  const langId = useSettingValue('common.langId')
+  const labels = VIEW_LABELS[langId ?? 'zh_cn']
+  const showLyric = activeView === 'lyrics'
 
-  const onPageSelected = ({ nativeEvent }: PagerViewOnPageSelectedEvent) => {
-    const index = Number(nativeEvent.position)
-    setPageIndex(index)
-    showLyricRef.current = index === 1
+  const selectView = (view: PlayerView) => {
+    if (view === activeView) return
+
+    setActiveView(view)
+    showLyricRef.current = view === 'lyrics'
     if (showLyricRef.current) {
       setLyricsOpened(true)
-      screenkeepAwake()
+      if (!commonState.componentIds.comment && AppState.currentState === 'active') screenkeepAwake()
     } else {
       screenUnkeepAwake()
     }
@@ -54,17 +68,42 @@ export default memo(function Vertical({ componentId }: { componentId: string }) 
   return (
     <>
       <Header />
-      <PagerView onPageSelected={onPageSelected} style={styles.pager}>
-        <View collapsable={false} style={styles.page}>
+      <View style={styles.content}>
+        <View
+          style={[StyleSheet.absoluteFill, showLyric && styles.hidden]}
+          pointerEvents={showLyric ? 'none' : 'auto'}
+          accessibilityElementsHidden={showLyric}
+          importantForAccessibility={showLyric ? 'no-hide-descendants' : 'auto'}
+        >
           <Pic componentId={componentId} />
         </View>
-        <View collapsable={false} style={styles.page}>
-          {lyricsOpened && <Lyric />}
-        </View>
-      </PagerView>
-      <View className="flex-row gap-1.5 px-6 pb-3" accessible={false}>
-        <View className={pageIndex === 0 ? 'h-0.5 w-5 bg-[#eeeeeb]' : 'h-0.5 w-5 bg-[#eeeeeb] opacity-30'} />
-        <View className={pageIndex === 1 ? 'h-0.5 w-5 bg-[#eeeeeb]' : 'h-0.5 w-5 bg-[#eeeeeb] opacity-30'} />
+        {lyricsOpened && (
+          <View
+            style={[StyleSheet.absoluteFill, !showLyric && styles.hidden]}
+            pointerEvents={showLyric ? 'auto' : 'none'}
+            accessibilityElementsHidden={!showLyric}
+            importantForAccessibility={showLyric ? 'auto' : 'no-hide-descendants'}
+          >
+            <Lyric />
+          </View>
+        )}
+      </View>
+      <View className="flex-row justify-center gap-2 pb-2" accessibilityRole="tablist">
+        {(['cover', 'lyrics'] as const).map((view, index) => {
+          const selected = view === activeView
+          return (
+            <Button
+              key={view}
+              variant={selected ? 'default' : 'outline'}
+              size="lg"
+              role="tab"
+              accessibilityState={{ selected }}
+              onPress={() => { selectView(view) }}
+            >
+              <Text>{labels[index]}</Text>
+            </Button>
+          )
+        })}
       </View>
       <Player />
     </>
@@ -72,6 +111,6 @@ export default memo(function Vertical({ componentId }: { componentId: string }) 
 })
 
 const styles = StyleSheet.create({
-  pager: { flex: 1 },
-  page: { width: '100%', height: '100%' },
+  content: { flex: 1 },
+  hidden: { opacity: 0 },
 })

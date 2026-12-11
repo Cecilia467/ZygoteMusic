@@ -9,13 +9,12 @@ import settingState from '@/store/setting/state'
 import commonActions from '@/store/common/action'
 import commonState, { type InitState as CommonStateType } from '@/store/common/state'
 
-import { storageDataPrefix } from '@/config/constant'
+import { isSettingPage, storageDataPrefix } from '@/config/constant'
 import { saveData } from '@/plugins/storage'
 import { throttle } from '@/utils/common'
-import { getSelectedManagedFolder, saveFontSize, saveViewPrevState, setSelectedManagedFolder } from '@/utils/data'
+import { saveFontSize, saveViewPrevState } from '@/utils/data'
 import { showPactModal as handleShowPactModal } from '@/navigation'
 import { hideDesktopLyricView } from '@/utils/nativeModules/lyricDesktop'
-import { getPersistedUriList, selectManagedFolder } from '@/utils/fs'
 
 
 const throttleSaveSetting = throttle(() => {
@@ -83,30 +82,11 @@ export const removeComponentId = (name: string) => {
 export const setNavActiveId = (id: Parameters<typeof commonActions.setNavActiveId>['0']) => {
   if (id == commonState.navActiveId) return
   commonActions.setNavActiveId(id)
-  if (id != 'nav_setting') {
-    commonActions.setLastNavActiveId(id)
-    saveViewPrevState({ id })
-  }
+  if (id !== 'nav_setting' && !isSettingPage(id)) saveViewPrevState({ id })
 }
 
 export const showPactModal = () => {
   handleShowPactModal()
-}
-
-export const checkStoragePermissions = async() => {
-  const selectedManagedFolder = await getSelectedManagedFolder()
-  if (selectedManagedFolder) return (await getPersistedUriList()).some(uri => selectedManagedFolder.startsWith(uri))
-  return false
-}
-
-export const requestStoragePermission = async() => {
-  const isGranted = await checkStoragePermissions()
-  if (isGranted) return isGranted
-
-  const uri = await selectManagedFolder()
-  if (!uri.isDirectory) return false
-  await setSelectedManagedFolder(uri.path)
-  return true
 }
 
 export const setBgPic = (pic: string | null) => {

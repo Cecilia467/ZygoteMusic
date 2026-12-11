@@ -34,7 +34,7 @@ export default <T extends Menus>({
   }
 
   return (
-    <Button style={btnStyle} ref={buttonRef} onPress={showMenu}>
+    <Button style={btnStyle} ref={buttonRef} disabled={!menus.length} onPress={showMenu}>
       {children}
       <Menu
         ref={menuRef}

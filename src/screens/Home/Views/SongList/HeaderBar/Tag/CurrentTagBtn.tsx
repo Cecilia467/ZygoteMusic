@@ -26,7 +26,7 @@ export default forwardRef<CurrentTagBtnType, CurrentTagBtnProps>(({ onShowList }
 
   return (
     <Button style={styles.btn} onPress={onShowList}>
-      <ListText size={12} className="font-semibold">{name}</ListText>
+      <ListText numberOfLines={1} className="font-semibold">{name}</ListText>
     </Button>
   )
 })
@@ -35,14 +35,7 @@ export default forwardRef<CurrentTagBtnType, CurrentTagBtnProps>(({ onShowList }
 const styles = createStyle({
   btn: {
     paddingHorizontal: 8,
+    maxWidth: '30%',
     justifyContent: 'center',
-  },
-  sourceMenu: {
-    // height: 38,
-    // lineHeight: 38,
-    textAlign: 'center',
-    // minWidth: 70,
-    // paddingTop: 10,
-    // paddingBottom: 10,
   },
 })

@@ -60,10 +60,8 @@ export default forwardRef<SortTabType, SortTabProps>(({ onSortChange }, ref) => 
 
 const styles = createStyle({
   container: {
-    flexGrow: 1,
-    flexShrink: 1,
-    // paddingLeft: 5,
-    // paddingRight: 5,
+    flex: 1,
+    minWidth: 0,
   },
   button: {
     // height: 38,

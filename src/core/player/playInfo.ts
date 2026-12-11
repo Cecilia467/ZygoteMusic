@@ -1,5 +1,7 @@
 import playerActions from '@/store/player/action'
 import playerState from '@/store/player/state'
+import settingState from '@/store/setting/state'
+import { addPlayedList } from './playedList'
 
 import { getListMusicSync } from '@/utils/listManage'
 import { setProgress } from '@/core/player/progress'
@@ -28,9 +30,13 @@ export const setPlayListId = (listId: string | null) => {
  * 更新播放位置
  * @returns 播放位置
  */
-export const updatePlayIndex = () => {
-  const indexInfo = getPlayIndex(playerState.playMusicInfo.listId, playerState.playMusicInfo.musicInfo, playerState.playMusicInfo.isTempPlay)
-  // console.log('indexInfo', indexInfo)
+export const updatePlayIndex = (removedQueueIndex = -1) => {
+  const { listId, musicInfo, isTempPlay } = playerState.playMusicInfo
+  const indexInfo = getPlayIndex(listId, musicInfo, isTempPlay)
+  // A temporary song or empty selection still needs the predecessor's position in the source list.
+  if ((isTempPlay || !musicInfo) && removedQueueIndex >= 0 && removedQueueIndex <= playerState.playInfo.playerPlayIndex) {
+    indexInfo.playerPlayIndex = Math.max(-1, playerState.playInfo.playerPlayIndex - 1)
+  }
   playerActions.updatePlayIndex(indexInfo.playIndex, indexInfo.playerPlayIndex)
   return indexInfo
 }
@@ -117,15 +123,18 @@ const setPlayerMusicInfo = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
  * @param musicInfo 歌曲信息
  * @param isTempPlay 是否临时播放
  */
-export const setPlayMusicInfo = (listId: string | null, musicInfo: LX.Download.ListItem | LX.Music.MusicInfo | null, isTempPlay: boolean = false) => {
+export const setPlayMusicInfo = (listId: string | null, musicInfo: LX.Download.ListItem | LX.Music.MusicInfo | null, isTempPlay = false, keepQueuePosition = false) => {
   playerActions.setPlayMusicInfo(listId, musicInfo, isTempPlay)
+  if (musicInfo && listId && !isTempPlay && settingState.setting['player.togglePlayMethod'] == 'random') {
+    addPlayedList({ listId, musicInfo, isTempPlay })
+  }
   setPlayerMusicInfo(musicInfo)
 
   setProgress(0, 0)
 
   if (musicInfo == null) {
-    playerActions.updatePlayIndex(-1, -1)
-    setPlayListId(null)
+    playerActions.updatePlayIndex(-1, keepQueuePosition ? playerState.playInfo.playerPlayIndex : -1)
+    if (!keepQueuePosition) setPlayListId(null)
   } else {
     const { playIndex, playerPlayIndex } = getPlayIndex(listId, musicInfo, isTempPlay)
 

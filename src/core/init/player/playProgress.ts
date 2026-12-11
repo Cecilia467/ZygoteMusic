@@ -1,6 +1,9 @@
+import { LIST_IDS } from '@/config/constant'
 import { updateListMusics } from '@/core/list'
-import { setMaxplayTime, setNowPlayTime } from '@/core/player/progress'
-import { setCurrentTime, getDuration, getPosition } from '@/plugins/player'
+import { getList } from '@/core/player/playInfo'
+import { setMaxplayTime, setNowPlayTime, setProgress } from '@/core/player/progress'
+import { setCurrentTime, getDuration, getPosition, isEmpty } from '@/plugins/player'
+import { getCurrentTrack } from '@/plugins/player/playList'
 import { formatPlayTime2 } from '@/utils/common'
 import { savePlayInfo } from '@/utils/data'
 import { throttleBackgroundTimer } from '@/utils/tools'
@@ -10,156 +13,124 @@ import settingState from '@/store/setting/state'
 import { onScreenStateChange } from '@/utils/nativeModules/utils'
 import { AppState } from 'react-native'
 
-const delaySavePlayInfo = throttleBackgroundTimer(() => {
-  void savePlayInfo({
-    time: playerState.progress.nowPlayTime,
-    maxTime: playerState.progress.maxPlayTime,
-    listId: playerState.playMusicInfo.listId!,
-    index: playerState.playInfo.playIndex,
-  })
-}, 2000)
-
 export default () => {
-  // const updateMusicInfo = useCommit('list', 'updateMusicInfo')
-
   let updateTimeout: number | null = null
-
   let isScreenOn = true
+  let seekRevision = 0
 
-  const getCurrentTime = () => {
-    let id = playerState.musicInfo.id
-    void getPosition().then(position => {
-      if (!position || id != playerState.musicInfo.id) return
-      setNowPlayTime(position)
-      if (!playerState.isPlay) return
+  const persistPlayInfo = () => {
+    if (global.lx.restorePlayInfo) return
+    const { listId, isTempPlay, musicInfo } = playerState.playMusicInfo
+    const { playIndex, playerListId, playerPlayIndex } = playerState.playInfo
+    const completedIds = playerState.completedQueueIds
+    const isTrialCleanup = settingState.setting['player.isAutoCleanPlayedList'] && playerListId == LIST_IDS.DEFAULT
+    const saveQueue = settingState.setting['player.isAutoCleanPlayedList'] && !!completedIds.size
+    if ((saveQueue || isTrialCleanup) && playerListId && (!musicInfo || isTempPlay)) {
+      // A temporary selection is consumed separately. Preserve a still-pending anchor, never a completed one.
+      const anchor = getList(playerListId)[playerPlayIndex]
+      const canRestoreAnchor = !isTrialCleanup && !!musicInfo && anchor && !completedIds.has(anchor.id)
+      void savePlayInfo({ time: 0, maxTime: 0, listId: playerListId, index: canRestoreAnchor ? playerPlayIndex : -1, ...(saveQueue ? { completedQueueIds: [...completedIds] } : {}) })
+      return
+    }
+    if (!listId || isTempPlay || playIndex < 0 || global.lx.restorePlayInfo) return
 
-      if (settingState.setting['player.isSavePlayTime'] && !playerState.playMusicInfo.isTempPlay && isScreenOn) {
-        delaySavePlayInfo()
-      }
+    const { nowPlayTime, maxPlayTime } = playerState.progress
+    void savePlayInfo({
+      time: settingState.setting['player.isSavePlayTime'] ? nowPlayTime : 0,
+      maxTime: maxPlayTime,
+      listId,
+      index: playIndex,
+      ...(saveQueue ? { completedQueueIds: [...completedIds] } : {}),
     })
   }
+
+  const delaySavePlayInfo = throttleBackgroundTimer((selection: typeof playerState.playMusicInfo) => {
+    if (selection === playerState.playMusicInfo && settingState.setting['player.isSavePlayTime']) persistPlayInfo()
+  }, 2000)
+
+  const isCurrentTrack = async(selection: typeof playerState.playMusicInfo) => {
+    const track = await getCurrentTrack()
+    return selection === playerState.playMusicInfo && track?.musicId === selection.musicInfo?.id && typeof track?.id == 'string' && !isEmpty(track.id)
+  }
+
+  const getCurrentTime = async() => {
+    const selection = playerState.playMusicInfo
+    const revision = seekRevision
+    if (!await isCurrentTrack(selection)) return
+    const position = await getPosition()
+    if (selection !== playerState.playMusicInfo || revision !== seekRevision || !Number.isFinite(position) || position < 0) return
+    setNowPlayTime(position)
+    if (settingState.setting['player.isSavePlayTime']) delaySavePlayInfo(selection)
+  }
+
   const getMaxTime = async() => {
-    setMaxplayTime(await getDuration())
-
-    if (playerState.playMusicInfo.musicInfo && 'source' in playerState.playMusicInfo.musicInfo && !playerState.playMusicInfo.musicInfo.interval) {
-      // console.log(formatPlayTime2(playProgress.maxPlayTime))
-
-      if (playerState.playMusicInfo.listId) {
-        void updateListMusics([{
-          id: playerState.playMusicInfo.listId,
-          musicInfo: {
-            ...playerState.playMusicInfo.musicInfo,
-            interval: formatPlayTime2(playerState.progress.maxPlayTime),
-          },
-        }])
-      }
+    const selection = playerState.playMusicInfo
+    if (!await isCurrentTrack(selection)) return
+    const duration = await getDuration()
+    if (selection !== playerState.playMusicInfo || !Number.isFinite(duration) || duration <= 0) return
+    setMaxplayTime(duration)
+    const { listId, musicInfo } = selection
+    if (listId && musicInfo && 'source' in musicInfo && !musicInfo.interval) {
+      void updateListMusics([{ id: listId, musicInfo: { ...musicInfo, interval: formatPlayTime2(duration) } }])
     }
   }
 
   const clearUpdateTimeout = () => {
-    if (!updateTimeout) return
+    if (updateTimeout == null) return
     BackgroundTimer.clearInterval(updateTimeout)
     updateTimeout = null
   }
+
   const startUpdateTimeout = () => {
-    if (!isScreenOn) return
     clearUpdateTimeout()
-    updateTimeout = BackgroundTimer.setInterval(() => {
-      getCurrentTime()
-    }, 1000 / settingState.setting['player.playbackRate'])
-    getCurrentTime()
+    if (!playerState.isPlay || (!isScreenOn && !settingState.setting['player.isSavePlayTime'])) return
+    const delay = isScreenOn ? 1000 / settingState.setting['player.playbackRate'] : 2000
+    updateTimeout = BackgroundTimer.setInterval(() => { void getCurrentTime() }, delay)
+    void getCurrentTime()
   }
 
-  const setProgress = (time: number, maxTime?: number) => {
-    if (!playerState.musicInfo.id) return
-    // console.log('setProgress', time, maxTime)
-    setNowPlayTime(time)
-    void setCurrentTime(time)
-
-    if (maxTime != null) setMaxplayTime(maxTime)
-
-    // if (!isPlay) audio.play()
+  const handleSeek = (time: number, maxTime?: number) => {
+    if (!playerState.musicInfo.id || !Number.isFinite(time) || time < 0) return
+    ++seekRevision
+    if (maxTime == null) setNowPlayTime(time)
+    else setProgress(time, maxTime)
+    if (!isEmpty()) void setCurrentTime(time)
+    if (settingState.setting['player.isSavePlayTime']) persistPlayInfo()
   }
-
 
   const handlePlay = () => {
     void getMaxTime()
-    // prevProgressStatus = 'normal'
-    // handleSetTaskBarState(playProgress.progress, prevProgressStatus)
     startUpdateTimeout()
   }
+
   const handlePause = () => {
-    // prevProgressStatus = 'paused'
-    // handleSetTaskBarState(playProgress.progress, prevProgressStatus)
-    // clearBufferTimeout()
     clearUpdateTimeout()
+    if (settingState.setting['player.isSavePlayTime']) persistPlayInfo()
   }
 
   const handleStop = () => {
     clearUpdateTimeout()
-    setNowPlayTime(0)
-    setMaxplayTime(0)
-    // prevProgressStatus = 'none'
-    // handleSetTaskBarState(playProgress.progress, prevProgressStatus)
+    ++seekRevision
+    setProgress(0, 0)
+    persistPlayInfo()
   }
 
-  const handleError = () => {
-    // if (!restorePlayTime) restorePlayTime = getCurrentTime() // 记录出错的播放时间
-    // console.log('handleError')
-    // prevProgressStatus = 'error'
-    // handleSetTaskBarState(playProgress.progress, prevProgressStatus)
+  const handleMusicToggled = () => {
     clearUpdateTimeout()
+    persistPlayInfo()
   }
 
-
-  const handleSetPlayInfo = () => {
-    // restorePlayTime = playProgress.nowPlayTime
-    // void setCurrentTime(playerState.progress.nowPlayTime)
-    // setMaxplayTime(playProgress.maxPlayTime)
-    handlePause()
-    if (!playerState.playMusicInfo.isTempPlay) {
-      void savePlayInfo({
-        time: playerState.progress.nowPlayTime,
-        maxTime: playerState.progress.maxPlayTime,
-        listId: playerState.playMusicInfo.listId!,
-        index: playerState.playInfo.playIndex,
-      })
-    }
-  }
-
-  // watch(() => playerState.progress.nowPlayTime, (newValue, oldValue) => {
-  //   if (settingState.setting['player.isSavePlayTime'] && !playMusicInfo.isTempPlay) {
-  //     delaySavePlayInfo({
-  //       time: newValue,
-  //       maxTime: playerState.progress.maxPlayTime,
-  //       listId: playMusicInfo.listId as string,
-  //       index: playInfo.playIndex,
-  //     })
-  //   }
-  // })
-  // watch(() => playerState.progress.maxPlayTime, maxPlayTime => {
-  //   if (!playMusicInfo.isTempPlay) {
-  //     delaySavePlayInfo({
-  //       time: playerState.progress.nowPlayTime,
-  //       maxTime: maxPlayTime,
-  //       listId: playMusicInfo.listId as string,
-  //       index: playInfo.playIndex,
-  //     })
-  //   }
-  // })
-
-  const handleConfigUpdated: typeof global.state_event.configUpdated = (keys, settings) => {
-    if (keys.includes('player.playbackRate')) startUpdateTimeout()
+  const handleConfigUpdated: typeof global.state_event.configUpdated = (keys) => {
+    if (keys.includes('player.isSavePlayTime') || keys.includes('player.isAutoCleanPlayedList')) persistPlayInfo()
+    if (keys.includes('player.playbackRate') || keys.includes('player.isSavePlayTime')) startUpdateTimeout()
   }
 
   const handleScreenStateChanged: Parameters<typeof onScreenStateChange>[0] = (state) => {
     isScreenOn = state == 'ON'
-    if (isScreenOn) {
-      if (playerState.isPlay) startUpdateTimeout()
-    } else clearUpdateTimeout()
+    startUpdateTimeout()
   }
 
-  // 修复在某些设备上屏幕状态改变事件未触发导致的进度条未更新的问题
+  // Some devices miss the screen-on event when returning to the app.
   AppState.addEventListener('change', (state) => {
     if (state == 'active' && !isScreenOn) handleScreenStateChanged('ON')
   })
@@ -167,15 +138,14 @@ export default () => {
   global.app_event.on('play', handlePlay)
   global.app_event.on('pause', handlePause)
   global.app_event.on('stop', handleStop)
-  global.app_event.on('error', handleError)
-  global.app_event.on('setProgress', setProgress)
-  // global.app_event.on(eventPlayerNames.restorePlay, handleRestorePlay)
-  // global.app_event.on('playerLoadeddata', handleLoadeddata)
-  // global.app_event.on('playerCanplay', handleCanplay)
-  // global.app_event.on('playerWaiting', handleWating)
-  // global.app_event.on('playerEmptied', handleEmpied)
-  global.app_event.on('musicToggled', handleSetPlayInfo)
+  global.app_event.on('error', clearUpdateTimeout)
+  global.app_event.on('setProgress', handleSeek)
+  global.app_event.on('musicToggled', handleMusicToggled)
+  global.state_event.on('playInfoChanged', () => {
+    // Removing a finished trial entry can shift the already selected successor's source index.
+    const isTrialCleanup = settingState.setting['player.isAutoCleanPlayedList'] && playerState.playInfo.playerListId == LIST_IDS.DEFAULT
+    if (isTrialCleanup || (!playerState.playMusicInfo.musicInfo && playerState.completedQueueIds.size)) persistPlayInfo()
+  })
   global.state_event.on('configUpdated', handleConfigUpdated)
-
   onScreenStateChange(handleScreenStateChanged)
 }

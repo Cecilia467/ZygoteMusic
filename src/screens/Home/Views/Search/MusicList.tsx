@@ -20,16 +20,17 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
   useImperativeHandle(ref, () => ({
     async loadList(text, source) {
       // const listDetailInfo = searchMusicState.listDetailInfo
+      searchInfoRef.current = { text, source }
       listRef.current?.setList([], false, source == 'all')
-      if (searchMusicState.searchText == text && searchMusicState.source == source && searchMusicState.listInfos[searchMusicState.source]!.list.length) {
+      const cached = searchMusicState.listInfos[source]!
+      if (searchMusicState.searchText == text && searchMusicState.source == source && cached.list.length) {
         requestAnimationFrame(() => {
-          listRef.current?.setList(searchMusicState.listInfos[searchMusicState.source]!.list, false, source == 'all')
+          listRef.current?.setList(cached.list, false, source == 'all')
+          listRef.current?.setStatus(cached.page >= cached.maxPage ? 'end' : 'idle')
         })
       } else {
         listRef.current?.setStatus('loading')
         const page = 1
-        searchInfoRef.current.text = text
-        searchInfoRef.current.source = source
         return search(text, page, source).then((list) => {
           // const result = setListInfo(listDetail, id, page)
           if (isUnmountedRef.current) return
@@ -82,7 +83,6 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     ref={listRef}
     onRefresh={handleRefresh}
     onLoadMore={handleLoadMore}
-    checkHomePagerIdle
   />
 })
 

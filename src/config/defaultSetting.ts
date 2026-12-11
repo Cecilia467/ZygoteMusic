@@ -7,11 +7,9 @@ const defaultSetting: LX.AppSetting = {
   'common.isAgreePact': false,
   'common.autoHidePlayBar': true,
   'common.drawerLayoutPosition': 'left',
-  'common.homePageScroll': true,
   'common.allowProgressBarSeek': true,
   'common.showBackBtn': false,
   'common.showExitBtn': true,
-  'common.useSystemFileSelector': true,
   'common.alwaysKeepStatusbarHeight': false,
 
   'player.startupAutoPlay': false,
@@ -54,7 +52,7 @@ const defaultSetting: LX.AppSetting = {
   'desktopLyric.style.fontSize': 180,
   'desktopLyric.style.opacity': 100,
   'desktopLyric.style.lyricUnplayColor': 'rgba(255, 255, 255, 1)',
-  'desktopLyric.style.lyricPlayedColor': 'rgba(7, 197, 86, 1)',
+  'desktopLyric.style.lyricPlayedColor': '#ffffff',
   'desktopLyric.style.lyricShadowColor': 'rgba(0, 0, 0, 0.6)',
 
   'search.isShowHotSearch': false,

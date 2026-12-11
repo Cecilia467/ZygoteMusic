@@ -46,9 +46,11 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
   const album = mInfo.album || undefined
   const artwork = isShowNotificationImage && mInfo.pic && httpRxp.test(mInfo.pic) ? mInfo.pic : undefined
   const lyric = getCurrentFullLyric(mInfo.id)
+  // The real track and its end placeholder must belong to the same load.
+  const trackKey = `${mInfo.id}__//${Math.random()}__//`
   if (url) {
     track.push({
-      id: `${mInfo.id}__//${Math.random()}__//${url}`,
+      id: `${trackKey}${url}`,
       url,
       title: mInfo.name || 'Unknow',
       artist: mInfo.singer || 'Unknow',
@@ -62,7 +64,7 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
     })
   }
   track.push({
-    id: `${mInfo.id}__//${Math.random()}__//default`,
+    id: `${trackKey}default`,
     url: defaultUrl,
     title: mInfo.name || 'Unknow',
     artist: mInfo.singer || 'Unknow',
@@ -83,7 +85,7 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
 //   const artwork = isShowNotificationImage && mInfo.pic && httpRxp.test(mInfo.pic) ? mInfo.pic : undefined
 //   return url
 //     ? {
-//         id: `${mInfo.id}__//${Math.random()}__//${url}`,
+//         id: `${trackKey}${url}`,
 //         url,
 //         title: mInfo.name || 'Unknow',
 //         artist: mInfo.singer || 'Unknow',
@@ -95,7 +97,7 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
 //         duration,
 //       }
 //     : {
-//         id: `${mInfo.id}__//${Math.random()}__//default`,
+//         id: `${trackKey}default`,
 //         url: defaultUrl,
 //         title: mInfo.name || 'Unknow',
 //         artist: mInfo.singer || 'Unknow',
@@ -112,7 +114,8 @@ export const isTempTrack = (trackId: string) => /\/\/default$/.test(trackId)
 
 export const getCurrentTrackId = async() => {
   const currentTrackIndex = await TrackPlayer.getCurrentTrack()
-  return list[currentTrackIndex]?.id
+  const id: unknown = list[currentTrackIndex]?.id
+  return typeof id == 'string' ? id : ''
 }
 export const getCurrentTrack = async() => {
   const currentTrackIndex = await TrackPlayer.getCurrentTrack()
@@ -138,11 +141,23 @@ export const updateMetaData = async(musicInfo: LX.Player.MusicInfo, isPlay: bool
   }
 }
 
+// 以原生队列为准重新同步本地列表镜像，避免两边不同步导致 isEmpty/isTempId 误判
+const syncListFromQueue = async() => {
+  const queue = await TrackPlayer.getQueue() as LX.Player.Track[]
+  list.splice(0, list.length, ...queue)
+}
+
 export const initTrackInfo = async(musicInfo: LX.Player.PlayMusic, mInfo: LX.Player.MusicInfo) => {
   const tracks = buildTracks(musicInfo)
   await TrackPlayer.add(tracks).then(() => list.push(...tracks))
   const queue = await TrackPlayer.getQueue() as LX.Player.Track[]
-  await TrackPlayer.skip(queue.findIndex(t => t.id == tracks[0].id))
+  const queueIndex = queue.findIndex(t => t.id == tracks[0].id)
+  if (queueIndex < 0) {
+    await syncListFromQueue()
+    throw new Error('track not found in player queue')
+  }
+  await TrackPlayer.skip(queueIndex)
+  global.lx.playerTrackId = tracks[0].id as string
   delayUpdateMusicInfo(mInfo)
 }
 
@@ -152,45 +167,53 @@ const handlePlayMusic = async(musicInfo: LX.Player.PlayMusic, url: string, time:
   const tracks = buildTracks(musicInfo, url)
   const track = tracks[0]
   // await updateMusicInfo(track)
-  const currentTrackIndex = await TrackPlayer.getCurrentTrack()
+  await TrackPlayer.pause()
   await TrackPlayer.add(tracks).then(() => list.push(...tracks))
   const queue = await TrackPlayer.getQueue() as LX.Player.Track[]
-  await TrackPlayer.skip(queue.findIndex(t => t.id == track.id))
-
-  if (currentTrackIndex == null) {
-    if (!isTempTrack(track.id as string)) {
-      if (time) await TrackPlayer.seekTo(time)
-      if (global.lx.restorePlayInfo) {
-        await TrackPlayer.pause()
-        // let startupAutoPlay = settingState.setting['player.startupAutoPlay']
-        global.lx.restorePlayInfo = null
-
-      // TODO startupAutoPlay
-      // if (startupAutoPlay) store.dispatch(playerAction.playMusic())
-      } else {
-        await TrackPlayer.play()
-      }
-    }
-  } else {
-    await TrackPlayer.pause()
-    if (!isTempTrack(track.id as string)) {
-      await TrackPlayer.seekTo(time)
-      await TrackPlayer.play()
-    }
+  const trackIndex = queue.findIndex(t => t.id == track.id)
+  if (trackIndex < 0) {
+    // 原生队列里没有本次加入的 track（队列与镜像不一致），回滚镜像并抛错交给调用方，
+    // 避免 TrackPlayer.skip(-1) 触发原生异常后播放状态无人更新。
+    list.splice(list.length - tracks.length, tracks.length)
+    await syncListFromQueue()
+    throw new Error('track not found in player queue')
+  }
+  await TrackPlayer.skip(trackIndex)
+  global.lx.playerTrackId = track.id as string
+  if (!isTempTrack(track.id as string)) {
+    if (time > 0) await TrackPlayer.seekTo(time)
+    await TrackPlayer.play()
   }
 
   if (queue.length > 2) {
-    void TrackPlayer.remove(Array(queue.length - 2).fill(null).map((_, i) => i)).then(() => list.splice(0, list.length - 2))
+    await TrackPlayer
+      .remove(Array(queue.length - 2).fill(null).map((_, i) => i))
+      .then(() => list.splice(0, list.length - 2))
+      .catch(syncListFromQueue)
   }
 }
-let playPromise = Promise.resolve()
-let actionId = Math.random()
-export const playMusic = (musicInfo: LX.Player.PlayMusic, url: string, time: number) => {
-  const id = actionId = Math.random()
-  void playPromise.finally(() => {
-    if (id != actionId) return
-    playPromise = handlePlayMusic(musicInfo, url, time)
+
+let playPromise: Promise<void> = Promise.resolve()
+let actionId = 0
+
+/**
+ * 将音频资源装载进播放器。
+ * 返回的 Promise 在该次装载完成（或被更新的装载请求取代）后结算：
+ * - 装载成功 resolve；
+ * - 装载失败 reject，但内部串行链会吞掉错误继续执行，避免一次失败让后续装载永久卡死。
+ */
+export const playMusic = async(musicInfo: LX.Player.PlayMusic, url: string, time: number): Promise<void> => {
+  const id = ++actionId
+  const run = playPromise.then(async() => {
+    // 已被更新的装载请求取代，直接结算，调用方无需再等待
+    if (id !== actionId) return
+    await handlePlayMusic(musicInfo, url, time)
   })
+  // 串行队列保持可继续执行：失败只记录，不污染 playPromise
+  playPromise = run.catch((err) => {
+    console.warn('play music failed', err)
+  })
+  return run
 }
 
 // let musicId = null

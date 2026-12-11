@@ -54,7 +54,6 @@ export const storageDataPrefix = {
   musicOtherSource: '@music_other_source__',
   playInfo: '@play_info',
 
-  openStoragePath: '@open_storage_path',
   selectedManagedFolder: '@selected_managed_folder',
   notificationTipEnable: '@notification_tip_enable',
   ignoringBatteryOptimizationTipEnable: '@ignoring_battery_optimization_tip_enable',
@@ -72,7 +71,6 @@ export const storageDataPrefix = {
 
   theme: '@theme',
 
-  cheatTip: '@cheat_tip',
   remoteLyricTip: '@remote_lyric_tip',
 
   dislikeList: '@dislike_list',
@@ -95,16 +93,32 @@ export const storageDataPrefixOld = {
 export const APP_PROVIDER_NAME = 'cn.yamakiri.zygote.provider'
 
 
-export const NAV_MENUS = [
-  { id: 'nav_search', icon: 'search-2' },
-  { id: 'nav_songlist', icon: 'album' },
-  { id: 'nav_top', icon: 'leaderboard' },
-  { id: 'nav_love', icon: 'love' },
-  { id: 'download', icon: 'download-2' },
-  { id: 'nav_setting', icon: 'setting' },
+export const HOME_TABS = [
+  { id: 'nav_search', label: 'nav_home' },
+  { id: 'nav_top', label: 'nav_charts' },
+  { id: 'nav_songlist', label: 'nav_songlist' },
+  { id: 'nav_my', label: 'nav_my' },
 ] as const
 
-export type NAV_ID_Type = typeof NAV_MENUS[number]['id']
+export const MY_PAGES = ['nav_love', 'download', 'nav_setting'] as const
+
+export const SETTING_PAGES = [
+  'setting_basic',
+  'setting_player',
+  'setting_lyric_desktop',
+  'setting_search',
+  'setting_list',
+  'setting_download',
+  'setting_source',
+  'setting_backup',
+  'setting_other',
+  'setting_about',
+] as const
+
+export type SettingPageId = typeof SETTING_PAGES[number]
+export type NAV_ID_Type = typeof HOME_TABS[number]['id'] | typeof MY_PAGES[number] | SettingPageId
+
+export const isSettingPage = (id: NAV_ID_Type): id is SettingPageId => SETTING_PAGES.some(page => page === id)
 
 export const LXM_FILE_EXT_RXP = ['json', 'lxmc', 'bin']
 export const USER_API_SOURCE_FILE_EXT_RXP = ['js']

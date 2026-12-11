@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import { type LayoutChangeEvent, View } from 'react-native'
 
 // import music from '@/utils/musicSdk'
@@ -17,9 +17,14 @@ import { addHistoryWord } from '@/core/search/search'
 
 
 interface SearchInfo {
-  temp_source: LX.OnlineSource
   source: LX.OnlineSource | 'all'
-  searchType: 'music' | 'songlist'
+  searchType: SearchType
+}
+
+const sourcesByType = { music: searchMusicState.sources, songlist: searchSonglistState.sources }
+
+function getAvailableSource(type: SearchType, source: SearchInfo['source']) {
+  return sourcesByType[type].includes(source) ? source : 'all'
 }
 
 export default () => {
@@ -27,35 +32,34 @@ export default () => {
   const searchTipListRef = useRef<TipListType>(null)
   const listRef = useRef<ListType>(null)
   const layoutHeightRef = useRef<number>(0)
-  const searchInfo = useRef<SearchInfo>({ temp_source: 'kw', source: 'kw', searchType: 'music' })
+  const searchInfo = useRef<SearchInfo>({ source: 'kw', searchType: 'music' })
+  const [searchType, setSearchType] = useState<SearchType | null>(null)
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
+    let active = true
     void getSearchSetting().then(info => {
-      // info.type = 'music'
-      searchInfo.current.temp_source = info.temp_source
-      searchInfo.current.source = info.source
-      searchInfo.current.searchType = info.type
-      switch (info.type) {
-        case 'music':
-          headerBarRef.current?.setSourceList(searchMusicState.sources, info.source)
-          break
-        case 'songlist':
-          headerBarRef.current?.setSourceList(searchSonglistState.sources, info.source)
-          break
-      }
+      if (!active) return
+      const source = getAvailableSource(info.type, info.source)
+      searchInfo.current = { source, searchType: info.type }
+      setSearchType(info.type)
+      headerBarRef.current?.setSourceList(sourcesByType[info.type], source)
       headerBarRef.current?.setText(searchState.searchText)
-      listRef.current?.loadList(searchState.searchText, searchInfo.current.source, searchInfo.current.searchType)
+      listRef.current?.loadList(searchState.searchText, source, info.type)
     })
 
     const handleTypeChange = (type: SearchType) => {
-      searchInfo.current.searchType = type
-      void saveSearchSetting({ type })
-      listRef.current?.loadList(searchState.searchText, searchInfo.current.source, type)
+      const source = getAvailableSource(type, searchInfo.current.source)
+      searchInfo.current = { source, searchType: type }
+      setSearchType(type)
+      headerBarRef.current?.setSourceList(sourcesByType[type], source)
+      void saveSearchSetting({ type, source })
+      listRef.current?.loadList(searchState.searchText, source, type)
     }
     global.app_event.on('searchTypeChanged', handleTypeChange)
 
     return () => {
+      active = false
       global.app_event.off('searchTypeChanged', handleTypeChange)
     }
   }, [])
@@ -101,6 +105,8 @@ export default () => {
     <View style={styles.container}>
       <HeaderBar
         ref={headerBarRef}
+        searchType={searchType}
+        onTypeChange={(type) => { global.app_event.searchTypeChanged(type) }}
         onSourceChange={handleSourceChange}
         onTipSearch={handleTipSearch}
         onSearch={handleSearch}

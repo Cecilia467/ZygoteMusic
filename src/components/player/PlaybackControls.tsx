@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { playNext, playPrev, togglePlay } from '@/core/player/player'
 import { useI18n } from '@/lang'
 import { useIsPlay } from '@/store/player/hook'
+import { useTheme } from '@/store/theme/hook'
 import usePlayerMotion from './usePlayerMotion'
 
 interface Props {
@@ -19,6 +20,7 @@ const handleNext = () => { void playNext() }
 export default function PlaybackControls({ compact = false, showPrevious = true, landscape = false }: Props) {
   const t = useI18n()
   const isPlaying = useIsPlay()
+  const theme = useTheme()
   const motion = usePlayerMotion()
   const scale = useRef(new Animated.Value(1)).current
   const secondarySize = compact ? 44 : landscape ? 48 : 56
@@ -36,17 +38,17 @@ export default function PlaybackControls({ compact = false, showPrevious = true,
   return (
     <View className={compact ? 'flex-row items-center gap-1' : 'flex-row items-center justify-center gap-4'}>
       {showPrevious && (
-        <Button variant="ghost" size="icon" className="rounded-none border border-[#393939] active:bg-[#333333]" style={secondaryStyle} accessibilityLabel={t('play_prev')} onPress={handlePrevious}>
-          <Icon name="prevMusic" rawSize={compact ? 18 : 22} color="#eeeeeb" />
+        <Button variant="ghost" size="icon" className="border border-border" style={secondaryStyle} accessibilityLabel={t('play_prev')} onPress={handlePrevious}>
+          <Icon name="prevMusic" rawSize={compact ? 18 : 22} />
         </Button>
       )}
       <Animated.View style={{ transform: [{ scale }] }}>
-        <Button size="icon" className="rounded-none bg-[#eeeeeb] shadow-none active:bg-[#c9c9c5]" style={{ width: compact ? 44 : landscape ? 88 : 112, height: primaryHeight }} accessibilityLabel={t(isPlaying ? 'pause' : 'play')} onPress={togglePlay} onPressIn={() => { animatePress(true) }} onPressOut={() => { animatePress(false) }}>
-          <Icon name={isPlaying ? 'pause' : 'play'} rawSize={compact ? 19 : 27} color="#181818" />
+        <Button size="icon" style={{ width: compact ? 44 : landscape ? 88 : 112, height: primaryHeight }} accessibilityLabel={t(isPlaying ? 'pause' : 'play')} onPress={togglePlay} onPressIn={() => { animatePress(true) }} onPressOut={() => { animatePress(false) }}>
+          <Icon name={isPlaying ? 'pause' : 'play'} rawSize={compact ? 19 : 27} color={theme['c-app-background']} />
         </Button>
       </Animated.View>
-      <Button variant="ghost" size="icon" className="rounded-none border border-[#393939] active:bg-[#333333]" style={secondaryStyle} accessibilityLabel={t('play_next')} onPress={handleNext}>
-        <Icon name="nextMusic" rawSize={compact ? 18 : 22} color="#eeeeeb" />
+      <Button variant="ghost" size="icon" className="border border-border" style={secondaryStyle} accessibilityLabel={t('play_next')} onPress={handleNext}>
+        <Icon name="nextMusic" rawSize={compact ? 18 : 22} />
       </Button>
     </View>
   )

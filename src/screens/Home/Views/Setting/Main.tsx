@@ -1,5 +1,5 @@
-import { forwardRef, memo, useImperativeHandle, useState } from 'react'
-
+import { ScrollView } from 'react-native'
+import { type SettingPageId } from '@/config/constant'
 import Basic from './settings/Basic'
 import Player from './settings/Player'
 import LyricDesktop from './settings/LyricDesktop'
@@ -9,59 +9,26 @@ import Download from './settings/Download'
 import Source from './settings/Source'
 import Backup from './settings/Backup'
 import Other from './settings/Other'
+import About from './settings/About'
 
-export const SETTING_SCREENS = [
-  'basic',
-  'player',
-  'lyric_desktop',
-  'search',
-  'list',
-  'download',
-  'source',
-  'backup',
-  'other',
-] as const
+const sections = {
+  setting_basic: Basic,
+  setting_player: Player,
+  setting_lyric_desktop: LyricDesktop,
+  setting_search: Search,
+  setting_list: List,
+  setting_download: Download,
+  setting_source: Source,
+  setting_backup: Backup,
+  setting_other: Other,
+  setting_about: About,
+} satisfies Record<SettingPageId, React.ComponentType>
 
-export type SettingScreenIds = typeof SETTING_SCREENS[number]
-
-export const SettingSection = memo(({ id }: { id: SettingScreenIds }) => {
-  switch (id) {
-    case 'player': return <Player />
-    case 'lyric_desktop': return <LyricDesktop />
-    case 'search': return <Search />
-    case 'list': return <List />
-    case 'download': return <Download />
-    case 'source': return <Source />
-    case 'backup': return <Backup />
-    case 'other': return <Other />
-    case 'basic': return <Basic />
-  }
-})
-
-export interface MainType {
-  setActiveId: (id: SettingScreenIds) => void
+export default function SettingPage({ id }: { id: SettingPageId }) {
+  const Section = sections[id]
+  return (
+    <ScrollView className="flex-1" contentContainerClassName="p-4" keyboardShouldPersistTaps="handled">
+      <Section />
+    </ScrollView>
+  )
 }
-
-const Main = forwardRef<MainType, {}>((props, ref) => {
-  const [id, setId] = useState<SettingScreenIds>(() => {
-    return SETTING_SCREENS.includes(global.lx.settingActiveId as SettingScreenIds)
-      ? global.lx.settingActiveId as SettingScreenIds
-      : 'basic'
-  })
-
-  useImperativeHandle(ref, () => ({
-    setActiveId(id) {
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          setId(id)
-        })
-      })
-    },
-  }))
-
-  return <SettingSection id={id} />
-})
-
-
-export default Main
-

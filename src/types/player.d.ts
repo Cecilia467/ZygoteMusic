@@ -72,6 +72,8 @@ declare global {
         maxTime: number
         listId: string
         index: number
+        /** Queue-local songs already completed; source playlists remain unchanged. */
+        completedQueueIds?: string[]
       }
 
       interface Track extends RNTrack {

@@ -22,7 +22,7 @@
     "clear:full": "git clean -fdx -e android/keystore.properties -e android/app/*.keystore",
     "build:theme": "node src/theme/themes/createThemes.js",
     "publish": "node publish",
-    "postinstall": "node dependencies-patch.js && node patch-rnn-android.js"
+    "postinstall": "node dependencies-patch.js && node patch-rnn-android.js && node scripts/generate-about-metadata.js"
   },
   "engines": {
     "node": ">= 22.11.0",

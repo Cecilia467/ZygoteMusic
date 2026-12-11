@@ -11,12 +11,13 @@ export default function KeywordButton({ keyword, onSearch, onRemove }: {
   return (
     <Button
       variant="outline"
-      className="h-auto min-h-12 max-w-full rounded-none px-3 shadow-none"
+      size={null}
+      className="min-h-11 max-w-full rounded-none px-3 py-1 shadow-none"
       style={{ borderColor: theme['c-border-background'], backgroundColor: theme['c-content-background'] }}
       onPress={() => { onSearch(keyword) }}
       onLongPress={onRemove ? () => { onRemove(keyword) } : undefined}
     >
-      <Text style={{ flexShrink: 1 }} size={14} color={theme['c-font']}>{keyword}</Text>
+      <Text className="shrink" size={14} color={theme['c-font']}>{keyword}</Text>
     </Button>
   )
 }

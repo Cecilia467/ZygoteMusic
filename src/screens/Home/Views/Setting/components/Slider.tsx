@@ -32,11 +32,10 @@ export default memo(({ value, minimumValue, maximumValue, onSlidingStart, onSlid
 
 const styles = createStyle({
   slider: {
-    flexShrink: 0,
+    flexBasis: 0,
     flexGrow: 1,
-    // width: '100%',
+    flexShrink: 1,
     maxWidth: 300,
     height: 40,
-    marginTop: -6,
   },
 })

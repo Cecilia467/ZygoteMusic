@@ -1,28 +1,20 @@
 import { forwardRef, useImperativeHandle, useRef } from 'react'
-import { StyleSheet, View, type ViewStyle } from 'react-native'
-
-import { createStyle } from '@/utils/tools'
 import SourceSelector, {
-  type SourceSelectorType as _SourceSelectorType,
-  type SourceSelectorProps as _SourceSelectorProps,
+  type SourceSelectorType as CommonSourceSelectorType,
+  type SourceSelectorProps as CommonSourceSelectorProps,
 } from '@/components/SourceSelector'
 import leaderboardState, { type Source, type InitState } from '@/store/leaderboard/state'
 
 type Sources = Readonly<InitState['sources']>
-type SourceSelectorCommonProps = _SourceSelectorProps<Sources>
-type SourceSelectorCommonType = _SourceSelectorType<Sources>
 
-export interface SourceSelectorProps {
-  onSourceChange: SourceSelectorCommonProps['onSourceChange']
-  style?: ViewStyle
-}
+type SourceSelectorProps = CommonSourceSelectorProps<Sources>
 
 export interface SourceSelectorType {
   setSource: (source: Source) => void
 }
 
-export default forwardRef<SourceSelectorType, SourceSelectorProps>(({ style, onSourceChange }, ref) => {
-  const sourceSelectorRef = useRef<SourceSelectorCommonType>(null)
+export default forwardRef<SourceSelectorType, SourceSelectorProps>(({ onSourceChange }, ref) => {
+  const sourceSelectorRef = useRef<CommonSourceSelectorType<Sources>>(null)
 
   useImperativeHandle(ref, () => ({
     setSource(source) {
@@ -30,16 +22,5 @@ export default forwardRef<SourceSelectorType, SourceSelectorProps>(({ style, onS
     },
   }), [])
 
-
-  return (
-    <View style={StyleSheet.compose<ViewStyle, ViewStyle, ViewStyle>(styles.selector, style)}>
-      <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} center />
-    </View>
-  )
-})
-
-const styles = createStyle({
-  selector: {
-    // width: 86,
-  },
+  return <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} />
 })

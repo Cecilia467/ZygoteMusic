@@ -11,15 +11,12 @@ import MaxLineNum from './MaxLineNum'
 import TextOpacity from './TextOpacity'
 import TextPositionX from './TextPositionX'
 import TextPositionY from './TextPositionY'
-import { useI18n } from '@/lang'
 import Theme from './Theme'
-// import { useTranslation } from '@/plugins/i18n'
+import Reset from './Reset'
 
 export default memo(() => {
-  const t = useI18n()
-
   return (
-    <Section title={t('setting_lyric_desktop')}>
+    <Section>
       <IsShowLyric />
       <IsLockLyric />
       <IsShowToggleAnima />
@@ -31,6 +28,7 @@ export default memo(() => {
       <TextOpacity />
       <TextPositionX />
       <TextPositionY />
+      <Reset />
     </Section>
   )
 })

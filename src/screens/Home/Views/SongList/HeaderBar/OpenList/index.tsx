@@ -5,7 +5,7 @@ import Button from '@/components/common/Button'
 import Modal, { type ModalType } from './Modal'
 import { type Source } from '@/store/songlist/state'
 import { createStyle } from '@/utils/tools'
-import Text from '@/components/common/Text'
+import { ListText } from '@/components/OnlineList/ListPresentation'
 import { useI18n } from '@/lang'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
@@ -50,7 +50,7 @@ export default forwardRef<OpenListType, {}>((props, ref) => {
   return (
     <>
       <Button style={styles.button} onPress={() => modalRef.current?.show(songlistInfoRef.current.source)}>
-        <Text>{t('songlist_open')}</Text>
+        <ListText>{t('songlist_open')}</ListText>
       </Button>
       <Modal ref={modalRef} onOpenId={handleOpenSonglist} />
     </>

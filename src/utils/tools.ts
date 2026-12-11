@@ -1,4 +1,4 @@
-import { Platform, ToastAndroid, BackHandler, Linking, Dimensions, Appearance, PermissionsAndroid, AppState, StyleSheet, type ScaledSize, type ViewStyle, type TextStyle, type ImageStyle } from 'react-native'
+import { Platform, ToastAndroid, BackHandler, Linking, Dimensions, Appearance, AppState, StyleSheet, type ScaledSize, type ViewStyle, type TextStyle, type ImageStyle } from 'react-native'
 // import ExtraDimensions from 'react-native-extra-dimensions-android'
 import Clipboard from '@react-native-clipboard/clipboard'
 import { storageDataPrefix } from '@/config/constant'
@@ -56,48 +56,6 @@ export const TEMP_FILE_PATH = temporaryDirectoryPath + '/tempFile'
 //   // }
 //   // return windowSize
 // }
-
-export const checkStoragePermissions = async() => PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE)
-
-export const requestStoragePermission = async() => {
-  const isGranted = await checkStoragePermissions()
-  if (isGranted) return isGranted
-
-  try {
-    const granted = await PermissionsAndroid.requestMultiple(
-      [
-        PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
-        PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
-      ],
-      // {
-      //   title: '存储读写权限申请',
-      //   message:
-      //     '雪雪音乐助手需要使用存储读写权限才能下载歌曲.',
-      //   buttonNeutral: '一会再问我',
-      //   buttonNegative: '取消',
-      //   buttonPositive: '确定',
-      // },
-    )
-    // console.log(granted)
-    // console.log(Object.values(granted).every(r => r === PermissionsAndroid.RESULTS.GRANTED))
-    // console.log(PermissionsAndroid.RESULTS)
-    const granteds = Object.values(granted)
-    return granteds.every(r => r === PermissionsAndroid.RESULTS.GRANTED)
-      ? true
-      : granteds.includes(PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN)
-        ? null
-        : false
-    // if (granted === PermissionsAndroid.RESULTS.GRANTED) {
-    //   console.log('You can use the storage')
-    // } else {
-    //   console.log('Storage permission denied')
-    // }
-  } catch (err: any) {
-    // console.warn(err)
-    return false
-  }
-}
-
 
 /**
  * 显示toast
@@ -507,23 +465,6 @@ export const getRowInfo = (type: RowInfoType = 'full'): RowInfo => {
 }
 
 export const toMD5 = stringMd5
-
-
-export const cheatTip = async() => {
-  const isRead = await getData<boolean>(storageDataPrefix.cheatTip)
-  if (isRead) return
-
-  return tipDialog({
-    title: '使用与来源说明',
-    message: `1. 本应用（Zygote）是个人非公开构建，未上架任何应用商店，也不提供官方账号、客服、更新或捐赠渠道。\n
-2. 本应用不添加广告或引流内容。若你遇到广告、加群、关注公众号等要求，说明当前安装包来源不明，请自行甄别并谨慎使用。\n
-3. 本应用基于 LX Music Mobile 上游项目源码修改，遵循 Apache License 2.0，请勿将其与上游官方版本混淆。`,
-    btnText: '我知道了',
-    bgClose: true,
-  }).then(() => {
-    void saveData(storageDataPrefix.cheatTip, true)
-  })
-}
 
 export const remoteLyricTip = async() => {
   const isRead = await getData<boolean>(storageDataPrefix.remoteLyricTip)

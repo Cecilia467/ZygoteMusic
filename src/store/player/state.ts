@@ -22,6 +22,8 @@ export interface InitState {
   statusText: string
 
   playedList: LX.Player.PlayMusicInfo[]
+  // Completion exclusions for the current queue, separate from shuffle history.
+  completedQueueIds: Set<string>
   tempPlayList: LX.Player.PlayMusicInfo[]
 
   loadErrorPicUrl: string
@@ -69,6 +71,7 @@ const state: InitState = {
   loadErrorPicUrl: '',
 
   playedList: [],
+  completedQueueIds: new Set(),
   tempPlayList: [],
 
   progress: {

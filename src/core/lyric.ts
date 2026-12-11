@@ -2,6 +2,7 @@ import {
   play as lrcPlay,
   setLyric as lrcSetLyric,
   pause as lrcPause,
+  seek as lrcSeek,
   setPlaybackRate as lrcSetPlaybackRate,
   toggleTranslation as lrcToggleTranslation,
   toggleRoma as lrcToggleRoma,
@@ -20,6 +21,8 @@ import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
 import { updateNowPlayingTitles } from '@/plugins/player/utils'
 
+let playRequest = 0
+
 /**
  * init lyric
  */
@@ -33,9 +36,9 @@ export const init = async() => {
  * @param translation lyric translation
  */
 const handleSetLyric = async(lyric: string, translation = '', romalrc = '') => {
-  lrcSetLyric(lyric, translation, romalrc)
+  const selection = playerState.playMusicInfo
   await setDesktopLyric(lyric, translation, romalrc)
-  if (settingState.setting['player.isShowBluetoothFullLyric']) {
+  if (selection === playerState.playMusicInfo && settingState.setting['player.isShowBluetoothFullLyric']) {
     void updateNowPlayingTitles({
       lyric,
     })
@@ -46,7 +49,7 @@ const handleSetLyric = async(lyric: string, translation = '', romalrc = '') => {
  * play lyric
  * @param time play time
  */
-export const handlePlay = (time: number) => {
+const handlePlay = (time: number) => {
   lrcPlay(time)
   void playDesktopLyric(time)
 }
@@ -55,15 +58,20 @@ export const handlePlay = (time: number) => {
  * pause lyric
  */
 export const pause = () => {
+  ++playRequest
   lrcPause()
   void pauseDesktopLyric()
 }
 
-/**
- * stop lyric
- */
-export const stop = () => {
+export const clearLyric = () => {
+  pause()
+  lrcSetLyric('', '', '')
   void handleSetLyric('')
+}
+
+export const seek = (position: number) => {
+  if (playerState.isPlay || !playerState.playMusicInfo.musicInfo || !Number.isFinite(position) || position < 0) return
+  lrcSeek(position * 1000)
 }
 
 /**
@@ -74,11 +82,7 @@ export const setPlaybackRate = async(playbackRate: number) => {
   lrcSetPlaybackRate(playbackRate)
   await setDesktopLyricPlaybackRate(playbackRate)
   if (playerState.isPlay) {
-    setTimeout(() => {
-      void getPosition().then((position) => {
-        handlePlay(position * 1000)
-      })
-    })
+    setTimeout(play)
   }
 }
 
@@ -103,21 +107,24 @@ export const toggleRoma = async(isShowLyricRoma: boolean) => {
 }
 
 export const play = () => {
+  if (!playerState.isPlay || !playerState.playMusicInfo.musicInfo) return
+  const selection = playerState.playMusicInfo
+  const request = ++playRequest
   void getPosition().then((position) => {
-    handlePlay(position * 1000)
-  })
+    if (request !== playRequest || selection !== playerState.playMusicInfo || !playerState.isPlay) return
+    if (Number.isFinite(position) && position >= 0) handlePlay(position * 1000)
+  }).catch((err) => { console.warn('get lyric position failed', err) })
 }
 
-
 export const setLyric = async() => {
-  if (!playerState.musicInfo.id) return
-  if (playerState.musicInfo.lrc) {
-    let tlrc = ''
-    let rlrc = ''
-    if (playerState.musicInfo.tlrc) tlrc = playerState.musicInfo.tlrc
-    if (playerState.musicInfo.rlrc) rlrc = playerState.musicInfo.rlrc
-    await handleSetLyric(playerState.musicInfo.lrc, tlrc, rlrc)
-  }
-
-  if (playerState.isPlay) play()
+  const selection = playerState.playMusicInfo
+  const { lrc, tlrc, rlrc, id } = playerState.musicInfo
+  if (!id || id !== selection.musicInfo?.id) return
+  const lyric = lrc ?? ''
+  const translation = tlrc ?? ''
+  const romanization = rlrc ?? ''
+  if (!lrcSetLyric(lyric, translation, romanization)) return
+  lrcSeek(playerState.progress.nowPlayTime * 1000)
+  await handleSetLyric(lyric, translation, romanization)
+  if (selection === playerState.playMusicInfo && playerState.isPlay) play()
 }

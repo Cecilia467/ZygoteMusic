@@ -29,7 +29,7 @@ export default () => {
         void playNext(true)
       } else {
         prevTimeoutId = playerState.musicInfo.id
-        if (playerState.playMusicInfo.musicInfo) setMusicUrl(playerState.playMusicInfo.musicInfo, true)
+        if (playerState.playMusicInfo.musicInfo) void setMusicUrl(playerState.playMusicInfo.musicInfo, true)
       }
     }, 25000)
   }
@@ -93,12 +93,12 @@ export default () => {
     if (playerState.playMusicInfo.musicInfo && retryNum < 2) { // 若音频URL无效则尝试刷新2次URL
       let musicInfo = playerState.playMusicInfo.musicInfo
       void getPosition().then((position) => {
-        if (position) setNowPlayTime(position)
+        if (position && playerState.playMusicInfo.musicInfo === musicInfo) setNowPlayTime(position)
       }).finally(() => {
         // console.log(this.retryNum)
         if (playerState.playMusicInfo.musicInfo !== musicInfo) return
         retryNum++
-        setMusicUrl(playerState.playMusicInfo.musicInfo, true)
+        void setMusicUrl(playerState.playMusicInfo.musicInfo, true)
         setStatusText(global.i18n.t('player__refresh_url'))
       })
       return

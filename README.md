@@ -1,8 +1,6 @@
 # Zygote
 
-基于 [LX Music Mobile](https://github.com/lyswhut/lx-music-mobile) 的个人非公开构建：React Native 0.88 + React Native Navigation 8.9，界面按 React Native Reusables（shadcn 风格）重写，纯黑白配色、0px 圆角。
-
-> 非官方版本，不公开分发、不上架应用商店，仅供学习与技术研究。
+基于 [LX Music Mobile](https://github.com/lyswhut/lx-music-mobile) 的修改版：React Native 0.88 + React Native Navigation 8.9，界面按 React Native Reusables（shadcn 风格）重写，纯黑白配色、0px 圆角。
 
 ## 特性
 
@@ -53,5 +51,6 @@ npm run dev        # 安装并运行到已连接设备
 - 保留 LX 的搜索、歌单和排行榜实现；播放链接由使用者导入的音源脚本提供。
 - 本地构建未配置发布证书时使用开发签名；正式分发前应配置自己的签名证书。
 - 依赖补丁会检查源码上下文；安装失败时应先解决补丁错误，再进行构建。
-- 代码遵循 Apache License 2.0 并保留上游署名；`src/components/ui` 组件来自 [React Native Reusables](https://reactnativereusables.com)（MIT）。
+- 项目源代码使用 [Apache License 2.0](LICENSE)。上游归属和第三方声明见 [NOTICE](NOTICE)，组件依各自许可证授权。
+- Android 本地媒体元数据模块内含带 LGPL 声明的 jaudiotagger 代码及带 Oracle 版权声明的文件。对外分发前需核对对应源码的授权、随包许可文本与适用的源码交付和替换要求。
 - 目前仅验证 Android；iOS 工程未测试。

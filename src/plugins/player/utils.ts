@@ -106,60 +106,90 @@ export const isTempId = (trackId = global.lx.playerTrackId) => !trackId || tempI
 //   },
 // }
 
-const playMusic = ((fn: (musicInfo: LX.Player.PlayMusic, url: string, time: number) => void, delay = 800) => {
+const playMusic = ((fn: (musicInfo: LX.Player.PlayMusic, url: string, time: number) => Promise<void>, delay = 800) => {
   let delayTimer: number | null = null
   let isDelayRun = false
   let timer: number | null = null
   let _musicInfo: LX.Player.PlayMusic | null = null
   let _url = ''
   let _time = 0
-  return (musicInfo: LX.Player.PlayMusic, url: string, time: number) => {
+  // 被防抖取代的调用需要立即结算，否则调用方（setMusicUrl）会永远等不到这次装载的结果
+  let pending: { resolve: () => void, reject: (err: unknown) => void } | null = null
+
+  const settlePending = () => {
+    if (!pending) return
+    const { resolve } = pending
+    pending = null
+    resolve()
+  }
+
+  return async(musicInfo: LX.Player.PlayMusic, url: string, time: number): Promise<void> => {
     _musicInfo = musicInfo
     _url = url
     _time = time
     if (timer) {
       BackgroundTimer.clearTimeout(timer)
       timer = null
+      settlePending()
     }
     if (isDelayRun) {
       if (delayTimer) {
         BackgroundTimer.clearTimeout(delayTimer)
         delayTimer = null
       }
-      timer = BackgroundTimer.setTimeout(() => {
-        timer = null
-        let musicInfo = _musicInfo
-        let url = _url
-        let time = _time
-        _musicInfo = null
-        _url = ''
-        _time = 0
-        isDelayRun = false
-        fn(musicInfo!, url, time)
-      }, delay)
+      return new Promise<void>((resolve, reject) => {
+        pending = { resolve, reject }
+        timer = BackgroundTimer.setTimeout(() => {
+          timer = null
+          const musicInfo = _musicInfo
+          const url = _url
+          const time = _time
+          _musicInfo = null
+          _url = ''
+          _time = 0
+          isDelayRun = false
+          const task = pending
+          pending = null
+          if (!task || !musicInfo) return
+          fn(musicInfo, url, time).then(task.resolve, task.reject)
+        }, delay)
+      })
     } else {
       isDelayRun = true
-      fn(musicInfo, url, time)
+      const result = fn(musicInfo, url, time)
       delayTimer = BackgroundTimer.setTimeout(() => {
         delayTimer = null
         isDelayRun = false
       }, 500)
+      return result
     }
   }
-})((musicInfo, url, time) => {
-  handlePlayMusic(musicInfo, url, time)
+})(async(musicInfo, url, time) => {
+  return handlePlayMusic(musicInfo, url, time)
 })
 
-export const setResource = (musicInfo: LX.Player.PlayMusic, url: string, duration?: number) => {
-  playMusic(musicInfo, url, duration ?? 0)
+export const setResource = async(musicInfo: LX.Player.PlayMusic, url: string, duration?: number): Promise<void> => {
+  return playMusic(musicInfo, url, duration ?? 0)
 }
 
 export const setPlay = async() => TrackPlayer.play()
 export const getPosition = async() => TrackPlayer.getPosition()
 export const getDuration = async() => TrackPlayer.getDuration()
+let stoppedTrackId: string | undefined
+export const isStoppedTrack = (trackId: string) => trackId === stoppedTrackId
+
 export const setStop = async() => {
   await TrackPlayer.stop()
-  if (!isEmpty()) await TrackPlayer.skipToNext()
+  const index = await TrackPlayer.getCurrentTrack()
+  if (index == null) return
+  const track = await TrackPlayer.getTrack(index)
+  if (typeof track?.id != 'string' || isEmpty(track.id)) return
+
+  const nextTrack = await TrackPlayer.getTrack(index + 1)
+  if (typeof nextTrack?.id != 'string' || !nextTrack.id || !isEmpty(nextTrack.id)) return
+  // An explicit skip to the end placeholder must not advance the app playlist.
+  stoppedTrackId = nextTrack.id
+  await TrackPlayer.skipToNext()
 }
 export const setLoop = async(loop: boolean) => TrackPlayer.setRepeatMode(loop ? RepeatMode.Off : RepeatMode.Track)
 

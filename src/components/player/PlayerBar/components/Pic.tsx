@@ -45,7 +45,7 @@ export default ({ isHome }: { isHome: boolean }) => {
   }, [])
 
   return (
-    <Pressable className="shrink-0 border border-[#515151] active:opacity-60" accessibilityRole="button" accessibilityLabel={musicInfo.name} onLongPress={handleLongPress} onPress={handlePress}>
+    <Pressable className="shrink-0 border border-border active:opacity-60" accessibilityRole="button" accessibilityLabel={musicInfo.name} onLongPress={handleLongPress} onPress={handlePress}>
       <Image url={musicInfo.pic} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic} style={styles.image} onError={handleError} />
     </Pressable>
   )

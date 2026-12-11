@@ -1,0 +1,98 @@
+import { memo, useState } from 'react'
+import { Platform, View } from 'react-native'
+
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+import { useI18n } from '@/lang'
+import { openUrl } from '@/utils/tools'
+import appMetadata from '@/config/about.generated.json'
+import { APP_NAME } from '@/config/appInfo'
+import SubTitle from '../../components/SubTitle'
+
+const PROJECT_URL = 'https://github.com/Cecilia467/ZygoteMusic'
+const UPSTREAM_URL = 'https://github.com/lyswhut/lx-music-mobile'
+const APACHE_URL = 'https://www.apache.org/licenses/LICENSE-2.0'
+
+const InfoRow = memo(({ label, value }: { label: string, value: string }) => (
+  <View className="gap-0.5 py-1">
+    <Text className="text-xs text-muted-foreground">{label}</Text>
+    <Text selectable className="shrink">{value}</Text>
+  </View>
+))
+
+const LinkButton = memo(({ label, url }: { label: string, url: string }) => (
+  <Button
+    variant="outline"
+    className="h-auto min-h-10 justify-start px-3 py-2"
+    accessibilityRole="link"
+    accessibilityLabel={label}
+    onPress={() => { void openUrl(url) }}
+  >
+    <Text className="shrink">{label}</Text>
+  </Button>
+))
+
+export default memo(() => {
+  const t = useI18n()
+  const [showLicense, setShowLicense] = useState(false)
+  const runtimePlatform = Platform.OS === 'android'
+    ? `Android ${Platform.constants.Release} (API ${Platform.Version})`
+    : `${Platform.OS === 'ios' ? Platform.constants.systemName : Platform.OS} ${Platform.Version}`
+
+  return (
+    <>
+      <View className="items-center gap-1 py-5">
+        <Text variant="h1" className="text-3xl">{APP_NAME}</Text>
+        <Text className="text-center text-muted-foreground">{t('about_author')}: 曦予</Text>
+        <Text className="text-center">基于 LX Music Mobile 项目二次开发</Text>
+        <Text className="text-center text-sm text-muted-foreground">{t('about_attribution')}</Text>
+      </View>
+
+      <SubTitle title={t('about_version_section')}>
+        <InfoRow label={t('about_app_version')} value={`${appMetadata.appVersion}${appMetadata.appVersionCode == null ? '' : ` (${appMetadata.appVersionCode})`}`} />
+        <InfoRow label={t('about_runtime_platform')} value={runtimePlatform} />
+        <InfoRow label={t('about_react_native')} value={appMetadata.reactNativeVersion} />
+      </SubTitle>
+
+      <SubTitle title={t('about_links')}>
+        <View className="gap-2">
+          <LinkButton label={t('about_project_link')} url={PROJECT_URL} />
+          <LinkButton label={t('about_upstream_link')} url={UPSTREAM_URL} />
+          <LinkButton label={t('about_license_link')} url={APACHE_URL} />
+        </View>
+      </SubTitle>
+
+      <SubTitle title={t('about_dependencies')}>
+        <View className="gap-1">
+          {appMetadata.dependencies.map(dependency => (
+            <InfoRow
+              key={dependency.name}
+              label={dependency.name}
+              value={dependency.commit == null ? dependency.version : `${dependency.version} · ${t('about_commit')} ${dependency.commit}`}
+            />
+          ))}
+        </View>
+      </SubTitle>
+
+      <SubTitle title={t('about_license')}>
+        <View className="gap-2">
+          <Text className="text-sm text-muted-foreground">{t('about_license_summary')}</Text>
+          <Button
+            variant="outline"
+            className="h-auto min-h-10 self-start px-3 py-2"
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showLicense }}
+            onPress={() => { setShowLicense(value => !value) }}
+          >
+            <Text>{showLicense ? t('about_license_hide') : t('about_license_show')}</Text>
+          </Button>
+          {showLicense && (
+            <View className="border border-border bg-muted p-3">
+              <Text selectable className="font-mono text-xs leading-4">{appMetadata.licenseText}</Text>
+            </View>
+          )}
+        </View>
+      </SubTitle>
+    </>
+  )
+})

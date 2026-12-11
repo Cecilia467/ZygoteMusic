@@ -11,6 +11,7 @@ import type { SelectMode } from './MultipleModeBar'
 import { useTheme } from '@/store/theme/hook'
 import settingState from '@/store/setting/state'
 import { MULTI_SELECT_BAR_HEIGHT } from './MultipleModeBar'
+import ArtworkVisibility, { useArtworkVisibility } from '@/components/OnlineList/ArtworkVisibility'
 import { ListStatusFooter } from '@/components/OnlineList/ListPresentation'
 import { handlePlay } from './listAction'
 import { useSettingValue } from '@/store/setting/hook'
@@ -31,7 +32,6 @@ export interface ListProps {
   progressViewOffset?: number
   ListHeaderComponent?: FlatListType['ListHeaderComponent']
   ListEmptyComponent?: FlatListType['ListEmptyComponent']
-  checkHomePagerIdle: boolean
   rowType?: RowInfoType
 }
 export interface ListType {
@@ -56,7 +56,6 @@ const List = forwardRef<ListType, ListProps>(({
   progressViewOffset,
   ListHeaderComponent,
   ListEmptyComponent,
-  checkHomePagerIdle,
   rowType,
 }, ref) => {
   // const t = useI18n()
@@ -68,6 +67,8 @@ const List = forwardRef<ListType, ListProps>(({
   const selectModeRef = useRef<SelectMode>('single')
   const prevSelectIndexRef = useRef(-1)
   const [selectedList, setSelectedList] = useState<LX.Music.MusicInfoOnline[]>([])
+  const selectedItems = useMemo(() => new Set(selectedList), [selectedList])
+  const artworkVisibility = useArtworkVisibility()
   const selectedListRef = useRef<LX.Music.MusicInfoOnline[]>([])
   const [visibleMultiSelect, setVisibleMultiSelect] = useState(false)
   const [status, setStatus] = useState<Status>('idle')
@@ -160,7 +161,6 @@ const List = forwardRef<ListType, ListProps>(({
 
   const handlePress = (item: LX.Music.MusicInfoOnline, index: number) => {
     requestAnimationFrame(() => {
-      if (checkHomePagerIdle && !global.lx.homePagerIdle) return
       if (isMultiSelectModeRef.current) {
         handleSelect(item, index)
       } else {
@@ -197,7 +197,7 @@ const List = forwardRef<ListType, ListProps>(({
       onPress={handlePress}
       onLongPress={handleLongPress}
       onShowMenu={onShowMenu}
-      selectedList={selectedList}
+      selectedItems={selectedItems}
       rowInfo={rowInfo.current}
       isShowAlbumName={isShowAlbumName}
       isShowInterval={isShowInterval}
@@ -222,34 +222,36 @@ const List = forwardRef<ListType, ListProps>(({
   )
 
   return (
-    <FlatList
-      ref={flatListRef}
-      style={styles.list}
-      className="bg-background"
-      data={currentList}
-      numColumns={rowInfo.current.rowNum ?? 1}
-      horizontal={false}
-      maxToRenderPerBatch={4}
-      // updateCellsBatchingPeriod={80}
-      windowSize={8}
-      // 该列表位于 PagerView（ViewPager2 平移页）与 overflow:hidden 容器内，
-      // 开启 removeClippedSubviews 后 Android 上会出现离屏单元格被裁剪后无法重新挂载，
-      // 表现为“先渲染十来项，后面大段空白”，故此处关闭
-      removeClippedSubviews={false}
-      initialNumToRender={12}
-      renderItem={renderItem}
-      keyExtractor={getkey}
-      getItemLayout={getItemLayout}
-      // onRefresh={onRefresh}
-      // refreshing={refreshing}
-      onEndReachedThreshold={0.5}
-      onEndReached={handleLoadMore}
-      progressViewOffset={progressViewOffset}
-      ListHeaderComponent={ListHeaderComponent}
-      ListEmptyComponent={ListEmptyComponent}
-      refreshControl={refreshControl}
-      ListFooterComponent={footerComponent}
-    />
+    <ArtworkVisibility.Provider value={artworkVisibility}>
+      <FlatList
+        ref={flatListRef}
+        style={styles.list}
+        className="bg-background"
+        data={currentList}
+        numColumns={rowInfo.current.rowNum ?? 1}
+        horizontal={false}
+        maxToRenderPerBatch={6}
+        updateCellsBatchingPeriod={32}
+        windowSize={5}
+        removeClippedSubviews={false}
+        initialNumToRender={12}
+        renderItem={renderItem}
+        keyExtractor={getkey}
+        getItemLayout={getItemLayout}
+        onViewableItemsChanged={artworkVisibility.onViewableItemsChanged}
+        viewabilityConfig={artworkVisibility.viewabilityConfig}
+        {...artworkVisibility.scrollHandlers}
+        // onRefresh={onRefresh}
+        // refreshing={refreshing}
+        onEndReachedThreshold={0.5}
+        onEndReached={handleLoadMore}
+        progressViewOffset={progressViewOffset}
+        ListHeaderComponent={ListHeaderComponent}
+        ListEmptyComponent={ListEmptyComponent}
+        refreshControl={refreshControl}
+        ListFooterComponent={footerComponent}
+      />
+    </ArtworkVisibility.Provider>
   )
 })
 

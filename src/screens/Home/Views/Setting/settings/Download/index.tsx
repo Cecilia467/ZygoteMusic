@@ -11,13 +11,10 @@ import FileName from './FileName'
 import EmbedData from './EmbedData'
 import Lyric from './Lyric'
 import LyricFormat from './LyricFormat'
-import { useI18n } from '@/lang'
 
 export default memo(() => {
-  const t = useI18n()
-
   return (
-    <Section title={t('setting_download')}>
+    <Section>
       <IsEnable />
       <SavePath />
       <IsSkipExistFile />

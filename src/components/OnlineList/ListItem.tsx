@@ -5,6 +5,7 @@ import { useI18n } from '@/lang'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { type RowInfo } from '@/utils/tools'
+import SongRowArtwork from './SongRowArtwork'
 
 const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
   const t = useI18n()
@@ -20,14 +21,14 @@ const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
   return null
 }
 
-export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu, selectedList, rowInfo, isShowAlbumName, isShowInterval }: {
+export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu, selectedItems, rowInfo, isShowAlbumName, isShowInterval }: {
   item: LX.Music.MusicInfoOnline
   index: number
   showSource?: boolean
   onPress: (item: LX.Music.MusicInfoOnline, index: number) => void
   onLongPress: (item: LX.Music.MusicInfoOnline, index: number) => void
   onShowMenu: (item: LX.Music.MusicInfoOnline, index: number, position: { x: number, y: number, w: number, h: number }) => void
-  selectedList: LX.Music.MusicInfoOnline[]
+  selectedItems: ReadonlySet<LX.Music.MusicInfoOnline>
   rowInfo: RowInfo
   isShowAlbumName: boolean
   isShowInterval: boolean
@@ -35,7 +36,7 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
   // 在渲染时计算，确保字体缩放设置已生效，避免与其他列表行高不一致
   const itemHeight = scaleSizeH(LIST_ITEM_HEIGHT)
 
-  const isSelected = selectedList.includes(item)
+  const isSelected = selectedItems.has(item)
 
   const moreButtonRef = useRef<ComponentRef<typeof TouchableOpacity>>(null)
   const handleShowMenu = () => {
@@ -53,9 +54,7 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
   return (
     <View className={`flex-row items-center border-b border-border/20 ${isSelected ? 'bg-foreground/10' : ''}`} style={{ width: rowInfo.rowWidth, height: itemHeight }}>
       <Pressable className="h-full min-w-0 flex-1 flex-row items-center gap-2 pr-2 active:bg-foreground/10" accessibilityRole="button" accessibilityState={{ selected: isSelected }} onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
-        <View className="ml-3 h-9 w-9 items-center justify-center bg-secondary">
-          <ListText className="text-center tabular-nums text-muted-foreground" size={10}>{String(index + 1).padStart(2, '0')}</ListText>
-        </View>
+        <SongRowArtwork item={item} />
         <View className="min-w-0 flex-1 gap-0.5">
           <ListText className="font-semibold" numberOfLines={1}>{item.name}</ListText>
           <View className="flex-row items-center gap-1.5">
@@ -75,6 +74,6 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
     prevProps.showSource === nextProps.showSource &&
     prevProps.isShowAlbumName === nextProps.isShowAlbumName &&
     prevProps.isShowInterval === nextProps.isShowInterval &&
-    nextProps.selectedList.includes(nextProps.item) == prevProps.selectedList.includes(nextProps.item)
+    nextProps.selectedItems.has(nextProps.item) == prevProps.selectedItems.has(nextProps.item)
   )
 })

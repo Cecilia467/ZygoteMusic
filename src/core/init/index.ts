@@ -4,6 +4,7 @@ import initTheme from './theme'
 import initI18n from './i18n'
 import initUserApi from './userApi'
 import initPlayer from './player'
+import restorePlayInfo from './player/playInfo'
 import dataInit from './dataInit'
 import initCommonState from './common'
 import { initDeeplink } from './deeplink'
@@ -11,11 +12,9 @@ import { setApiSource } from '@/core/apiSource'
 import commonActions from '@/store/common/action'
 import settingState from '@/store/setting/state'
 import { bootLog } from '@/utils/bootLog'
-import { cheatTip } from '@/utils/tools'
 
 let isFirstPush = true
-const handlePushedHomeScreen = async() => {
-  await cheatTip()
+const handlePushedHomeScreen = () => {
   if (settingState.setting['common.isAgreePact']) {
     if (isFirstPush) {
       isFirstPush = false
@@ -54,6 +53,8 @@ export default async() => {
   bootLog('Player inited.')
   await dataInit(setting)
   bootLog('Data inited.')
+  await restorePlayInfo(setting)
+  bootLog('Play info restored.')
   await initCommonState(setting)
   bootLog('Common State inited.')
 

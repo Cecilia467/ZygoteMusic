@@ -68,18 +68,7 @@ const LrcLine = memo(({ line, lineNum, activeLine, onLayout }: LineProps) => {
   const size = lrcFontSize / 10
   const lineHeight = setSpText(size) * 1.3
 
-  const colors = useMemo(() => {
-    const active = activeLine == lineNum
-    return active ? [
-      '#eeeeeb',
-      '#b0b0ab',
-      1,
-    ] as const : [
-      '#eeeeeb',
-      '#b0b0ab',
-      0.5,
-    ] as const
-  }, [activeLine, lineNum])
+  const opacity = activeLine === lineNum ? 1 : 0.5
 
   const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
     onLayout(lineNum, nativeEvent.layout.height, nativeEvent.layout.width)
@@ -94,14 +83,14 @@ const LrcLine = memo(({ line, lineNum, activeLine, onLayout }: LineProps) => {
         ...styles.lineText,
         textAlign,
         lineHeight,
-      }} textBreakStrategy="simple" color={colors[0]} opacity={colors[2]} size={size}>{line.text}</LyricText>
+      }} textBreakStrategy="simple" className="text-foreground" opacity={opacity} size={size}>{line.text}</LyricText>
       {
         line.extendedLyrics.map((lrc, index) => {
           return (<LyricText style={{
             ...styles.lineTranslationText,
             textAlign,
             lineHeight: lineHeight * 0.8,
-          }} textBreakStrategy="simple" key={index} color={colors[1]} opacity={colors[2]} size={size * 0.8}>{lrc}</LyricText>)
+          }} textBreakStrategy="simple" key={index} className="text-muted-foreground" opacity={opacity} size={size * 0.8}>{lrc}</LyricText>)
         })
       }
     </View>

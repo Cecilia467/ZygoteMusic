@@ -1,0 +1,26 @@
+Zygote
+Zygote development: 曦予
+
+Based on LX Music Mobile by lyswhut and contributors.
+https://github.com/lyswhut/lx-music-mobile
+
+Zygote modifies the upstream application, including its Android runtime integration,
+player, navigation, and user interface. The project source license is Apache License
+2.0. Third-party components retain their respective licenses and notices.
+
+React Native Reusables UI components: Copyright (c) 2025 Founded Labs (MIT).
+Simplified/Traditional Chinese conversion: Copyright (c) 2021 Shigma (MIT).
+
+The Android local media metadata module includes jaudiotagger source bearing
+LGPL notices. The wrapper's MIT license does not replace those notices.
+Source used by this build:
+https://github.com/lyswhut/react-native-local-media-metadata/tree/534284c35bf83ec10037af91a028dbb97c10a62a/android/src/main/java/org/jaudiotagger
+
+juniversalchardet 2.5.0 is available under MPL 1.1 as one of its license choices.
+Corresponding source for the bundled release:
+https://github.com/albfernandez/juniversalchardet/tree/v2.5.0
+
+QuickJS: Copyright (c) 2017–2021 Fabrice Bellard and Charlie Gordon (MIT).
+https://github.com/HarlonWang/quickjs/tree/c46516996da53eaf2f9aca516264870e25719d76
+QuickJS Wrapper 2.4.0 is licensed under Apache License 2.0.
+https://github.com/HarlonWang/quickjs-wrapper/tree/2.4.0

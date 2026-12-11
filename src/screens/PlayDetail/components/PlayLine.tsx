@@ -84,10 +84,10 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
   const timeLabel = formatPlayTime2(time / 1000)
   return (
     <Animated.View pointerEvents="box-none" style={{ ...styles.playLine, opacity: opsAnim }}>
-      <Text className="bg-background px-1 text-xs tabular-nums" style={styles.label}>{timeLabel}</Text>
+      <Text className="px-1 text-xs tabular-nums" style={styles.label}>{timeLabel}</Text>
       <View pointerEvents="box-none" style={styles.lineContent}>
         <View pointerEvents="none" style={{ ...styles.line, borderBottomColor: theme['c-border-background'] }} />
-        <PlayerIconButton icon="play" label={t('play')} selected width={34} height={34} size={16} onPress={handlePlayLine} />
+        <PlayerIconButton icon="play" label={t('play')} width={34} height={34} size={16} onPress={handlePlayLine} />
       </View>
     </Animated.View>
   )

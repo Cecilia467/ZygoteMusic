@@ -40,11 +40,11 @@ export default forwardRef<HotSearchType, ListProps>(({ onSearch }, ref) => {
 
   if (!list.length) return null
   return (
-    <Card className="gap-3 rounded-none py-4 shadow-none" style={{ backgroundColor: theme['c-content-background'], borderColor: theme['c-border-background'] }}>
-      <CardHeader className="px-4">
-        <Text accessibilityRole="header" size={18}>{t('search_hot_search')}</Text>
+    <Card className="gap-1.5 rounded-none py-2 shadow-none" style={{ backgroundColor: theme['c-content-background'], borderColor: theme['c-border-background'] }}>
+      <CardHeader className="px-2">
+        <Text accessibilityRole="header" className="font-semibold" size={12}>{t('search_hot_search')}</Text>
       </CardHeader>
-      <CardContent className="px-4">
+      <CardContent className="px-2">
         <View className="flex-row flex-wrap gap-2">
           {list.map(keyword => <KeywordButton keyword={keyword} key={keyword} onSearch={onSearch} />)}
         </View>

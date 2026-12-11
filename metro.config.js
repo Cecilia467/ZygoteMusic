@@ -1,4 +1,7 @@
 const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config')
+const generateAboutMetadata = require('./scripts/generate-about-metadata')
+
+generateAboutMetadata()
 
 /**
  * Metro configuration

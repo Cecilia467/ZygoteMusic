@@ -1,11 +1,11 @@
-import { memo, useCallback, useRef } from 'react'
+import { memo, useCallback } from 'react'
 
 import { TouchableOpacity, View } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { createStyle } from '@/utils/tools'
 import Image from '@/components/common/Image'
-import FileSelect, { type FileSelectType } from '@/components/common/FileSelect'
+import { useSystemPicker } from '@/utils/hooks/useSystemPicker'
 import { BorderWidths } from '@/theme'
 
 
@@ -18,19 +18,15 @@ export interface PicItemProps {
 
 export default memo(({ value, label, onOnlineMatch, onChanged }: PicItemProps) => {
   const theme = useTheme()
-  const fileSelectRef = useRef<FileSelectType>(null)
+  const pick = useSystemPicker()
   const handleRemoveFile = useCallback(() => {
     onChanged('')
   }, [onChanged])
   const handleShowSelectFile = useCallback(() => {
-    fileSelectRef.current?.show({
-      title: global.i18n.t('metadata_edit_modal_form_select_pic_title'),
-      dirOnly: false,
-      filter: ['jpg', 'jpeg', 'png'],
-    }, (path) => {
-      onChanged(path)
+    void pick({ extensions: ['jpg', 'jpeg', 'png'] }).then(path => {
+      if (path) onChanged(path)
     })
-  }, [onChanged])
+  }, [onChanged, pick])
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -54,7 +50,6 @@ export default memo(({ value, label, onOnlineMatch, onChanged }: PicItemProps) =
           style={{ ...styles.pic, borderColor: theme['c-border-background'] }}
         />
       </View>
-      <FileSelect ref={fileSelectRef} />
     </View>
   )
 })

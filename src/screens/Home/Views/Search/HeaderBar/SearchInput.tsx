@@ -62,12 +62,12 @@ export default forwardRef<SearchInputType, SearchInputProps>(({ onChangeText, on
         onSubmitEditing={handleSubmit}
         onTouchStart={onTouchStart}
         returnKeyType="search"
-        className="h-10 min-w-0 flex-1 rounded-none border-0 bg-transparent px-2 text-base shadow-none"
+        className="h-10 min-w-0 flex-1 rounded-none border-0 bg-transparent px-2 text-base shadow-none dark:bg-transparent"
         style={{ color: theme['c-font'], fontFamily }}
       />
       {text.length > 0 ? (
         <Button variant="ghost" size="icon" accessibilityLabel={clearSearchLabels[global.i18n.locale]} className="h-12 w-12 rounded-none shadow-none" onPress={handleClearText}>
-          <Icon name="remove" color={theme['c-font-label']} size={16} />
+          <Icon name="eraser" color={theme['c-font-label']} rawSize={20} />
         </Button>
       ) : null}
     </>

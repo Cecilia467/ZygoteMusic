@@ -17,7 +17,6 @@ export interface OnlineListProps {
   progressViewOffset?: ListProps['progressViewOffset']
   ListHeaderComponent?: ListProps['ListHeaderComponent']
   ListEmptyComponent?: ListProps['ListHeaderComponent']
-  checkHomePagerIdle?: boolean
   rowType?: RowInfoType
 }
 export interface OnlineListType {
@@ -32,7 +31,6 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
   progressViewOffset,
   ListHeaderComponent,
   ListEmptyComponent,
-  checkHomePagerIdle = false,
   rowType,
 }, ref) => {
   const listRef = useRef<ListType>(null)
@@ -96,7 +94,6 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
           progressViewOffset={progressViewOffset}
           ListHeaderComponent={ListHeaderComponent}
           ListEmptyComponent={ListEmptyComponent}
-          checkHomePagerIdle={checkHomePagerIdle}
           rowType={rowType}
         />
         <MultipleModeBar

@@ -2,11 +2,12 @@
 import TrackPlayer, { State as TPState, Event as TPEvent } from 'react-native-track-player'
 // import { store } from '@/store'
 // import { action as playerAction, STATUS } from '@/store/modules/player'
-import { isTempId, isEmpty } from './utils'
+import { isTempId, isEmpty, isStoppedTrack } from './utils'
 // import { play as lrcPlay, pause as lrcPause } from '@/core/lyric'
 import { exitApp } from '@/core/common'
-import { getCurrentTrackId } from './playList'
+import { getCurrentTrack } from './playList'
 import { pause, play, playNext, playPrev } from '@/core/player/player'
+import playerState from '@/store/player/state'
 
 let isInitialized = false
 
@@ -66,7 +67,9 @@ const registerPlaybackService = async() => {
   //   }
   // })
 
+  let failedTrackId: string | undefined
   TrackPlayer.addEventListener(TPEvent.PlaybackError, async(err: any) => {
+    failedTrackId = global.lx.playerTrackId
     console.log('playback-error', err)
     global.app_event.error()
     global.app_event.playerError()
@@ -111,68 +114,24 @@ const registerPlaybackService = async() => {
     // void updateMetaData(global.lx.store_playMusicInfo.musicInfo, currentIsPlaying)
   })
   TrackPlayer.addEventListener(TPEvent.PlaybackTrackChanged, async info => {
-    // console.log('PlaybackTrackChanged====>', info)
-    global.lx.playerTrackId = await getCurrentTrackId()
-    if (info.track == null) return
+    const selection = playerState.playMusicInfo
+    const previousId = global.lx.playerTrackId
+    const track = await getCurrentTrack()
+    if (selection !== playerState.playMusicInfo) return
+    const trackId = typeof track?.id == 'string' ? track.id : ''
+    global.lx.playerTrackId = trackId
+    if (info.track == null || !trackId || isStoppedTrack(trackId)) return
     if (global.lx.isPlayedStop) return handleExitApp('Timeout Exit')
 
-    // console.log('global.lx.playerTrackId====>', global.lx.playerTrackId)
-    if (isEmpty()) {
-      // console.log('====TEMP PAUSE====')
-      await TrackPlayer.pause()
-      global.app_event.playerPause()
-      global.app_event.pause()
-      global.app_event.playerEnded()
-      global.app_event.playerEmptied()
-      // if (retryTrack) {
-      //   if (retryTrack.musicId == retryGetUrlId) {
-      //     if (++retryGetUrlNum > 1) {
-      //       store.dispatch(playerAction.playNext(true))
-      //       retryGetUrlId = null
-      //       retryTrack = null
-      //       return
-      //     }
-      //   } else {
-      //     retryGetUrlId = retryTrack.musicId
-      //     retryGetUrlNum = 0
-      //   }
-      //   store.dispatch(playerAction.refreshMusicUrl(global.lx.playInfo.currentPlayMusicInfo, errorTime))
-      // } else {
-      //   store.dispatch(playerAction.playNext(true))
-      // }
-    }
-  //   // if (!info.nextTrack) return
-  //   // if (info.track) {
-  //   //   const track = info.track.substring(0, info.track.lastIndexOf('__//'))
-  //   //   const nextTrack = info.track.substring(0, info.nextTrack.lastIndexOf('__//'))
-  //   //   console.log(nextTrack, track)
-  //   //   if (nextTrack == track) return
-  //   // }
-  //   // const track = await TrackPlayer.getTrack(info.nextTrack)
-  //   // if (!track) return
-  //   // let newTrack
-  //   // if (track.url == defaultUrl) {
-  //   //   TrackPlayer.pause().then(async() => {
-  //   //     isRefreshUrl = true
-  //   //     retryGetUrlId = track.id
-  //   //     retryGetUrlNum = 0
-  //   //     try {
-  //   //       newTrack = await updateTrackUrl(track)
-  //   //       console.log('++++newTrack++++', newTrack)
-  //   //     } catch (error) {
-  //   //       console.log('error', error)
-  //   //       if (error.message != '跳过播放') TrackPlayer.skipToNext()
-  //   //       isRefreshUrl = false
-  //   //       retryGetUrlId = null
-  //   //       return
-  //   //     }
-  //   //     retryGetUrlId = null
-  //   //     isRefreshUrl = false
-  //   //     console.log(await TrackPlayer.getQueue(), null, 2)
-  //   //     await TrackPlayer.play()
-  //   //   })
-  //   // }
-  //   // store.dispatch(playerAction.playNext())
+    // Only the matching placeholder can complete this particular real-track load.
+    if (!isEmpty(trackId) || isTempId(previousId) || previousId === failedTrackId || previousId === trackId ||
+      !previousId.startsWith(trackId.slice(0, -'default'.length)) || track?.musicId !== selection.musicInfo?.id) return
+    await TrackPlayer.pause()
+    if (selection !== playerState.playMusicInfo || global.lx.playerTrackId !== trackId) return
+    global.app_event.playerPause()
+    global.app_event.pause()
+    global.app_event.playerEnded()
+    global.app_event.playerEmptied()
   })
   // TrackPlayer.addEventListener('playback-queue-ended', async info => {
   //   // console.log('playback-queue-ended', info)
@@ -209,6 +168,8 @@ const registerPlaybackService = async() => {
 export default () => {
   if (global.lx.playerStatus.isRegisteredService) return
   console.log('handle registerPlaybackService...')
-  TrackPlayer.registerPlaybackService(() => registerPlaybackService)
+  // RN 0.88 下 MusicService 使用普通前台 Service，不再启动 TrackPlayer 的 Headless JS 任务。
+  // 必须在当前 JS 运行时直接监听原生事件，否则有声音但 UI、进度和暂停状态均无法同步。
+  void registerPlaybackService()
   global.lx.playerStatus.isRegisteredService = true
 }

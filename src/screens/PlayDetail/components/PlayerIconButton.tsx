@@ -1,4 +1,4 @@
-import { Icon } from '@/components/common/Icon'
+import { ListIcon } from '@/components/OnlineList/ListPresentation'
 import { Button } from '@/components/ui/button'
 
 interface Props {
@@ -18,14 +18,13 @@ export default function PlayerIconButton({ icon, width = 40, height = 40, size =
     <Button
       variant={selected ? 'default' : 'ghost'}
       size="icon"
-      className={selected ? 'rounded-none bg-[#eeeeeb] shadow-none active:opacity-60' : 'rounded-none bg-transparent shadow-none active:bg-[#333333]'}
       style={{ width: Math.max(44, width), height: Math.max(44, height) }}
       accessibilityLabel={label}
       accessibilityState={selected == null ? undefined : { selected }}
       onPress={onPress}
       onLongPress={onLongPress}
     >
-      <Icon name={icon} rawSize={size} color={selected ? '#181818' : color ?? '#eeeeeb'} />
+      <ListIcon name={icon} rawSize={size} inverse={selected} {...(color && !selected ? { color } : {})} />
     </Button>
   )
 }

@@ -1,4 +1,5 @@
-import { ListBadge, ListIcon, ListRowAction, ListText } from '@/components/OnlineList/ListPresentation'
+import { ListBadge, ListRowAction, ListText } from '@/components/OnlineList/ListPresentation'
+import SongRowArtwork from '@/components/OnlineList/SongRowArtwork'
 import { useRef, type ComponentRef } from 'react'
 import { Pressable, View, type DimensionValue, type TouchableOpacity } from 'react-native'
 
@@ -9,13 +10,12 @@ import type { Position } from '@/components/common/Menu'
 
 interface Props {
   item: LX.Download.ListItem
-  index: number
   isPlaying: boolean
   onPlay: (item: LX.Download.ListItem) => void
   onShowMenu: (item: LX.Download.ListItem, position: Position) => void
 }
 
-export default ({ item, index, isPlaying, onPlay, onShowMenu }: Props) => {
+export default ({ item, isPlaying, onPlay, onShowMenu }: Props) => {
   // 在渲染时计算，确保与搜索结果、歌单等列表行高一致
   const itemHeight = scaleSizeH(LIST_ITEM_HEIGHT)
 
@@ -42,9 +42,7 @@ export default ({ item, index, isPlaying, onPlay, onShowMenu }: Props) => {
   return (
     <View className={`flex-row items-center border-b border-border/20 ${isPlaying ? 'bg-foreground/10' : ''}`} style={{ height: itemHeight }}>
       <Pressable className="h-full min-w-0 flex-1 flex-row items-center gap-2 pr-2" accessibilityRole={isComplate ? 'button' : undefined} disabled={!isComplate} onPress={handleMainPress}>
-        <View className="w-10 items-center">
-          {isPlaying ? <ListIcon name="play-outline" size={16} /> : <ListText className="tabular-nums text-muted-foreground/70" size={12}>{index + 1}</ListText>}
-        </View>
+        <SongRowArtwork item={musicInfo} visibilityKey={item.id} isPlaying={isPlaying} />
         <View className="min-w-0 flex-1 gap-0.5">
           <ListText className="font-semibold" numberOfLines={1}>{musicInfo.name}</ListText>
           <View className="flex-row items-center gap-1.5">

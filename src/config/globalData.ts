@@ -54,9 +54,6 @@ global.lx = {
 
   jumpMyListPosition: false,
 
-  settingActiveId: 'basic',
-
-  homePagerIdle: true,
 
   // windowInfo: {
   //   screenW,

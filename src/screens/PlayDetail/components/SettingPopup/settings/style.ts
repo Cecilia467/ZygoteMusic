@@ -8,19 +8,17 @@ export default createStyle({
     paddingBottom: 15,
     alignItems: 'flex-start',
   },
-  // title: {
-
-  // },
   label: {
-    width: 50,
+    flexShrink: 0,
+    minWidth: 50,
     textAlign: 'center',
+    fontVariant: ['tabular-nums'],
   },
   content: {
-    flexGrow: 0,
-    flexShrink: 1,
+    alignSelf: 'stretch',
     flexDirection: 'row',
-    flexWrap: 'nowrap',
     alignItems: 'center',
+    gap: 8,
   },
   list: {
     flexGrow: 0,

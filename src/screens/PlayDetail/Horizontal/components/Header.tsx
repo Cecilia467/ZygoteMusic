@@ -21,8 +21,8 @@ export default memo(function Header() {
       <View className="flex-row items-center px-2 py-1">
         <Btn icon="chevron-left" width={36} label={t('back')} onPress={() => { void pop(commonState.componentIds.playDetail!) }} />
         <View className="min-w-0 flex-1 px-1">
-          <Text variant="h1" className="text-left text-lg font-semibold leading-6 tracking-tight text-[#eeeeeb]" numberOfLines={1}>{musicInfo.name}</Text>
-          <Text className="text-xs leading-4 text-[#a7a7a2]" numberOfLines={1}>{musicInfo.singer}</Text>
+          <Text variant="h1" className="text-left text-lg font-semibold leading-6 tracking-tight text-foreground" numberOfLines={1}>{musicInfo.name}</Text>
+          <Text className="text-xs leading-4 text-muted-foreground" numberOfLines={1}>{musicInfo.singer}</Text>
         </View>
         <DesktopLyricBtn />
         <CommentBtn />

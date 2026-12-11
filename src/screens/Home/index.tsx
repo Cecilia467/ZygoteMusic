@@ -1,14 +1,28 @@
 import { useEffect } from 'react'
-import { useHorizontalMode } from '@/utils/hooks'
+import { View } from 'react-native'
 import PageContent from '@/components/PageContent'
-import { setComponentId } from '@/core/common'
+import PlayerBar from '@/components/player/PlayerBar'
+import { setComponentId, setNavActiveId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
-import Vertical from './Vertical'
-import Horizontal from './Horizontal'
+import { useNavActiveId } from '@/store/common/hook'
+import commonState from '@/store/common/state'
+import { useBackHandler } from '@/utils/hooks/useBackHandler'
+import Header from './Header'
+import BottomNav from './BottomNav'
+import HomePage from './HomePage'
+import { getParentPage } from './getParentPage'
 import GlobalAlert from '@/components/common/GlobalAlert'
 import { navigations } from '@/navigation'
 import settingState from '@/store/setting/state'
 
+
+const handleBack = () => {
+  if (Object.keys(commonState.componentIds).length !== 1 || !commonState.componentIds.home) return false
+  const parent = getParentPage(commonState.navActiveId)
+  if (!parent) return false
+  setNavActiveId(parent)
+  return true
+}
 
 interface Props {
   componentId: string
@@ -16,7 +30,9 @@ interface Props {
 
 
 export default ({ componentId }: Props) => {
-  const isHorizontalMode = useHorizontalMode()
+  const activeId = useNavActiveId()
+  useBackHandler(handleBack)
+
   useEffect(() => {
     setComponentId(COMPONENT_IDS.home, componentId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -30,11 +46,12 @@ export default ({ componentId }: Props) => {
   return (
     <>
       <PageContent>
-        {
-          isHorizontalMode
-            ? <Horizontal />
-            : <Vertical />
-        }
+        <Header activeId={activeId} />
+        <View style={{ flex: 1, overflow: 'hidden' }}>
+          <HomePage activeId={activeId} />
+        </View>
+        <PlayerBar isHome />
+        <BottomNav activeId={activeId} />
       </PageContent>
       <GlobalAlert />
     </>

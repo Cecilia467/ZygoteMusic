@@ -143,11 +143,13 @@ async function main() {
     }
     file.patched = file.patched.replace(fromText, toText)
   }
+  const modificationNotice = '// Modified by Zygote for Android playback integration.'
   for (const [relativePath, { original, patched }] of files) {
-    if (original === patched) {
+    const source = patched.includes(modificationNotice) ? patched : `${modificationNotice}\n${patched}`
+    if (original === source) {
       console.log(`Already patched: ${relativePath}`)
     } else {
-      await fs.writeFile(path.join(trackPlayerRoot, relativePath), patched, 'utf8')
+      await fs.writeFile(path.join(trackPlayerRoot, relativePath), source, 'utf8')
       console.log(`Patched: ${relativePath}`)
     }
   }

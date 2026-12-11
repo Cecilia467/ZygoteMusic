@@ -1,33 +1,30 @@
 import { forwardRef, type Ref, useImperativeHandle, useMemo, useState, type JSX } from 'react'
-import { View } from 'react-native'
+import { type ViewStyle } from 'react-native'
 
-import DorpDownMenu, { type DorpDownMenuProps as _DorpDownMenuProps } from '@/components/common/DorpDownMenu'
-import Text from '@/components/common/Text'
+import DorpDownMenu from '@/components/common/DorpDownMenu'
+import DropdownLabel from '@/components/common/DropdownLabel'
 import { useI18n } from '@/lang'
-
-import { createStyle } from '@/utils/tools'
 
 type Sources = Readonly<Array<LX.OnlineSource | 'all'>>
 
 export interface SourceSelectorProps<S extends Sources> {
-  fontSize?: number
-  center?: _DorpDownMenuProps<any>['center']
   onSourceChange: (source: S[number]) => void
+  maxWidth?: ViewStyle['maxWidth']
 }
 
 export interface SourceSelectorType<S extends Sources> {
   setSourceList: (list: S, activeSource: S[number]) => void
 }
 
-export const useSourceListI18n = (list: Sources) => {
+export const useSourceListI18n = <S extends Sources[number]>(list: readonly S[]) => {
   const t = useI18n()
   return useMemo(() => {
     return list.map(s => ({ label: t(`source_real_${s}`), action: s }))
   }, [list, t])
 }
 
-const Component = <S extends Sources>({ fontSize = 15, center, onSourceChange }: SourceSelectorProps<S>, ref: Ref<SourceSelectorType<S>>) => {
-  const [list, setList] = useState([] as unknown as S)
+const Component = <S extends Sources>({ onSourceChange, maxWidth = '100%' }: SourceSelectorProps<S>, ref: Ref<SourceSelectorType<S>>) => {
+  const [list, setList] = useState<ReadonlyArray<S[number]>>([])
   const [source, setSource] = useState<S[number]>('kw')
   const t = useI18n()
 
@@ -38,42 +35,21 @@ const Component = <S extends Sources>({ fontSize = 15, center, onSourceChange }:
     },
   }), [])
 
-  const sourceList_t = useSourceListI18n(list)
-
-  type DorpDownMenuProps = _DorpDownMenuProps<typeof sourceList_t>
-
-  const handleChangeSource: DorpDownMenuProps['onPress'] = ({ action }) => {
-    onSourceChange(action)
-    setSource(action)
-  }
+  const menus = useSourceListI18n(list)
 
   return (
     <DorpDownMenu
-      menus={sourceList_t}
-      center={center}
-      onPress={handleChangeSource}
-      fontSize={fontSize}
+      menus={menus}
+      onPress={({ action }) => {
+        onSourceChange(action)
+        setSource(action)
+      }}
       activeId={source}
+      btnStyle={{ maxWidth }}
     >
-      <View style={styles.sourceMenu}>
-        <Text style={{ textAlign: center ? 'center' : 'left' }} numberOfLines={1} size={fontSize}>{t(`source_real_${source}`)}</Text>
-      </View>
+      <DropdownLabel label={t(`source_real_${source}`)} />
     </DorpDownMenu>
   )
 }
 
 export default forwardRef(Component) as <S extends Sources>(p: SourceSelectorProps<S> & { ref?: Ref<SourceSelectorType<S>> }) => JSX.Element | null
-
-
-const styles = createStyle({
-  sourceMenu: {
-    height: '100%',
-    justifyContent: 'center',
-    // paddingTop: 12,
-    // paddingBottom: 12,
-    paddingLeft: 15,
-    paddingRight: 15,
-    // backgroundColor: '#ccc',
-
-  },
-})

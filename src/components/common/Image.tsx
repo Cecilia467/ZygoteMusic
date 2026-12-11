@@ -12,6 +12,7 @@ export interface ImageProps extends ViewProps {
   style: ComponentProps<typeof FastImage>['style']
   url?: string | number | null
   cache?: boolean
+  thumbnailSize?: number
   resizeMode?: ComponentProps<typeof FastImage>['resizeMode']
   onError?: (url: string | number) => void
 }
@@ -21,19 +22,19 @@ export const defaultHeaders = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
 }
 
-const EmptyPic = memo(({ style, nativeID }: { style: ImageProps['style'], nativeID: ImageProps['nativeID'] }) => {
+const EmptyPic = memo(({ style, nativeID, thumbnailSize }: Pick<ImageProps, 'style' | 'nativeID' | 'thumbnailSize'>) => {
   const theme = useTheme()
   const { onLayout, width } = useLayout()
-  const size = width * 0.46
+  const size = (thumbnailSize ?? width) * 0.46
 
   return (
-    <View style={StyleSheet.compose({ ...styles.emptyPic, backgroundColor: theme['c-primary-light-900-alpha-200'] }, style)} onLayout={onLayout} nativeID={nativeID}>
-      {width > 0 ? <Icon name="album" size={size} color={theme['c-primary-light-400-alpha-200']} /> : null}
+    <View style={StyleSheet.compose({ ...styles.emptyPic, backgroundColor: theme['c-primary-light-900-alpha-200'] }, style)} onLayout={thumbnailSize == null ? onLayout : undefined} nativeID={nativeID}>
+      {size > 0 ? <Icon name="album" rawSize={size} color={theme['c-primary-light-400-alpha-200']} /> : null}
     </View>
   )
 })
 
-const Image = memo(({ url, cache, resizeMode = 'cover', style, onError, nativeID }: ImageProps) => {
+const Image = memo(({ url, cache, resizeMode = 'cover', thumbnailSize, style, onError, nativeID }: ImageProps) => {
   const [isError, setError] = useState(false)
   const handleError = useCallback(() => {
     setError(true)
@@ -49,7 +50,7 @@ const Image = memo(({ url, cache, resizeMode = 'cover', style, onError, nativeID
       : url
   const showDefault = useMemo(() => !uri || isError, [isError, uri])
   return (
-    showDefault ? <EmptyPic style={style} nativeID={nativeID} />
+    showDefault ? <EmptyPic style={style} nativeID={nativeID} thumbnailSize={thumbnailSize} />
       : (
           <FastImage
             style={style}
@@ -62,14 +63,12 @@ const Image = memo(({ url, cache, resizeMode = 'cover', style, onError, nativeID
             }}
             onError={handleError}
             resizeMode={resizeMode}
+            resizeMethod={thumbnailSize == null ? undefined : 'resize'}
+            fadeDuration={thumbnailSize == null ? undefined : 0}
             nativeID={nativeID}
           />
         )
   )
-}, (prevProps, nextProps) => {
-  return prevProps.url == nextProps.url &&
-    prevProps.style == nextProps.style &&
-    prevProps.nativeID == nextProps.nativeID
 })
 
 export const getSize = (uri: string, success: (width: number, height: number) => void, failure?: (error: any) => void) => {

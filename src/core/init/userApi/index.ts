@@ -20,7 +20,7 @@ export default async(setting: LX.AppSetting) => {
   const sendScriptRequest = (requestKey: string, url: string, options: RequestParams['options']) => {
     let req = fetchData(url, options)
     req.request.then(response => {
-      // console.log(response)
+      if (response.statusCode >= 400) log.warn(`音源 HTTP 请求失败：${response.statusCode} ${response.statusMessage ?? ''}`)
       sendAction('response', {
         error: null,
         requestKey,
@@ -56,8 +56,17 @@ export default async(setting: LX.AppSetting) => {
           target.reject(new Error('request timeout'))
         }, 20_000),
       })
-      sendAction('request', data)
+      try {
+        sendAction('request', data)
+      } catch (err) {
+        reject(err)
+      }
     }).finally(() => {
+      const target = userApiRequestMap.get(data.requestKey)
+      if (target) {
+        BackgroundTimer.clearTimeout(target.timeout)
+        userApiRequestMap.delete(data.requestKey)
+      }
       global.state_event.off('apiSourceUpdated', handleApiUpdate)
     })
     global.state_event.on('apiSourceUpdated', handleApiUpdate)
@@ -69,7 +78,11 @@ export default async(setting: LX.AppSetting) => {
     userApiRequestMap.delete(requestKey)
     BackgroundTimer.clearTimeout(target.timeout)
     if (status) target.resolve(result)
-    else target.reject(new Error(errorMessage ?? 'failed'))
+    else {
+      const message = errorMessage?.trim() ? errorMessage.trim() : '音源解析失败：脚本未返回音频链接'
+      log.error(message)
+      target.reject(new Error(message))
+    }
   }
   const handleStateChange = ({ status, errorMessage, info }: InitParams) => {
     // console.log(status, message, info)

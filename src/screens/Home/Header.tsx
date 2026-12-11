@@ -18,7 +18,7 @@ export default function Header({ activeId }: { activeId: NAV_ID_Type }) {
         <View className="shrink flex-row items-center gap-2">
           {parent ? (
             <Button variant="ghost" size="icon" className="size-11" accessibilityLabel={t(parent)} onPress={() => { setNavActiveId(parent) }}>
-              <Icon name="back-2" rawSize={20} />
+              <Icon name="chevron-left" rawSize={20} />
             </Button>
           ) : null}
           <Text accessibilityRole="header" className="shrink text-xl font-semibold">{t(activeId)}</Text>

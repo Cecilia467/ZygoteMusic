@@ -149,11 +149,12 @@ android {
         release {
             // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
+            // 当前统一使用 debug 签名构建测试包；正式分发前把下面一行改回
+            // signingConfig signingConfigs.release 并配置 android/keystore.properties
+            // （或 MYAPP_UPLOAD_* 属性）。
             signingConfig signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
-
-            signingConfig signingConfigs.release
         }
     }
 

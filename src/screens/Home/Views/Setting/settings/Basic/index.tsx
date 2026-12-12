@@ -8,6 +8,7 @@ import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
 import IsAutoHidePlayBar from './IsAutoHidePlayBar'
 import IsAllowProgressBarSeek from './IsAllowProgressBarSeek'
 import IsAlwaysKeepStatusbarHeight from './IsAlwaysKeepStatusbarHeight'
+import SafeArea from './SafeArea'
 
 export default memo(() => {
   return (
@@ -17,6 +18,7 @@ export default memo(() => {
       <IsAutoHidePlayBar />
       <IsAllowProgressBarSeek />
       <IsAlwaysKeepStatusbarHeight />
+      <SafeArea />
       <ShareType />
       <Language />
     </Section>

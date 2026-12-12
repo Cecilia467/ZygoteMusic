@@ -62,6 +62,16 @@ declare global {
       'common.alwaysKeepStatusbarHeight': boolean
 
       /**
+       * 系统顶部安全区之外的额外留白，单位 dp，范围 0–64
+       */
+      'common.safeAreaTop': number
+
+      /**
+       * 系统底部安全区之外的额外留白，单位 dp，范围 0–64
+       */
+      'common.safeAreaBottom': number
+
+      /**
        * 主题id
        */
       'theme.id': string

@@ -10,9 +10,13 @@ interface Props {
   children: React.ReactNode
 }
 
+const safeSpacing = (value: number) => Number.isFinite(value) ? Math.max(0, Math.min(64, value)) : 0
+
 export default ({ children }: Props) => {
   const theme = useTheme()
   const alwaysKeepStatusbarHeight = useSettingValue('common.alwaysKeepStatusbarHeight')
+  const extraTop = safeSpacing(useSettingValue('common.safeAreaTop'))
+  const extraBottom = safeSpacing(useSettingValue('common.safeAreaBottom'))
   const insets = useSyncExternalStore(subscribeSystemBarInsets, getLatestSystemBarInsets)
   const top = getStatusBarPadding(insets, alwaysKeepStatusbarHeight)
 
@@ -24,9 +28,13 @@ export default ({ children }: Props) => {
     <View style={{ flex: 1, backgroundColor: theme['c-content-background'] }}>
       <SizeView />
       {Platform.OS == 'ios'
-        ? <SafeAreaView style={{ flex: 1 }}>{children}</SafeAreaView>
+        ? (
+          <SafeAreaView style={{ flex: 1 }}>
+            <View style={{ flex: 1, paddingTop: extraTop, paddingBottom: extraBottom }}>{children}</View>
+          </SafeAreaView>
+          )
         : (
-          <View style={{ flex: 1, paddingTop: top, paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom }}>
+          <View style={{ flex: 1, paddingTop: top + extraTop, paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom + extraBottom }}>
             {children}
           </View>
           )}

@@ -11,6 +11,8 @@ const defaultSetting: LX.AppSetting = {
   'common.showBackBtn': false,
   'common.showExitBtn': true,
   'common.alwaysKeepStatusbarHeight': false,
+  'common.safeAreaTop': 0,
+  'common.safeAreaBottom': 0,
 
   'player.startupAutoPlay': false,
   'player.startupPushPlayDetailScreen': false,

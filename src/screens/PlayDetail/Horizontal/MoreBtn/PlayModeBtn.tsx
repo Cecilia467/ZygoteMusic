@@ -12,11 +12,11 @@ export default memo(() => {
   const t = useI18n()
 
   const toggleNextPlayMode = () => {
-    let index = MUSIC_TOGGLE_MODE_LIST.indexOf(togglePlayMethod)
+    let index = MUSIC_TOGGLE_MODE_LIST.indexOf(togglePlayMethod as typeof MUSIC_TOGGLE_MODE_LIST[number])
     if (++index >= MUSIC_TOGGLE_MODE_LIST.length) index = 0
     const mode = MUSIC_TOGGLE_MODE_LIST[index]
     updateSetting({ 'player.togglePlayMethod': mode })
-    let modeName: 'play_list_loop' | 'play_list_random' | 'play_list_order' | 'play_single_loop' | 'play_single'
+    let modeName: 'play_list_loop' | 'play_list_random' | 'play_single_loop'
     switch (mode) {
       case MUSIC_TOGGLE_MODE.listLoop:
         modeName = 'play_list_loop'
@@ -24,14 +24,8 @@ export default memo(() => {
       case MUSIC_TOGGLE_MODE.random:
         modeName = 'play_list_random'
         break
-      case MUSIC_TOGGLE_MODE.list:
-        modeName = 'play_list_order'
-        break
-      case MUSIC_TOGGLE_MODE.singleLoop:
-        modeName = 'play_single_loop'
-        break
       default:
-        modeName = 'play_single'
+        modeName = 'play_single_loop'
         break
     }
     toast(t(modeName))
@@ -46,14 +40,11 @@ export default memo(() => {
       case MUSIC_TOGGLE_MODE.random:
         playModeIcon = 'list-random'
         break
-      case MUSIC_TOGGLE_MODE.list:
-        playModeIcon = 'list-order'
-        break
       case MUSIC_TOGGLE_MODE.singleLoop:
         playModeIcon = 'single-loop'
         break
       default:
-        playModeIcon = 'single'
+        playModeIcon = 'list-loop'
         break
     }
     return playModeIcon

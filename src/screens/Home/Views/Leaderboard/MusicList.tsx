@@ -87,9 +87,9 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
   return <OnlineList
     ref={listRef}
     onPlayList={handlePlayList}
+    resetTrialListOnPlay
     onRefresh={handleRefresh}
     onLoadMore={handleLoadMore}
     rowType='medium'
    />
 })
-

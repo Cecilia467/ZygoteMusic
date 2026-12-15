@@ -29,6 +29,8 @@ export interface ListProps {
   onRefresh: () => void
   onLoadMore: () => void
   onPlayList?: (index: number) => void
+  /** 播放前是否清空试听列表（榜单/歌单页面使用） */
+  resetTrialListOnPlay?: boolean
   progressViewOffset?: number
   ListHeaderComponent?: FlatListType['ListHeaderComponent']
   ListEmptyComponent?: FlatListType['ListEmptyComponent']
@@ -53,6 +55,7 @@ const List = forwardRef<ListType, ListProps>(({
   onRefresh,
   onLoadMore,
   onPlayList,
+  resetTrialListOnPlay = false,
   progressViewOffset,
   ListHeaderComponent,
   ListEmptyComponent,
@@ -168,7 +171,7 @@ const List = forwardRef<ListType, ListProps>(({
           onPlayList(index)
         } else {
           // console.log(currentList[index])
-          handlePlay(currentList[index])
+          handlePlay(currentList[index], { resetTrialList: resetTrialListOnPlay })
         }
       }
     })
@@ -211,7 +214,7 @@ const List = forwardRef<ListType, ListProps>(({
   const refreshControl = useMemo(() => (
     <RefreshControl
       colors={[theme['c-primary']]}
-      // progressBackgroundColor={theme.primary}
+      progressBackgroundColor={theme['c-primary-background']}
       refreshing={status == 'refreshing'}
       onRefresh={onRefresh} />
   ), [status, onRefresh, theme])

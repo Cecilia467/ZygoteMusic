@@ -1,6 +1,10 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
-import { ScrollView } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
+import { useI18n } from '@/lang'
+import { useTheme } from '@/store/theme/hook'
+import { Icon } from '@/components/common/Icon'
+import Text from '@/components/common/Text'
 import HistorySearch, { type HistorySearchType } from './HistorySearch'
 import HotSearch, { type HotSearchType } from './HotSearch'
 
@@ -12,8 +16,12 @@ export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => 
   const [visible, setVisible] = useState(false)
   const hotSearchRef = useRef<HotSearchType>(null)
   const historySearchRef = useRef<HistorySearchType>(null)
+  const [hasHotSearch, setHasHotSearch] = useState(false)
+  const [hasHistorySearch, setHasHistorySearch] = useState(false)
   const isShowHotSearch = useSettingValue('search.isShowHotSearch')
   const isShowHistorySearch = useSettingValue('search.isShowHistorySearch')
+  const t = useI18n()
+  const theme = useTheme()
 
   const handleShow = (source: Source) => {
     hotSearchRef.current?.show(source)
@@ -30,10 +38,19 @@ export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => 
   }), [visible])
 
   if (!visible) return null
+  const showPlaceholder = !hasHotSearch && !hasHistorySearch
   return (
-    <ScrollView contentContainerClassName="gap-2 p-2" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-      {isShowHotSearch ? <HotSearch ref={hotSearchRef} onSearch={onSearch} /> : null}
-      {isShowHistorySearch ? <HistorySearch ref={historySearchRef} onSearch={onSearch} /> : null}
+    <ScrollView contentContainerClassName="gap-2 px-4 py-2" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      {isShowHotSearch ? <HotSearch ref={hotSearchRef} onSearch={onSearch} onContentChange={setHasHotSearch} /> : null}
+      {isShowHistorySearch ? <HistorySearch ref={historySearchRef} onSearch={onSearch} onContentChange={setHasHistorySearch} /> : null}
+      {showPlaceholder
+        ? (
+          <View className="items-center gap-2 py-10">
+            <Icon name="search-2" rawSize={28} color={theme['c-font-label']} />
+            <Text className="text-center" size={14} color={theme['c-font-label']}>{t('search_blank_hint')}</Text>
+          </View>
+          )
+        : null}
     </ScrollView>
   )
 })

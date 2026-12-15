@@ -1,4 +1,5 @@
-import { addListMusics, getListMusics, removeListMusics, removeUserList, setFetchingListStatus, updateListMusics } from '@/core/list'
+import { addListMusics, clearListMusics, getListMusics, removeListMusics, removeUserList, setFetchingListStatus, setTrialListIsPlaylistClone, updateListMusics } from '@/core/list'
+import { LIST_IDS } from '@/config/constant'
 import { confirmDialog, handleReadFile, handleSaveFile, showImportTip, toast } from '@/utils/tools'
 import syncSourceList from '@/core/syncSourceList'
 import { log } from '@/utils/log'
@@ -17,6 +18,19 @@ export const handleRemove = (listInfo: LX.List.UserListInfo) => {
   }).then(isRemove => {
     if (!isRemove) return
     void removeUserList([listInfo.id])
+  })
+}
+
+export const handleClear = (listInfo: LX.List.MyListInfo) => {
+  void confirmDialog({
+    title: global.i18n.t('dialog_title_clear_list'),
+    message: global.i18n.t('list_clear_tip', { name: listInfo.name }),
+  }).then(isClear => {
+    if (!isClear) return
+    void clearListMusics([listInfo.id]).then(() => {
+      if (listInfo.id == LIST_IDS.DEFAULT) setTrialListIsPlaylistClone(false)
+      toast(global.i18n.t('list_clear_success_tip'))
+    })
   })
 }
 

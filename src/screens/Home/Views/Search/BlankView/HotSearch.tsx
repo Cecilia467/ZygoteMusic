@@ -10,18 +10,22 @@ import KeywordButton from './KeywordButton'
 
 interface ListProps {
   onSearch: (keyword: string) => void
+  onContentChange?: (hasContent: boolean) => void
 }
 export interface HotSearchType {
   show: (source: Source) => void
 }
 export type List = NonNullable<InitState['sourceList'][keyof InitState['sourceList']]>
 
-export default forwardRef<HotSearchType, ListProps>(({ onSearch }, ref) => {
+export default forwardRef<HotSearchType, ListProps>(({ onSearch, onContentChange }, ref) => {
   const [list, setList] = useState<List>([])
   const t = useI18n()
   const theme = useTheme()
 
   const isUnmountedRef = useRef(false)
+  useEffect(() => {
+    onContentChange?.(list.length > 0)
+  }, [list.length, onContentChange])
   useEffect(() => {
     isUnmountedRef.current = false
     return () => {

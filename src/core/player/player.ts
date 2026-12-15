@@ -437,8 +437,9 @@ export const finishCurrentTrack = async() => {
     if (next) advance = handlePlayNext(next)
     else {
       resetRandomNextMusicInfo()
-      // The native player already paused on its end placeholder. Keep the source anchor for manual navigation.
-      setPlayMusicInfo(null, null, false, true)
+      // The native player already paused on its end placeholder. Keep the last
+      // track selected so the player bar and the player page remain usable;
+      // clearing the selection used to leave both of them blank/unopenable.
     }
   }
 
@@ -833,4 +834,3 @@ export const dislikeMusic = async() => {
   await addDislikeInfo([{ name: minfo.name, singer: minfo.singer }])
   await playNext(true)
 }
-

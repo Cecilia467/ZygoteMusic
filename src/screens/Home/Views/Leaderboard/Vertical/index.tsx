@@ -16,7 +16,6 @@ import { useSettingValue } from '@/store/setting/hook'
 import { getBoardsList } from '@/core/leaderboard'
 import { COMPONENT_IDS } from '@/config/constant'
 import { handleCollect, handlePlay } from '../listAction'
-import boardState from '@/store/leaderboard/state'
 
 
 const MAX_WIDTH = scaleSizeW(200)
@@ -54,7 +53,7 @@ export default () => {
   }
   const onPlay: BoardsListProps['onPlay'] = (id) => {
     boundInfo.current.id = id
-    void handlePlay(id, boardState.listDetailInfo.list)
+    void handlePlay(id)
   }
   const onCollect: BoardsListProps['onCollect'] = (id, name) => {
     boundInfo.current.id = id

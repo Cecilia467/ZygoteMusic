@@ -14,6 +14,8 @@ export interface OnlineListProps {
   onRefresh: ListProps['onRefresh']
   onLoadMore: ListProps['onLoadMore']
   onPlayList?: ListProps['onPlayList']
+  /** 播放前是否清空试听列表（榜单/歌单页面使用） */
+  resetTrialListOnPlay?: boolean
   progressViewOffset?: ListProps['progressViewOffset']
   ListHeaderComponent?: ListProps['ListHeaderComponent']
   ListEmptyComponent?: ListProps['ListHeaderComponent']
@@ -28,6 +30,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
   onRefresh,
   onLoadMore,
   onPlayList,
+  resetTrialListOnPlay,
   progressViewOffset,
   ListHeaderComponent,
   ListEmptyComponent,
@@ -91,6 +94,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
           onRefresh={onRefresh}
           onLoadMore={onLoadMore}
           onPlayList={onPlayList}
+          resetTrialListOnPlay={resetTrialListOnPlay}
           progressViewOffset={progressViewOffset}
           ListHeaderComponent={ListHeaderComponent}
           ListEmptyComponent={ListEmptyComponent}
@@ -107,7 +111,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
       <ListMusicMultiAdd ref={listMusicMultiAddRef} onAdded={() => { hancelExitSelect() }} />
       <ListMenu
         ref={listMenuRef}
-        onPlay={info => { handlePlay(info.musicInfo) }}
+        onPlay={info => { handlePlay(info.musicInfo, { resetTrialList: resetTrialListOnPlay }) }}
         onPlayLater={info => { hancelExitSelect(); handlePlayLater(info.musicInfo, info.selectedList, hancelExitSelect) }}
         onDownload={info => { downloadQualityModalRef.current?.show(info.selectedList.length ? info.selectedList : [info.musicInfo]) }}
         onCopyName={info => { handleShare(info.musicInfo) }}
@@ -135,4 +139,3 @@ const styles = createStyle({
     height: 40,
   },
 })
-

@@ -1,4 +1,4 @@
-import { storageDataPrefix, storageDataPrefixOld } from '@/config/constant'
+import { MUSIC_TOGGLE_MODE, isMusicToggleMode, storageDataPrefix, storageDataPrefixOld } from '@/config/constant'
 import defaultSetting from '@/config/defaultSetting'
 import { getData, removeData, saveData } from '@/plugins/storage'
 import migrateSetting from './migrateSetting'
@@ -80,6 +80,12 @@ export const updateSetting = (setting?: Partial<LX.AppSetting> | null, isInit: b
   })
 
   result.setting.version = defaultSetting.version
+
+  // Only single loop / list loop / shuffle are supported now. Migrate old
+  // "list" / "none" values (settings or restored backups) to list loop.
+  if (!isMusicToggleMode(result.setting['player.togglePlayMethod'])) {
+    result.setting['player.togglePlayMethod'] = MUSIC_TOGGLE_MODE.listLoop
+  }
 
   return result
 }

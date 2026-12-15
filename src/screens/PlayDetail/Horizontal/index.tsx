@@ -3,13 +3,18 @@ import { View, AppState } from 'react-native'
 import { Separator } from '@/components/ui/separator'
 import { screenkeepAwake, screenUnkeepAwake } from '@/utils/nativeModules/utils'
 import commonState, { type InitState as CommonState } from '@/store/common/state'
+import { usePlayerMusicInfo } from '@/store/player/hook'
 import Header from './components/Header'
 import MoreBtn from './MoreBtn'
 import Pic from './Pic'
 import Lyric from './Lyric'
 import Player from './Player'
+import EmptyPlayer from '../components/EmptyPlayer'
 
 export default memo(function Horizontal({ componentId }: { componentId: string }) {
+  const musicInfo = usePlayerMusicInfo()
+  const hasMusic = !!musicInfo.id
+
   useEffect(() => {
     screenkeepAwake()
     const appstateListener = AppState.addEventListener('change', (state) => {
@@ -49,7 +54,7 @@ export default memo(function Horizontal({ componentId }: { componentId: string }
       </View>
       <Separator orientation="vertical" />
       <View className="min-w-0 flex-1">
-        <Lyric />
+        {hasMusic ? <Lyric /> : <EmptyPlayer compact />}
       </View>
     </View>
   )

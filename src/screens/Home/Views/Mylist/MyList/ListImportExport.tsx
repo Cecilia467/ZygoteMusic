@@ -26,8 +26,8 @@ export default forwardRef<ListImportExportType, {}>((props, ref) => {
       })
     },
     selectFile(listInfo) {
-      void pick({ directory: true }).then(path => {
-        if (path) return handleImportMediaFile(listInfo, path)
+      void pick({ directory: true }).then(async path => {
+        if (path) await handleImportMediaFile(listInfo, path)
       })
     },
   }), [pick])

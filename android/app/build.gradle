@@ -5,6 +5,8 @@ apply plugin: "com.facebook.react"
 import com.android.build.OutputFile
 import groovy.json.JsonSlurper
 import org.apache.tools.ant.taskdefs.condition.Os
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.OutputDirectory
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -61,6 +63,55 @@ def verCode = npmPackageJson["versionCode"]
 def verName = npmPackageJson["versionName"]
 def applicationName = npmPackageJson["name"]
 def repositoryRoot = rootProject.projectDir.parentFile
+
+/**
+ * Debug 变体默认不打包 JS，只有连着 Metro 才能运行。这里为 debug 变体额外生成
+ * 一份 JS bundle 并放进 APK：连着 Metro 时仍然从 Metro 加载（保留热更新），
+ * Metro 不可用时 ReactHost 会回退到 assets 里的 index.android.bundle。
+ */
+abstract class BundleDebugJsAndAssetsTask extends Exec {
+    @OutputDirectory
+    abstract DirectoryProperty getJsBundleDir()
+
+    @OutputDirectory
+    abstract DirectoryProperty getResDir()
+}
+
+def bundleDebugJsAndAssets = tasks.register("bundleDebugJsAndAssets", BundleDebugJsAndAssetsTask) {
+    group = "react"
+    description = "Bundles JS into the debug APK so it can run without Metro."
+    workingDir repositoryRoot
+
+    jsBundleDir.set(project.layout.buildDirectory.dir("generated/assets/react/debug"))
+    resDir.set(project.layout.buildDirectory.dir("generated/res/react/debug"))
+
+    def nodeBinary = System.getenv("NODE_BINARY") ?: "node"
+    def bundleOutput = jsBundleDir.get().file("index.android.bundle").asFile
+    def assetsDest = resDir.get().asFile
+
+    inputs.file(new File(repositoryRoot, "index.js"))
+    inputs.file(new File(repositoryRoot, "package.json"))
+    inputs.file(new File(repositoryRoot, "babel.config.js"))
+    inputs.file(new File(repositoryRoot, "metro.config.js"))
+    inputs.dir(new File(repositoryRoot, "src"))
+    outputs.file(bundleOutput)
+    outputs.dir(assetsDest)
+
+    doFirst {
+        bundleOutput.parentFile.mkdirs()
+        assetsDest.mkdirs()
+    }
+    commandLine(
+        nodeBinary,
+        new File(repositoryRoot, "node_modules/react-native/cli.js").absolutePath,
+        "bundle",
+        "--platform", "android",
+        "--dev", "true",
+        "--entry-file", "index.js",
+        "--bundle-output", bundleOutput.absolutePath,
+        "--assets-dest", assetsDest.absolutePath,
+    )
+}
 
 def licenseAssetsDir = layout.buildDirectory.dir('generated/zygoteLicenseAssets').get().asFile
 def packageLicenseAssets = tasks.register('packageLicenseAssets', Sync) {
@@ -180,6 +231,14 @@ android {
     }
 }
 
+// 把 debug 专用的 JS bundle / 图片资源接入 debug 变体，任务依赖由 AGP 自动处理。
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(bundleDebugJsAndAssets, { it.jsBundleDir })
+        variant.sources.res?.addGeneratedSourceDirectory(bundleDebugJsAndAssets, { it.resDir })
+    }
+}
+
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
@@ -219,7 +278,3 @@ tasks.configureEach { task ->
         task.doLast { pruneReleaseAbiSplits('release') }
     }
 }
-
-
-
-

@@ -389,8 +389,9 @@ async function caseQueueCompletion() {
   await player.finishCurrentTrack()
   assert.equal(state.playMusicInfo.musicInfo, b, 'list loop wraps over the remaining songs')
   await player.finishCurrentTrack()
-  assert.equal(state.playMusicInfo.musicInfo, null)
+  assert.equal(state.playMusicInfo.musicInfo, b, 'the finished track stays selected so the player remains usable')
   assert.equal(await player.getNextPlayMusicInfo(), null)
+  assert.deepEqual([...state.completedQueueIds], ['a', 'c', 'b'])
   assert.deepEqual(lists.get('list'), [a, b, c], 'source list stays untouched')
   await player.playListById('list', 'a')
   assert.deepEqual([...state.completedQueueIds], [], 'explicit source selection starts a fresh queue')
@@ -405,7 +406,7 @@ async function caseQueueModes() {
     setting['player.isAutoCleanPlayedList'] = true
     await player.playList('list', mode === 'list' ? 1 : 0)
     await player.finishCurrentTrack()
-    assert.equal(state.playMusicInfo.musicInfo, mode === 'singleLoop' ? a : null, mode)
+    assert.equal(state.playMusicInfo.musicInfo, mode === 'list' ? b : a, mode)
     assert.deepEqual([...state.completedQueueIds], mode === 'singleLoop' ? [] : [mode === 'list' ? 'b' : 'a'])
   }
 
@@ -426,7 +427,7 @@ async function caseQueueModes() {
   await player.finishCurrentTrack()
   assert.equal(state.playMusicInfo.musicInfo, b)
   await player.finishCurrentTrack()
-  assert.equal(state.playMusicInfo.musicInfo, null, 'shuffle exhaustion never reintroduces completed entries')
+  assert.equal(state.playMusicInfo.musicInfo, b, 'shuffle exhaustion keeps the finished track selected')
   await player.playList('list', 1)
   assert.equal((await player.getNextPlayMusicInfo()).musicInfo, a)
 }
@@ -450,7 +451,7 @@ async function caseQueueDownloadsAndTemporary() {
   assert.equal(state.playInfo.playIndex, 2)
   assert.deepEqual([...state.completedQueueIds], ['a'])
   await player.finishCurrentTrack()
-  assert.equal(state.playMusicInfo.musicInfo, null)
+  assert.equal(state.playMusicInfo.musicInfo, b, 'the finished download stays selected')
   assert.deepEqual(downloads, [a, pending, b])
 }
 
@@ -471,7 +472,7 @@ async function caseTrialListCompletion() {
   await player.finishCurrentTrack()
   assert.equal(state.playMusicInfo.musicInfo, c)
   await player.finishCurrentTrack()
-  assert.equal(state.playMusicInfo.musicInfo, null)
+  assert.equal(state.playMusicInfo.musicInfo, c, 'the finished trial track stays selected')
   assert.deepEqual(lists.get('default'), [])
   assert.deepEqual(lists.get('love'), [a])
   assert.deepEqual(lists.get('userlist'), [a, b])
@@ -539,7 +540,7 @@ async function caseQueueRestore() {
       assert.equal(state.progress.nowPlayTime, 29)
       assert.deepEqual([...state.completedQueueIds], ['a'])
       await player.finishCurrentTrack()
-      assert.equal(state.playMusicInfo.musicInfo, null)
+      assert.equal(state.playMusicInfo.musicInfo, b, 'the finished restored track stays selected')
     }
   }
 }

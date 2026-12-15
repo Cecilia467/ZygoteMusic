@@ -1,5 +1,5 @@
 import { LIST_IDS } from '@/config/constant'
-import { addListMusics } from '@/core/list'
+import { addListMusics, isTrialListPlaylistClone, overwriteListMusics, setTrialListIsPlaylistClone } from '@/core/list'
 import { playList, playNext } from '@/core/player/player'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 import settingState from '@/store/setting/state'
@@ -11,7 +11,23 @@ import musicSdk from '@/utils/musicSdk'
 import { toOldMusicInfo } from '@/utils'
 import { clearMusicUrlByMusic } from '@/utils/data'
 
-export const handlePlay = (musicInfo: LX.Music.MusicInfoOnline) => {
+interface HandlePlayOptions {
+  /** 是否先清空试听列表，只保留本次播放的歌曲 */
+  resetTrialList?: boolean
+}
+
+export const handlePlay = (musicInfo: LX.Music.MusicInfoOnline, options?: HandlePlayOptions) => {
+  const shouldResetTrialList = options?.resetTrialList === true || isTrialListPlaylistClone()
+  if (shouldResetTrialList) {
+    // 榜单/歌单的播放，或之前播放的是整张歌单/榜单（试听列表为克隆内容）时，
+    // 把试听列表重置为本次播放的这一首歌
+    void overwriteListMusics(LIST_IDS.DEFAULT, [musicInfo]).then(() => {
+      setTrialListIsPlaylistClone(false)
+      const index = getListMusicSync(LIST_IDS.DEFAULT).findIndex(m => m.id == musicInfo.id)
+      void playList(LIST_IDS.DEFAULT, index < 0 ? 0 : index)
+    })
+    return
+  }
   void addListMusics(LIST_IDS.DEFAULT, [musicInfo], settingState.setting['list.addMusicLocationType']).then(() => {
     const index = getListMusicSync(LIST_IDS.DEFAULT).findIndex(m => m.id == musicInfo.id)
     if (index < 0) return
@@ -63,4 +79,3 @@ export const handleDislikeMusic = async(musicInfo: LX.Music.MusicInfoOnline) => 
     void playNext(true)
   }
 }
-

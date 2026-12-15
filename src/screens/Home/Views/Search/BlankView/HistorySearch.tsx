@@ -14,16 +14,21 @@ const clearHistoryLabels = { zh_cn: '清除搜索历史', zh_tw: '清除搜尋�
 
 interface HistorySearchProps {
   onSearch: (keyword: string) => void
+  onContentChange?: (hasContent: boolean) => void
 }
 export interface HistorySearchType {
   show: () => void
 }
 
-export default forwardRef<HistorySearchType, HistorySearchProps>(({ onSearch }, ref) => {
+export default forwardRef<HistorySearchType, HistorySearchProps>(({ onSearch, onContentChange }, ref) => {
   const [list, setList] = useState<List>([])
   const isUnmountedRef = useRef(false)
   const t = useI18n()
   const theme = useTheme()
+
+  useEffect(() => {
+    onContentChange?.(list.length > 0)
+  }, [list.length, onContentChange])
 
   useEffect(() => {
     isUnmountedRef.current = false

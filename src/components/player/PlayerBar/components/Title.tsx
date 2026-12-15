@@ -7,13 +7,14 @@ import playerState from '@/store/player/state'
 import { Text } from '@/components/ui/text'
 import { LIST_IDS } from '@/config/constant'
 import { formatMusicName } from '@/utils/tools'
+import { useI18n } from '@/lang'
 
 export default function Title() {
   const musicInfo = usePlayerMusicInfo()
   const downloadFileName = useSettingValue('download.fileName')
+  const t = useI18n()
 
   const handlePress = () => {
-    if (!musicInfo.id) return
     navigations.pushPlayDetailScreen(commonState.componentIds.home!)
   }
 
@@ -26,10 +27,11 @@ export default function Title() {
   const title = musicInfo.id && musicInfo.singer
     ? formatMusicName(downloadFileName, musicInfo.name, musicInfo.singer)
     : musicInfo.id ? musicInfo.name : ''
+  const placeholder = !musicInfo.id
 
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title || musicInfo.name} className="active:opacity-60" onLongPress={handleLongPress} onPress={handlePress}>
-      <Text className="text-sm font-semibold leading-5 text-foreground" numberOfLines={1}>{title}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={title || t('player_no_music')} className="active:opacity-60" onLongPress={handleLongPress} onPress={handlePress}>
+      <Text className={placeholder ? 'text-sm font-semibold leading-5 text-muted-foreground' : 'text-sm font-semibold leading-5 text-foreground'} numberOfLines={1}>{title || t('player_no_music')}</Text>
     </Pressable>
   )
 }

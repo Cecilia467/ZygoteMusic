@@ -11,6 +11,8 @@ import { setSpText } from '@/utils/pixelRatio'
 import playerState from '@/store/player/state'
 import { scrollTo } from '@/utils/scroll'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
+import { Text } from '@/components/ui/text'
+import { useI18n } from '@/lang'
 // import { screenkeepAwake } from '@/utils/nativeModules/utils'
 // import { log } from '@/utils/log'
 // import { toast } from '@/utils/tools'
@@ -64,6 +66,7 @@ const wait = async() => new Promise(resolve => setTimeout(resolve, 100))
 
 export default () => {
   const motion = usePlayerMotion()
+  const t = useI18n()
   const motionRef = useRef(motion)
   motionRef.current = motion
   const lyricLines = useLrcSet()
@@ -261,22 +264,30 @@ export default () => {
 
   return (
     <>
-      <FlatList
-        data={lyricLines}
-        renderItem={renderItem}
-        keyExtractor={getkey}
-        style={styles.container}
-        ref={flatListRef}
-        showsVerticalScrollIndicator={false}
-        ListHeaderComponent={spaceComponent}
-        ListFooterComponent={spaceComponent}
-        onScrollBeginDrag={handleScrollBeginDrag}
-        onScrollEndDrag={onScrollEndDrag}
-        fadingEdgeLength={100}
-        initialNumToRender={Math.max(line + 10, 10)}
-        onScrollToIndexFailed={handleScrollToIndexFailed}
-        onScroll={handleScroll}
-      />
+      {lyricLines.length
+        ? (
+          <FlatList
+            data={lyricLines}
+            renderItem={renderItem}
+            keyExtractor={getkey}
+            style={styles.container}
+            ref={flatListRef}
+            showsVerticalScrollIndicator={false}
+            ListHeaderComponent={spaceComponent}
+            ListFooterComponent={spaceComponent}
+            onScrollBeginDrag={handleScrollBeginDrag}
+            onScrollEndDrag={onScrollEndDrag}
+            fadingEdgeLength={100}
+            initialNumToRender={Math.max(line + 10, 10)}
+            onScrollToIndexFailed={handleScrollToIndexFailed}
+            onScroll={handleScroll}
+          />
+          )
+        : (
+          <View className="flex-1 items-center justify-center px-6">
+            <Text className="text-center text-muted-foreground">{t('lyric_empty')}</Text>
+          </View>
+          )}
       { isShowLyricProgressSetting ? <PlayLine ref={playLineRef} onPlayLine={handlePlayLine} /> : null }
     </>
   )

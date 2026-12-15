@@ -43,7 +43,6 @@ export enum NAV_SHEAR_NATIVE_IDS {
 export const storageDataPrefix = {
   setting: '@setting_v1',
   userList: '@user_list',
-  viewPrevState: '@view_prev_state',
 
   list: '@list__',
   listScrollPosition: '@list_scroll_position',
@@ -131,12 +130,12 @@ export const MUSIC_TOGGLE_MODE = {
 } as const
 
 export const MUSIC_TOGGLE_MODE_LIST = [
+  MUSIC_TOGGLE_MODE.singleLoop,
   MUSIC_TOGGLE_MODE.listLoop,
   MUSIC_TOGGLE_MODE.random,
-  MUSIC_TOGGLE_MODE.list,
-  MUSIC_TOGGLE_MODE.singleLoop,
-  MUSIC_TOGGLE_MODE.none,
 ] as const
+
+export const isMusicToggleMode = (mode: string): mode is typeof MUSIC_TOGGLE_MODE_LIST[number] => (MUSIC_TOGGLE_MODE_LIST as readonly string[]).includes(mode)
 
 export const DEFAULT_SETTING = {
   leaderboard: {
@@ -157,8 +156,4 @@ export const DEFAULT_SETTING = {
     type: 'music' as 'music' | 'songlist',
   },
 
-  viewPrevState: {
-    id: 'nav_search' as NAV_ID_Type,
-    // query: {},
-  },
 }

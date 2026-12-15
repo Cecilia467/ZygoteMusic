@@ -5,10 +5,12 @@ import commonState, { type InitState as CommonState } from '@/store/common/state
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { useSettingValue } from '@/store/setting/hook'
+import { usePlayerMusicInfo } from '@/store/player/hook'
 import Header from './components/Header'
 import Player from './Player'
 import Pic from './Pic'
 import Lyric from './Lyric'
+import EmptyPlayer from '../components/EmptyPlayer'
 
 const VIEW_LABELS = {
   zh_cn: ['封面', '歌词'],
@@ -25,6 +27,8 @@ export default memo(function Vertical({ componentId }: { componentId: string }) 
   const langId = useSettingValue('common.langId')
   const labels = VIEW_LABELS[langId ?? 'zh_cn']
   const showLyric = activeView === 'lyrics'
+  const musicInfo = usePlayerMusicInfo()
+  const hasMusic = !!musicInfo.id
 
   const selectView = (view: PlayerView) => {
     if (view === activeView) return
@@ -69,42 +73,53 @@ export default memo(function Vertical({ componentId }: { componentId: string }) 
     <>
       <Header />
       <View style={styles.content}>
-        <View
-          style={[StyleSheet.absoluteFill, showLyric && styles.hidden]}
-          pointerEvents={showLyric ? 'none' : 'auto'}
-          accessibilityElementsHidden={showLyric}
-          importantForAccessibility={showLyric ? 'no-hide-descendants' : 'auto'}
-        >
-          <Pic componentId={componentId} />
-        </View>
-        {lyricsOpened && (
+        {hasMusic
+          ? <>
+              <View
+                style={[StyleSheet.absoluteFill, showLyric && styles.hidden]}
+                pointerEvents={showLyric ? 'none' : 'auto'}
+                accessibilityElementsHidden={showLyric}
+                importantForAccessibility={showLyric ? 'no-hide-descendants' : 'auto'}
+              >
+                <Pic componentId={componentId} />
+              </View>
+              {lyricsOpened && (
+                <View
+                  style={[StyleSheet.absoluteFill, !showLyric && styles.hidden]}
+                  pointerEvents={showLyric ? 'auto' : 'none'}
+                  accessibilityElementsHidden={!showLyric}
+                  importantForAccessibility={showLyric ? 'auto' : 'no-hide-descendants'}
+                >
+                  <Lyric />
+                </View>
+              )}
+            </>
+          : <EmptyPlayer />}
+      </View>
+      {hasMusic
+        ? (
           <View
-            style={[StyleSheet.absoluteFill, !showLyric && styles.hidden]}
-            pointerEvents={showLyric ? 'auto' : 'none'}
-            accessibilityElementsHidden={!showLyric}
-            importantForAccessibility={showLyric ? 'auto' : 'no-hide-descendants'}
+            className="flex-row justify-center gap-2 pb-2"
+            accessibilityRole="tablist"
           >
-            <Lyric />
+            {(['cover', 'lyrics'] as const).map((view, index) => {
+              const selected = view === activeView
+              return (
+                <Button
+                  key={view}
+                  variant={selected ? 'default' : 'outline'}
+                  size="lg"
+                  role="tab"
+                  accessibilityState={{ selected }}
+                  onPress={() => { selectView(view) }}
+                >
+                  <Text>{labels[index]}</Text>
+                </Button>
+              )
+            })}
           </View>
-        )}
-      </View>
-      <View className="flex-row justify-center gap-2 pb-2" accessibilityRole="tablist">
-        {(['cover', 'lyrics'] as const).map((view, index) => {
-          const selected = view === activeView
-          return (
-            <Button
-              key={view}
-              variant={selected ? 'default' : 'outline'}
-              size="lg"
-              role="tab"
-              accessibilityState={{ selected }}
-              onPress={() => { selectView(view) }}
-            >
-              <Text>{labels[index]}</Text>
-            </Button>
           )
-        })}
-      </View>
+        : null}
       <Player />
     </>
   )

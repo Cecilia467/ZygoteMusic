@@ -25,6 +25,7 @@ export interface ListMenuProps {
   onDuplicateMusic: (listInfo: LX.List.MyListInfo) => void
   onImport: (listInfo: LX.List.MyListInfo, index: number) => void
   onExport: (listInfo: LX.List.MyListInfo, index: number) => void
+  onClear: (listInfo: LX.List.MyListInfo) => void
   onSync: (listInfo: LX.List.UserListInfo) => void
   onSelectLocalFile: (listInfo: LX.List.MyListInfo, index: number) => void
   onRemove: (listInfo: LX.List.UserListInfo) => void
@@ -44,6 +45,7 @@ export default forwardRef<ListMenuType, ListMenuProps>(({
   onDuplicateMusic,
   onImport,
   onExport,
+  onClear,
   onSync,
   onSelectLocalFile,
   onRemove,
@@ -73,6 +75,7 @@ export default forwardRef<ListMenuType, ListMenuProps>(({
     let sync = false
     let remove = false
     let local_file = !listState.fetchingListStatus[listInfo.id]
+    let clear = !listState.fetchingListStatus[listInfo.id]
     let userList: LX.List.UserListInfo
     switch (listInfo.id) {
       case LIST_IDS.DEFAULT:
@@ -95,6 +98,7 @@ export default forwardRef<ListMenuType, ListMenuProps>(({
       { action: 'sync', disabled: !sync || !local_file, label: t('list_sync') },
       { action: 'import', label: t('list_import') },
       { action: 'export', label: t('list_export') },
+      { action: 'clear', disabled: !clear, label: t('list_clear') },
       // { action: 'changePosition', label: t('change_position') },
       { action: 'remove', disabled: !remove, label: t('list_remove') },
     ])
@@ -120,6 +124,9 @@ export default forwardRef<ListMenuType, ListMenuProps>(({
         break
       case 'export':
         onExport(selectInfo.listInfo, selectInfo.index)
+        break
+      case 'clear':
+        onClear(selectInfo.listInfo)
         break
       case 'sync':
         onSync(selectInfo.listInfo as LX.List.UserListInfo)

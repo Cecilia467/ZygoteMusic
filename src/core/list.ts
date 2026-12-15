@@ -171,6 +171,16 @@ export const setTempList = async(id: string, list: LX.Music.MusicInfoOnline[]) =
   listAction.setTempListMeta({ id })
 }
 
+/**
+ * 试听列表当前是否是“整张歌单/榜单克隆”后的内容。
+ * 用于在用户点击歌单/榜单之外的单曲时，先清空试听列表再放入该单曲。
+ */
+let trialListIsPlaylistClone = false
+export const setTrialListIsPlaylistClone = (value: boolean) => {
+  trialListIsPlaylistClone = value
+}
+export const isTrialListPlaylistClone = () => trialListIsPlaylistClone
+
 
 export const setFetchingListStatus = (id: string, status: boolean) => {
   listAction.setFetchingListStatus(id, status)
@@ -178,4 +188,3 @@ export const setFetchingListStatus = (id: string, status: boolean) => {
 
 
 export { getUserLists, getListMusics } from '@/utils/listManage'
-

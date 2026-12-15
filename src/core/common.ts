@@ -9,10 +9,10 @@ import settingState from '@/store/setting/state'
 import commonActions from '@/store/common/action'
 import commonState, { type InitState as CommonStateType } from '@/store/common/state'
 
-import { isSettingPage, storageDataPrefix } from '@/config/constant'
+import { storageDataPrefix } from '@/config/constant'
 import { saveData } from '@/plugins/storage'
 import { throttle } from '@/utils/common'
-import { saveFontSize, saveViewPrevState } from '@/utils/data'
+import { saveFontSize } from '@/utils/data'
 import { showPactModal as handleShowPactModal } from '@/navigation'
 import { hideDesktopLyricView } from '@/utils/nativeModules/lyricDesktop'
 
@@ -82,7 +82,6 @@ export const removeComponentId = (name: string) => {
 export const setNavActiveId = (id: Parameters<typeof commonActions.setNavActiveId>['0']) => {
   if (id == commonState.navActiveId) return
   commonActions.setNavActiveId(id)
-  if (id !== 'nav_setting' && !isSettingPage(id)) saveViewPrevState({ id })
 }
 
 export const showPactModal = () => {

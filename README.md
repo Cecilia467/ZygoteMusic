@@ -33,6 +33,7 @@ Node ≥ 22.11、JDK 17、Android SDK（compileSdk 37 / buildTools 37.0.0 / NDK 
 ```bash
 npm install     # 自动执行 dependencies-patch.js 与 patch-rnn-android.js
 npm run pack    # cd android && gradlew.bat assembleRelease
+npm run pack:debug  # 构建内置 JS 的 Debug 包（无 Metro 也能直接运行，构建后自动结束 Gradle 守护进程）
 ```
 
 产物位于 `android/app/build/outputs/apk/release/`：
@@ -41,6 +42,9 @@ npm run pack    # cd android && gradlew.bat assembleRelease
 zygote-v<version>-arm64-v8a.apk
 zygote-v<version>-universal.apk
 ```
+
+Debug 包产物位于 `android/app/build/outputs/apk/debug/`。Debug 构建会自动把 JS bundle 打进 APK：
+连接 Metro 时仍优先使用 Metro（可热更新），没有 Metro 时自动回退到内置 bundle，可直接在设备上运行。
 
 常用命令：
 

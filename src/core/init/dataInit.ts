@@ -3,7 +3,6 @@
 import { init as musicSdkInit } from '@/utils/musicSdk'
 import { getUserLists, setUserList } from '@/core/list'
 import { setNavActiveId } from '../common'
-import { getViewPrevState } from '@/utils/data'
 import { bootLog } from '@/utils/bootLog'
 import { getDislikeInfo, setDislikeInfo } from '@/core/dislikeList'
 import { unlink } from '@/utils/fs'
@@ -36,7 +35,8 @@ export default async(appSetting: LX.AppSetting) => {
   bootLog('Download list init...')
   await initDownloadList().catch(err => { log.warn(err) })
   bootLog('Download list inited.')
-  setNavActiveId((await getViewPrevState()).id)
+  // 页面状态不再持久化，每次启动固定进入搜索页
+  setNavActiveId('nav_search')
   void unlink(TEMP_FILE_PATH)
   // await initPrevPlayInfo(appSetting).catch(err => log.error(err)) // 初始化上次的歌曲播放信息
 }

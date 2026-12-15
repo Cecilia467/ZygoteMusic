@@ -39,7 +39,7 @@ const Tabs = <T extends LX.OnlineSource>({ list, source, onChangeSource }: {
           <TouchableOpacity
             style={{ ...styles.tabButton, borderBottomColor: source == s.action ? theme['c-font'] : 'transparent' }}
             onPress={() => {
-              onChangeSource(s.action as T)
+              onChangeSource(s.action)
             }}
             key={s.action}
           >
@@ -543,5 +543,4 @@ const styles = createStyle({
     marginRight: 0,
   },
 })
-
 

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lucide HalfNote (ISC, see NOTICE). Keep the transparent mask inside the 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="2.2"
+        android:scaleY="2.2"
+        android:translateX="25.18"
+        android:translateY="25.4">
+        <path
+            android:pathData="M16,18 A4,4 0,1,1 8,18 A4,4 0,1,1 16,18 Z M16,18 V2"
+            android:strokeColor="#F7F7F5"
+            android:strokeLineCap="round"
+            android:strokeWidth="2" />
+    </group>
+</vector>

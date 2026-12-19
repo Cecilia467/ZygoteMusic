@@ -1,3 +1,4 @@
+import '@/utils/debugger'
 import '@/utils/errorHandle'
 import { init as initLog } from '@/utils/log'
 import { bootLog, getBootLog } from '@/utils/bootLog'

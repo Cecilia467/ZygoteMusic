@@ -180,6 +180,9 @@ export const init = async() => {
   }
 }
 
+// 本次运行的快照也包含尚未落盘的日志；限制单次渲染量，最新条目置顶。
+export const getRecentLogs = () => memoryLogs.slice(-100).reverse().map(formatLine).join('\n')
+
 export const getLogs = async() => {
   try {
     if (isInitialized) await flushPending()

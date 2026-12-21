@@ -1,68 +1,46 @@
-import { TextClassContext } from '@/components/ui/text'
-import { cn } from '@/components/ui/utils'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { Platform, Pressable } from 'react-native'
+import { Pressable } from 'react-native'
+import { Text, TextContext } from './text'
+import { cn } from './utils'
 
-const buttonVariants = cva(
-  cn(
-    'group shrink-0 flex-row items-center justify-center gap-2 rounded-none shadow-none',
-    Platform.select({
-      web: "focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive whitespace-nowrap outline-none transition-all focus-visible:ring-[3px] disabled:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-    }),
-  ),
-  {
-    variants: {
-      variant: {
-        default: cn('bg-primary active:bg-primary/90', Platform.select({ web: 'hover:bg-primary/90' })),
-        destructive: cn('bg-destructive active:bg-destructive/90 border border-destructive', Platform.select({ web: 'hover:bg-destructive/90' })),
-        outline: cn('border-border bg-background active:bg-accent dark:bg-input/30 dark:border-input dark:active:bg-input/50 border', Platform.select({ web: 'hover:bg-accent dark:hover:bg-input/50' })),
-        secondary: cn('bg-secondary active:bg-secondary/80', Platform.select({ web: 'hover:bg-secondary/80' })),
-        ghost: cn('active:bg-accent dark:active:bg-accent/50', Platform.select({ web: 'hover:bg-accent dark:hover:bg-accent/50' })),
-        link: '',
-      },
-      size: {
-        default: cn('h-10 px-4 py-2 sm:h-9', Platform.select({ web: 'has-[>svg]:px-3' })),
-        sm: cn('h-9 gap-1.5 rounded-none px-3 sm:h-8', Platform.select({ web: 'has-[>svg]:px-2.5' })),
-        lg: cn('h-11 rounded-none px-6 sm:h-10', Platform.select({ web: 'has-[>svg]:px-4' })),
-        icon: 'h-10 w-10 sm:h-9 sm:w-9',
-      },
+const buttonVariants = cva('group shrink-0', {
+  variants: {
+    variant: {
+      default: 'border border-primary-line bg-primary',
+      outline: 'border border-border bg-panel',
+      secondary: 'border border-secondary-line bg-secondary',
+      ghost: 'border border-ghost-line',
+      // Unframed content inside an existing control, e.g. the hit area of a list row.
+      plain: '',
     },
-    defaultVariants: { variant: 'default', size: 'default' },
-  },
-)
-
-const buttonTextVariants = cva(
-  cn('text-foreground text-sm font-medium', Platform.select({ web: 'pointer-events-none transition-colors' })),
-  {
-    variants: {
-      variant: {
-        default: 'text-primary-foreground',
-        destructive: 'text-primary-foreground',
-        outline: cn('group-active:text-accent-foreground', Platform.select({ web: 'group-hover:text-accent-foreground' })),
-        secondary: 'text-secondary-foreground',
-        ghost: 'group-active:text-accent-foreground',
-        link: cn('text-primary group-active:underline', Platform.select({ web: 'underline-offset-4 hover:underline group-hover:underline' })),
-      },
-      size: { default: '', sm: '', lg: '', icon: '' },
+    size: {
+      default: 'h-10 px-4 py-2 sm:h-9',
+      sm: 'h-9 gap-1.5 px-3 sm:h-8',
+      lg: 'h-11 px-6 sm:h-10',
+      icon: 'size-10 sm:size-9',
+      compact: 'min-h-8 px-2.5 py-1.5',
+      auto: 'min-h-10 max-w-full shrink px-3 py-2',
     },
-    defaultVariants: { variant: 'default', size: 'default' },
   },
-)
+})
 
-type ButtonProps = React.ComponentProps<typeof Pressable> & VariantProps<typeof buttonVariants>
+export type ButtonRef = React.ComponentRef<typeof Pressable>
+export type ButtonProps = React.ComponentPropsWithRef<typeof Pressable> & VariantProps<typeof buttonVariants>
 
-function Button({ className, variant, size, style, ...props }: ButtonProps) {
+export function Button({ variant = 'default', size = variant === 'plain' ? null : 'default', className, style, children, ...props }: ButtonProps) {
+  const plain = variant === 'plain'
   return (
-    <TextClassContext.Provider value={buttonTextVariants({ variant, size })}>
+    <TextContext.Provider value={plain ? 'body' : variant === 'default' ? 'primary' : 'button'}>
       <Pressable
-        className={cn('overflow-hidden', props.disabled && 'opacity-45', buttonVariants({ variant, size }), className)}
-        style={(state) => [typeof style === 'function' ? style(state) : style, { opacity: props.disabled ? 0.45 : state.pressed ? 0.72 : 1 }]}
-        role="button"
+        accessibilityRole="button"
         {...props}
-      />
-    </TextClassContext.Provider>
+        className={cn(!plain && 'flex-row items-center justify-center gap-2', buttonVariants({ variant, size }), className)}
+        style={state => [typeof style === 'function' ? style(state) : style, props.disabled ? { opacity: 0.45 } : state.pressed && { opacity: 0.72 }]}
+      >
+        {typeof children === 'string' || typeof children === 'number'
+          ? <Text className="shrink text-center">{children}</Text>
+          : children}
+      </Pressable>
+    </TextContext.Provider>
   )
 }
-
-export { Button, buttonTextVariants, buttonVariants }
-export type { ButtonProps }

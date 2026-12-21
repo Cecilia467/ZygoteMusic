@@ -1,32 +1,55 @@
-import { cn } from '@/components/ui/utils'
-import { Platform, TextInput } from 'react-native'
+import { useImperativeHandle, useRef } from 'react'
+import { TextInput, View } from 'react-native'
+import { useTheme } from '@/store/theme/hook'
+import { useFontFamily } from '@/theme/fontFamily'
+import { setSpText } from '@/utils/pixelRatio'
+import { Button } from './button'
+import { Icon } from './icon'
+import { cn } from './utils'
 
-function Input({
-  className,
-  ...props
-}: React.ComponentPropsWithRef<typeof TextInput>) {
-  return (
-    <TextInput
-      className={cn(
-        'dark:bg-input/30 border-input bg-background text-foreground flex h-10 w-full min-w-0 flex-row items-center rounded-none border px-3 py-1 text-base leading-5 shadow-none sm:h-9',
-        props.editable === false &&
-          cn(
-            'opacity-50',
-            Platform.select({ web: 'disabled:pointer-events-none disabled:cursor-not-allowed' }),
-          ),
-        Platform.select({
-          web: cn(
-            'placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground outline-none transition-[color,box-shadow] md:text-sm',
-            'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]',
-            'aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive',
-          ),
-          native: 'placeholder:text-muted-foreground/50',
-        }),
-        className,
-      )}
-      {...props}
-    />
-  )
+export type InputType = React.ComponentRef<typeof TextInput>
+export type InputProps = React.ComponentPropsWithRef<typeof TextInput> & {
+  variant?: 'default' | 'inline'
+  size?: number
+  clearBtn?: boolean
+  clearButtonLabel?: string
+  onClearText?: () => void
 }
 
-export { Input }
+export function Input({ ref, variant, className, style, size, clearBtn, clearButtonLabel, onClearText, ...props }: InputProps) {
+  const theme = useTheme()
+  const fontFamily = useFontFamily()
+  const input = useRef<InputType>(null)
+  useImperativeHandle(ref, () => input.current!, [])
+  const clear = () => {
+    input.current?.clear()
+    props.onChangeText?.('')
+    onClearText?.()
+  }
+  const field = (
+    <TextInput
+      ref={input}
+      autoCapitalize="none"
+      autoComplete="off"
+      underlineColorAndroid="transparent"
+      placeholderTextColor={theme['c-font-label']}
+      selectionColor={theme['c-track']}
+      {...props}
+      className={cn('min-w-0 shrink px-2 py-1 text-sm leading-5 text-foreground',
+        !props.multiline && 'h-10', variant !== 'inline' && 'border border-border bg-input focus:border-foreground',
+        clearBtn && 'flex-1', props.editable === false && 'opacity-50', className)}
+      style={[{ fontFamily, ...(size != null && { fontSize: setSpText(size) }) }, style]}
+    />
+  )
+  if (!clearBtn) return field
+  return (
+    <View className="min-w-0 grow shrink flex-row items-center">
+      {field}
+      {props.value ? (
+        <Button variant="ghost" size="icon" className="size-9" accessibilityLabel={clearButtonLabel} onPress={clear}>
+          <Icon name="eraser" rawSize={18} color={theme['c-font-label']} />
+        </Button>
+      ) : null}
+    </View>
+  )
+}

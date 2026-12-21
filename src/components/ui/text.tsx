@@ -2,11 +2,13 @@ import { cn } from '@/components/ui/utils'
 import { Slot } from '@rn-primitives/slot'
 import { cva, type VariantProps } from 'class-variance-authority'
 import * as React from 'react'
-import { Platform, Text as RNText, type Role } from 'react-native'
+import { Animated, Platform, Text as RNText, type ColorValue, type Role } from 'react-native'
+import { useFontFamily } from '@/theme/fontFamily'
+import { setSpText } from '@/utils/pixelRatio'
 
 const textVariants = cva(
   cn(
-    'text-foreground text-base',
+    'text-foreground text-sm',
     Platform.select({
       web: 'select-text',
     }),
@@ -62,22 +64,30 @@ const ARIA_LEVEL: Partial<Record<TextVariant, string>> = {
   h4: '4',
 }
 
-const TextClassContext = React.createContext<string | undefined>(undefined)
+export const TextContext = React.createContext<'body' | 'button' | 'primary'>('body')
+
+export type TextProps = React.ComponentPropsWithRef<typeof RNText> & TextVariantProps & {
+  asChild?: boolean
+  size?: number
+  color?: ColorValue
+}
 
 function Text({
   className,
+  size,
+  color,
+  style,
   asChild = false,
   variant = 'default',
   ...props
-}: React.ComponentPropsWithRef<typeof RNText> &
-TextVariantProps & {
-  asChild?: boolean
-}) {
-  const textClass = React.useContext(TextClassContext)
+}: TextProps) {
+  const context = React.useContext(TextContext)
+  const fontFamily = useFontFamily()
   const Component = asChild ? Slot : RNText
   return (
     <Component
-      className={cn(textVariants({ variant }), textClass, className)}
+      className={cn(context !== 'body' && 'font-medium', textVariants({ variant }), size != null && 'leading-[normal]', context === 'primary' && 'text-primary-foreground', className)}
+      style={[{ fontFamily, ...(size != null && { fontSize: setSpText(size) }), ...(color != null && { color }) }, style]}
       role={variant ? ROLE[variant] : undefined}
       aria-level={variant ? ARIA_LEVEL[variant] : undefined}
       {...props}
@@ -85,4 +95,5 @@ TextVariantProps & {
   )
 }
 
-export { Text, TextClassContext }
+export { Text }
+export const AnimatedText = Animated.createAnimatedComponent(Text)

@@ -1,21 +1,23 @@
-import { Text, TextClassContext } from '@/components/ui/text'
+import { Text, TextContext } from '@/components/ui/text'
 import { cn } from '@/components/ui/utils'
 import { View } from 'react-native'
 
 function Card({
   className,
+  floating,
   ...props
-}: React.ComponentProps<typeof View> & React.RefAttributes<View>) {
+}: React.ComponentProps<typeof View> & { floating?: boolean }) {
   return (
-    <TextClassContext.Provider value="text-card-foreground">
+    <TextContext.Provider value="body">
       <View
         className={cn(
-          'bg-card border-border flex flex-col gap-6 rounded-none border py-4 shadow-none',
+          'flex-col border border-border',
+          floating ? 'shrink bg-popover' : 'gap-6 bg-card py-4',
           className,
         )}
         {...props}
       />
-    </TextClassContext.Provider>
+    </TextContext.Provider>
   )
 }
 

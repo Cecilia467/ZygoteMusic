@@ -3,6 +3,7 @@ import { FlatList, type FlatListProps } from 'react-native'
 
 // import { useMusicList } from '@/store/list/hook'
 import CommentFloor from './CommentFloor'
+import { Row } from '@/components/ui/row'
 import { createStyle } from '@/utils/tools'
 import { type Comment } from '../utils'
 import { ListStatusFooter, useListRefresh } from '@/components/OnlineList/ListPresentation'
@@ -48,7 +49,9 @@ const List = forwardRef<ListType, ListProps>(({
     onLoadMore()
   }
 
-  const renderItem: FlatListType['renderItem'] = ({ item }) => <CommentFloor comment={item} />
+  const renderItem: FlatListType['renderItem'] = ({ item }) => (
+    <Row className="py-3"><CommentFloor comment={item} /></Row>
+  )
 
   const getkey: FlatListType['keyExtractor'] = item => item.id
 

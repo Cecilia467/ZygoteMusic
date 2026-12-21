@@ -1,6 +1,5 @@
 import { memo, useState, useMemo, useCallback } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { Row } from '@/components/ui/row'
 import { Icon } from '@/components/ui/icon'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
@@ -15,13 +14,9 @@ import CommentText from './CommentText'
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const defaultUser = require('@/resources/images/defaultUser.jpg')
 
-const GAP = 12
 const avatarWidth = scaleSizeW(36)
 
-const CommentFloor = memo(({ comment, isLast }: {
-  comment: Comment
-  isLast?: boolean
-}) => {
+const CommentFloor = memo(({ comment }: { comment: Comment }) => {
   const theme = useTheme()
   const [isAvatarError, setIsAvatarError] = useState(false)
   const { onLayout, width } = useLayout()
@@ -33,14 +28,11 @@ const CommentFloor = memo(({ comment, isLast }: {
 
   const replyComments = useMemo(() => {
     if (!comment.reply?.length) return null
-    const endIndex = comment.reply.length - 1
     return (
-      <View className="border-l border-t border-dashed border-border" style={styles.replyFloor}>
-        {
-          comment.reply.map((c, index) => (
-            <CommentFloor comment={c} isLast={index === endIndex} key={`${comment.id}_${c.id}`} />
-          ))
-        }
+      <View className="ml-8 mt-3 gap-3">
+        {comment.reply.map(c => (
+          <CommentFloor comment={c} key={`${comment.id}_${c.id}`} />
+        ))}
       </View>
     )
   }, [comment.id, comment.reply])
@@ -56,7 +48,7 @@ const CommentFloor = memo(({ comment, isLast }: {
   }, [comment.likedCount, theme])
 
   return (
-    <Row className={isLast ? 'border-b-0' : undefined} style={{ flex: 1, marginTop: GAP, paddingBottom: isLast ? 0 : GAP }}>
+    <View>
       <View style={styles.comment}>
         <View>
           <Image
@@ -92,13 +84,12 @@ const CommentFloor = memo(({ comment, isLast }: {
         </View>
       </View>
       {replyComments}
-    </Row>
+    </View>
   )
 })
 
 const styles = createStyle({
   comment: {
-    flex: 1,
     flexDirection: 'row',
   },
   right: {
@@ -129,11 +120,6 @@ const styles = createStyle({
     paddingTop: 5,
     width: '100%',
     flexDirection: 'row',
-  },
-  replyFloor: {
-    marginTop: GAP,
-    marginLeft: 20,
-    paddingLeft: 12,
   },
 })
 

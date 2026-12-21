@@ -26,14 +26,14 @@ const HeaderItem = ({ id, label, isActive, onPress }: {
   onPress: (id: ActiveId) => void
 }) => (
   <Button
-    variant={isActive ? 'secondary' : 'ghost'}
+    variant="ghost"
     size={null}
     className="h-full px-2"
     role="tab"
     accessibilityState={{ selected: isActive }}
     onPress={() => { onPress(id) }}
   >
-    <Text className={isActive ? 'font-semibold' : 'text-muted-foreground'} size={14}>{label}</Text>
+    <Text className={isActive ? 'font-bold' : 'font-normal text-muted-foreground/75'} size={14}>{label}</Text>
   </Button>
 )
 
@@ -92,7 +92,7 @@ export default memo(({ componentId }: { componentId: string }) => {
             <ListEmpty label={t('comment_not support')} />
           </View>
           : <View className="flex-1">
-            <View className="flex-row border-b border-border bg-panel pr-2.5" style={{ height: BAR_HEIGHT }}>
+            <View className="flex-row bg-panel pr-2.5" style={{ height: BAR_HEIGHT }}>
               <View className="flex-1 flex-row pl-2" accessibilityRole="tablist">
                 {tabs.map(({ id, label }) => <HeaderItem id={id} label={label} key={id} isActive={activeId === id} onPress={toggleTab} />)}
               </View>

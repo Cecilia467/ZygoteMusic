@@ -40,6 +40,50 @@ const loadRequestModule = () => {
 
 const { fetchData } = loadRequestModule()
 
+test('音源子请求 410 原样交给脚本，不提前报警；最终解析失败仍报错', async () => {
+  const ts = require('typescript')
+  const code = ts.transpileModule(fs.readFileSync(path.join(path.dirname(requestFile), 'index.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: false },
+  }).outputText
+  const warnings = []
+  const errors = []
+  const messages = []
+  const setting = { 'common.apiSource': 'fixture' }
+  const runtime = { lx: { apiInitPromise: [null, true] }, state_event: { apiSourceUpdated() {}, on() {}, off() {} } }
+  let dispatch
+  const modules = {
+    '@/utils/nativeModules/userApi': { onScriptAction: fn => { dispatch = fn }, sendAction: (action, data) => messages.push({ action, data }) },
+    '@/core/userApi': { log: { info() {}, warn: msg => warnings.push(msg), error: msg => errors.push(msg) }, setUserApiStatus() {}, setUserApiList() {} },
+    '@/store/setting/state': { default: { setting } },
+    'react-native-background-timer': { default: backgroundTimer },
+    './request': { fetchData },
+    '@/utils/data': { getUserApiList: async () => [] },
+    '@/utils/tools': {},
+  }
+  const api = {}
+  require('node:vm').runInNewContext(code, { exports: api, require: id => modules[id], global: runtime })
+  await api.default(setting)
+  dispatch({ action: 'init', data: { status: true, info: { id: 'fixture', sources: { wy: { actions: ['musicUrl'], type: 'music', qualitys: ['128k'] } } } } })
+  const resolveUrl = () => runtime.lx.apis.wy.getMusicUrl({}, '128k').promise
+  const pending = resolveUrl()
+  const requestKey = messages[0].data.requestKey
+  installFetch(() => makeResponse({ status: 410, statusText: 'Gone', text: 'old route' }))
+  dispatch({ action: 'request', data: { requestKey: 'probe', url: 'https://example.com/probe', options: {} } })
+  await new Promise(resolve => setImmediate(resolve))
+  const response = messages[1].data.response
+  assert.equal(response.statusCode, 410)
+  assert.equal(response.ok, false)
+  assert.equal(response.body, 'old route')
+  dispatch({ action: 'response', data: { requestKey, status: true, result: { data: { url: 'https://example.com/song' } } } })
+  assert.equal((await pending).url, 'https://example.com/song')
+  assert.deepEqual(warnings, [])
+  assert.deepEqual(errors, [])
+  const failed = resolveUrl()
+  dispatch({ action: 'response', data: { requestKey: messages.at(-1).data.requestKey, status: false, errorMessage: 'HTTP 410' } })
+  await assert.rejects(failed, /HTTP 410/)
+  assert.deepEqual(errors, ['HTTP 410'])
+})
+
 // —— 全局环境 mock（request.js 通过 global.* 访问 RN 运行时能力） ——
 class MockAbortController {
   constructor () {

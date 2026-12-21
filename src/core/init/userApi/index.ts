@@ -20,7 +20,8 @@ export default async(setting: LX.AppSetting) => {
   const sendScriptRequest = (requestKey: string, url: string, options: RequestParams['options']) => {
     let req = fetchData(url, options)
     req.request.then(response => {
-      if (response.statusCode >= 400) log.warn(`音源 HTTP 请求失败：${response.statusCode} ${response.statusMessage ?? ''}`)
+      // 脚本还可能检查更新、探测或切换线路。单次 HTTP 响应不是音源最终解析结果。
+      if (response.statusCode >= 400) log.info(`音源子请求 HTTP ${response.statusCode}`)
       sendAction('response', {
         error: null,
         requestKey,

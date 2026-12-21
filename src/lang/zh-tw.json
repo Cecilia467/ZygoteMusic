@@ -385,7 +385,7 @@
   "setting_basic_theme_mode_dark": "深色",
   "setting_basic_theme_mode_system": "跟隨系統",
   "setting_basic_theme_auto_theme": "跟隨系統亮、暗模式切換主題",
-  "setting_basic_theme_dynamic_bg": "動態背景",
+  "setting_basic_theme_dynamic_bg": "通透模式",
   "setting_basic_theme_dynamic_bg_tip": "將目前的歌曲封面化為緩慢流動的模糊背景。沒有封面時使用預設深色，開啟系統減少動態效果後背景靜止。",
   "setting_basic_theme_font_shadow": "啟用字體陰影",
   "setting_basic_theme_hide_bg_dark": "隱藏黑色主題背景",

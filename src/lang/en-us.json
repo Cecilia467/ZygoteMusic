@@ -385,7 +385,7 @@
   "setting_basic_theme_mode_dark": "Dark",
   "setting_basic_theme_mode_system": "Follow system",
   "setting_basic_theme_auto_theme": "Follow system light & dark modes to switch themes",
-  "setting_basic_theme_dynamic_bg": "Dynamic background",
+  "setting_basic_theme_dynamic_bg": "Translucent mode",
   "setting_basic_theme_dynamic_bg_tip": "Use blurred, slowly drifting cover art as the background. Missing artwork falls back to dark. Reduce Motion keeps the image still.",
   "setting_basic_theme_font_shadow": "Enable font shadow",
   "setting_basic_theme_hide_bg_dark": "Hide the background of the black theme",

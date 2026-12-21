@@ -5,6 +5,7 @@ import ResourceCache from './ResourceCache'
 import MetaCache from './MetaCache'
 import DislikeList from './DislikeList'
 import Log from './Log'
+import Debugger from './Debugger'
 // import MaxCache from './MaxCache'
 
 export default memo(() => {
@@ -14,6 +15,7 @@ export default memo(() => {
       <MetaCache />
       <DislikeList />
       <Log />
+      {__DEV__ && <Debugger />}
       {/* <MaxCache /> */}
     </Section>
   )

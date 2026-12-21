@@ -46,7 +46,11 @@ zygote-v<version>-universal.apk
 Debug 包产物位于 `android/app/build/outputs/apk/debug/`。Debug 构建会自动把 JS bundle 打进 APK：
 连接 Metro 时仍优先使用 Metro（可热更新），没有 Metro 时自动回退到内置 bundle，可直接在设备上运行。
 
-Debug 包中，点底部警告或错误可查看对应的消息和调用栈。也可以从「我的 → 设置 → 其他 → 打开调试器」查看最近的问题；没有待处理的问题时，显示本次运行最近 100 条日志，可手动刷新。从 Metro 加载时，这两个入口还会请求在电脑上打开 React Native DevTools。
+Debug 包中，点底部警告或错误可查看对应的消息和调用栈。「我的 → 设置 → 其他 → React Native 调试器」提供以下操作：
+
+- 本次运行日志：随时查看、刷新或复制最近 100 条日志。分享前请检查日志中的个人信息和请求地址。
+- 若 JS 从 Metro 加载，可从开发者菜单或底部警告、错误通知请求在电脑上打开 React Native DevTools。
+- 打开开发者菜单、切换元素检查器，或确认后重新加载 JS。重新加载可能中断播放。
 
 常用命令：
 

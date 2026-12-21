@@ -16,22 +16,30 @@ const defaultUser = require('@/resources/images/defaultUser.jpg')
 
 const avatarWidth = scaleSizeW(36)
 
-const CommentFloor = memo(({ comment }: { comment: Comment }) => {
-  const theme = useTheme()
+function CommentAvatar({ avatar }: Pick<Comment, 'avatar'>) {
   const [isAvatarError, setIsAvatarError] = useState(false)
-  const { onLayout, width } = useLayout()
-  const t = useI18n()
-
   const handleAvatarError = useCallback(() => {
     setIsAvatarError(true)
   }, [])
+  return (
+    <Image
+      url={avatar && !isAvatarError ? avatar : defaultUser}
+      onError={handleAvatarError}
+      style={stylesRaw.avatar} />
+  )
+}
+
+const CommentFloor = memo(({ comment, isReply = false }: { comment: Comment, isReply?: boolean }) => {
+  const theme = useTheme()
+  const { onLayout, width } = useLayout()
+  const t = useI18n()
 
   const replyComments = useMemo(() => {
     if (!comment.reply?.length) return null
     return (
       <View className="ml-8 mt-3 gap-3">
         {comment.reply.map(c => (
-          <CommentFloor comment={c} key={`${comment.id}_${c.id}`} />
+          <CommentFloor comment={c} isReply key={`${comment.id}_${c.id}`} />
         ))}
       </View>
     )
@@ -50,12 +58,7 @@ const CommentFloor = memo(({ comment }: { comment: Comment }) => {
   return (
     <View>
       <View style={styles.comment}>
-        <View>
-          <Image
-            url={comment.avatar && !isAvatarError ? comment.avatar : defaultUser}
-            onError={handleAvatarError}
-            style={stylesRaw.avatar} />
-        </View>
+        {!isReply && <CommentAvatar avatar={comment.avatar} />}
         <View style={styles.right}>
           <View style={styles.info}>
             <View>
@@ -91,10 +94,10 @@ const CommentFloor = memo(({ comment }: { comment: Comment }) => {
 const styles = createStyle({
   comment: {
     flexDirection: 'row',
+    columnGap: 10,
   },
   right: {
     flex: 1,
-    paddingLeft: 10,
   },
   info: {
     flex: 1,

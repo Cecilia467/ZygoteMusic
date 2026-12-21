@@ -2,9 +2,6 @@ export const HEADER_HEIGHT = 42
 export const LIST_ITEM_HEIGHT = 44
 export const LIST_SCROLL_POSITION_KEY = '__LIST_SCROLL_POSITION_KEY__'
 
-/** 弹窗遮罩颜色，与个人主页 bg-black/10 保持一致 */
-export const OVERLAY_COLOR = 'rgba(0, 0, 0, 0.10)'
-
 export const SPLIT_CHAR = {
   DISLIKE_NAME: '@',
   DISLIKE_NAME_ALIAS: '#',

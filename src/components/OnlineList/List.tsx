@@ -1,18 +1,16 @@
 import { useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, type FlatListProps, RefreshControl, View } from 'react-native'
+import { FlatList, type FlatListProps } from 'react-native'
 
 // import { useMusicList } from '@/store/list/hook'
 import ListItem from './ListItem'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { scaleSizeH } from '@/utils/pixelRatio'
-import { createStyle, getRowInfo, type RowInfoType } from '@/utils/tools'
+import { getRowInfo, type RowInfoType } from '@/utils/tools'
 import type { Position } from './ListMenu'
 import type { SelectMode } from './MultipleModeBar'
-import { useTheme } from '@/store/theme/hook'
 import settingState from '@/store/setting/state'
-import { MULTI_SELECT_BAR_HEIGHT } from './MultipleModeBar'
 import ArtworkVisibility, { useArtworkVisibility } from '@/components/OnlineList/ArtworkVisibility'
-import { ListStatusFooter } from '@/components/OnlineList/ListPresentation'
+import { ListStatusFooter, useListRefresh } from '@/components/OnlineList/ListPresentation'
 import { handlePlay } from './listAction'
 import { useSettingValue } from '@/store/setting/hook'
 
@@ -62,7 +60,6 @@ const List = forwardRef<ListType, ListProps>(({
   rowType,
 }, ref) => {
   // const t = useI18n()
-  const theme = useTheme()
   const flatListRef = useRef<FlatList>(null)
   const [currentList, setList] = useState<LX.Music.MusicInfoOnline[]>([])
   const [showSource, setShowSource] = useState(false)
@@ -73,7 +70,6 @@ const List = forwardRef<ListType, ListProps>(({
   const selectedItems = useMemo(() => new Set(selectedList), [selectedList])
   const artworkVisibility = useArtworkVisibility()
   const selectedListRef = useRef<LX.Music.MusicInfoOnline[]>([])
-  const [visibleMultiSelect, setVisibleMultiSelect] = useState(false)
   const [status, setStatus] = useState<Status>('idle')
   // status 的同步副本，用于在 onEndReached 连续触发时立即阻止重复加载
   // （setState 是异步的，仅用 status 闭包值可能会重复请求同一页）
@@ -96,7 +92,6 @@ const List = forwardRef<ListType, ListProps>(({
         prevSelectIndexRef.current = -1
         handleUpdateSelectedList([])
       }
-      setVisibleMultiSelect(isMultiSelectMode)
     },
     setSelectMode(mode) {
       selectModeRef.current = mode
@@ -211,25 +206,13 @@ const List = forwardRef<ListType, ListProps>(({
     const itemHeight = scaleSizeH(LIST_ITEM_HEIGHT)
     return { length: itemHeight, offset: itemHeight * index, index }
   }
-  const refreshControl = useMemo(() => (
-    <RefreshControl
-      colors={[theme['c-primary']]}
-      progressBackgroundColor={theme['c-primary-background']}
-      refreshing={status == 'refreshing'}
-      onRefresh={onRefresh} />
-  ), [status, onRefresh, theme])
-  const footerComponent = (
-    <View style={{ paddingBottom: visibleMultiSelect ? MULTI_SELECT_BAR_HEIGHT : 0 }}>
-      <ListStatusFooter status={status} empty={!currentList.length} onRetry={onLoadMore} />
-    </View>
-  )
+  const refreshProps = useListRefresh(status, onRefresh, ListHeaderComponent)
 
   return (
     <ArtworkVisibility.Provider value={artworkVisibility}>
       <FlatList
         ref={flatListRef}
-        style={styles.list}
-        className="bg-background"
+        className="flex-1"
         data={currentList}
         numColumns={rowInfo.current.rowNum ?? 1}
         horizontal={false}
@@ -244,28 +227,17 @@ const List = forwardRef<ListType, ListProps>(({
         onViewableItemsChanged={artworkVisibility.onViewableItemsChanged}
         viewabilityConfig={artworkVisibility.viewabilityConfig}
         {...artworkVisibility.scrollHandlers}
-        // onRefresh={onRefresh}
-        // refreshing={refreshing}
+        {...refreshProps}
+        overScrollMode="never"
+        bounces={false}
         onEndReachedThreshold={0.5}
         onEndReached={handleLoadMore}
         progressViewOffset={progressViewOffset}
-        ListHeaderComponent={ListHeaderComponent}
         ListEmptyComponent={ListEmptyComponent}
-        refreshControl={refreshControl}
-        ListFooterComponent={footerComponent}
+        ListFooterComponent={<ListStatusFooter status={status} empty={!currentList.length} onRetry={onLoadMore} />}
       />
     </ArtworkVisibility.Provider>
   )
-})
-
-const styles = createStyle({
-  container: {
-    flex: 1,
-  },
-  list: {
-    flexGrow: 1,
-    flexShrink: 1,
-  },
 })
 
 export default List

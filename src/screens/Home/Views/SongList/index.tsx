@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 import { useSettingValue } from '@/store/setting/hook'
 import Content from './Content'
 import TagList from './TagList'
-import { useTheme } from '@/store/theme/hook'
 import DrawerLayoutFixed, { type DrawerLayoutFixedType } from '@/components/common/DrawerLayoutFixed'
 import { COMPONENT_IDS } from '@/config/constant'
 import { scaleSizeW } from '@/utils/pixelRatio'
@@ -12,7 +11,6 @@ const MAX_WIDTH = scaleSizeW(560)
 
 export default () => {
   const drawer = useRef<DrawerLayoutFixedType>(null)
-  const theme = useTheme()
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
 
   useEffect(() => {
@@ -50,8 +48,6 @@ export default () => {
       widthPercentageMax={MAX_WIDTH}
       drawerPosition={drawerLayoutPosition}
       renderNavigationView={navigationView}
-      drawerBackgroundColor={theme['c-content-background']}
-      style={{ elevation: 1 }}
     >
       <Content />
     </DrawerLayoutFixed>

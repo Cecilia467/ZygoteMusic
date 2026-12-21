@@ -1,13 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { View, Animated, Easing, StyleSheet } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
+import { View, Animated, Easing } from 'react-native'
+import { Backdrop } from '@/components/ui/backdrop'
 import { createStyle } from '@/utils/tools'
-import { Card } from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
-import Text from '@/components/common/Text'
-import { OVERLAY_COLOR } from '@/config/constant'
-// import { useWindowSize } from '@/utils/hooks'
-const HEADER_HEIGHT = 48
+import { DialogCard } from '@/components/ui/dialog-card'
 
 const DURATION_IN = 200
 const DURATION_OUT = 160
@@ -23,7 +18,6 @@ export interface ModalContentType {
 }
 
 export default forwardRef<ModalContentType, Props>(({ title, children }, ref) => {
-  const theme = useTheme()
   const anim = useRef(new Animated.Value(0)).current
   const hiddenRef = useRef(false)
 
@@ -54,10 +48,7 @@ export default forwardRef<ModalContentType, Props>(({ title, children }, ref) =>
 
   return (
     <View style={styles.centeredView}>
-      <Animated.View
-        pointerEvents="none"
-        style={{ ...StyleSheet.absoluteFill, backgroundColor: OVERLAY_COLOR, opacity: anim }}
-      />
+      <Backdrop opacity={anim} />
       <Animated.View style={{
         ...styles.modalView,
         opacity: anim,
@@ -68,16 +59,7 @@ export default forwardRef<ModalContentType, Props>(({ title, children }, ref) =>
           }),
         }],
       }}>
-        <Card className="shrink gap-0 rounded-none border py-0 shadow-none" style={{
-          backgroundColor: theme['c-content-background'],
-          borderColor: theme['c-border-background'],
-        }}>
-          <View style={styles.header}>
-            <Text role="heading" size={16} color={theme['c-font']} style={styles.title}>{title}</Text>
-          </View>
-          <Separator className="opacity-30" />
-          {children}
-        </Card>
+        <DialogCard title={title}>{children}</DialogCard>
       </Animated.View>
     </View>
   )
@@ -95,16 +77,5 @@ const styles = createStyle({
     minWidth: '60%',
     maxHeight: '78%',
     overflow: 'hidden',
-  },
-  header: {
-    flexGrow: 0,
-    flexShrink: 0,
-    flexDirection: 'row',
-    height: HEADER_HEIGHT,
-    alignItems: 'center',
-    paddingHorizontal: 16,
-  },
-  title: {
-    fontWeight: '600',
   },
 })

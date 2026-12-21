@@ -1,6 +1,10 @@
 import { memo } from 'react'
+import { updateSetting } from '@/core/common'
+import { useI18n } from '@/lang'
+import { useSettingValue } from '@/store/setting/hook'
 
 import Section from '../../components/Section'
+import CheckBoxItem from '../../components/CheckBoxItem'
 import ShareType from './ShareType'
 import Language from './Language'
 import IsStartupAutoPlay from './IsStartupAutoPlay'
@@ -11,8 +15,16 @@ import IsAlwaysKeepStatusbarHeight from './IsAlwaysKeepStatusbarHeight'
 import SafeArea from './SafeArea'
 
 export default memo(() => {
+  const t = useI18n()
+  const dynamicBg = useSettingValue('theme.dynamicBg')
   return (
     <Section>
+      <CheckBoxItem
+        check={dynamicBg}
+        label={t('setting_basic_theme_dynamic_bg')}
+        helpDesc={t('setting_basic_theme_dynamic_bg_tip')}
+        onChange={enabled => { updateSetting({ 'theme.dynamicBg': enabled }) }}
+      />
       <IsStartupAutoPlay />
       <IsStartupPushPlayDetailScreen />
       <IsAutoHidePlayBar />

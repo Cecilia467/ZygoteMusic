@@ -1,14 +1,15 @@
 import { useCallback } from 'react'
-import Text from '@/components/common/Text'
-import { View, TouchableOpacity, ScrollView } from 'react-native'
-import { confirmDialog, createStyle } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
+import { View, ScrollView } from 'react-native'
+import { Button } from '@/components/ui/button'
+import { Row } from '@/components/ui/row'
+import { Text } from '@/components/ui/text'
+import { confirmDialog } from '@/utils/tools'
 import { useI18n } from '@/lang'
 import { useUserApiList, state as userApiState } from '@/store/userApi'
 import { useSettingValue } from '@/store/setting/hook'
 import { removeUserApi, setUserApiAllowShowUpdateAlert } from '@/core/userApi'
-import CheckBox from '@/components/common/CheckBox'
-import { Icon } from '@/components/common/Icon'
+import { CheckBox } from '@/components/ui/checkbox'
+import { Icon } from '@/components/ui/icon'
 import settingState from '@/store/setting/state'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { setApiSource } from '@/core/apiSource'
@@ -22,7 +23,6 @@ const ListItem = ({ item, activeId, onRemove, onChangeAllowShowUpdateAlert }: {
   onRemove: (id: string, name: string) => void
   onChangeAllowShowUpdateAlert: (id: string, enabled: boolean) => void
 }) => {
-  const theme = useTheme()
   const t = useI18n()
   const changeAllowShowUpdateAlert = (check: boolean) => {
     onChangeAllowShowUpdateAlert(item.id, check)
@@ -32,53 +32,27 @@ const ListItem = ({ item, activeId, onRemove, onChangeAllowShowUpdateAlert }: {
   }
 
   return (
-    <View style={{ ...styles.listItem, borderBottomColor: theme['c-border-background'], backgroundColor: activeId == item.id ? theme['c-primary-background-hover'] : 'transparent' }}>
-      <View style={styles.listItemLeft}>
-        <Text size={14}>
+    <Row selected={activeId === item.id} className="flex-row items-center gap-2 px-2 py-2.5">
+      <View className="flex-1 gap-0.5">
+        <Text className="text-sm">
           {item.name}
-          {
-            item.version ? (
-              <Text size={12} color={theme['c-font-label']}>{ '   ' + formatVersionName(item.version) }</Text>
-            ) : null
-          }
-          {
-            item.author ? (
-              <Text size={12} color={theme['c-font-label']}>{ '   ' + item.author }</Text>
-            ) : null
-          }
+          {item.version ? <Text variant="muted" className="text-xs">   {formatVersionName(item.version)}</Text> : null}
+          {item.author ? <Text variant="muted" className="text-xs">   {item.author}</Text> : null}
         </Text>
-        {
-          item.description ? (
-            <Text size={12} color={theme['c-font-label']}>{item.description}</Text>
-          ) : null
-        }
+        {item.description ? <Text variant="muted" className="text-xs">{item.description}</Text> : null}
         <CheckBox check={item.allowShowUpdateAlert} label={t('user_api_allow_show_update_alert')} onChange={changeAllowShowUpdateAlert} />
       </View>
-      <View style={styles.listItemRight}>
-        <TouchableOpacity style={styles.btn} onPress={handleRemove}>
-          <Icon name="close" color={theme['c-font-label']} size={16} />
-        </TouchableOpacity>
-      </View>
-    </View>
+      <Button variant="ghost" size="icon" accessibilityLabel={`${t('dialog_title_remove_source')} ${item.name}`} onPress={handleRemove}>
+        <Icon name="close" size={16} />
+      </Button>
+    </Row>
   )
 }
 
-export interface UserApiEditModalProps {
-  onSave: (rules: string) => void
-  // onSourceChange: SourceSelectorProps['onSourceChange']
-}
-export interface UserApiEditModalType {
-  show: (rules: string) => void
-}
-
-
 export default () => {
-  const userApiList = useUserApiList()
+  const sourceList = useUserApiList()
   const apiSource = useSettingValue('common.apiSource')
-  const theme = useTheme()
   const t = useI18n()
-
-  const sourceList = userApiList
 
   const handleRemove = useCallback(async(id: string, name: string) => {
     const confirm = await confirmDialog({
@@ -102,68 +76,19 @@ export default () => {
   }, [])
 
   return (
-    <ScrollView style={styles.scrollView} keyboardShouldPersistTaps={'always'}>
+    <ScrollView overScrollMode="never" bounces={false} className="grow-0" keyboardShouldPersistTaps={'always'}>
       <View onStartShouldSetResponder={() => true}>
-        {
-          sourceList.length
-            ? sourceList.map((item) => {
-              return (
-              <ListItem
-                key={item.id}
-                item={item}
-                activeId={apiSource}
-                onRemove={handleRemove}
-                onChangeAllowShowUpdateAlert={handleChangeAllowShowUpdateAlert}
-              />
-              )
-            })
-            : <Text style={styles.tipText} color={theme['c-font-label']}>{t('user_api_empty')}</Text>
-        }
+        {sourceList.map(item => (
+          <ListItem
+            key={item.id}
+            item={item}
+            activeId={apiSource}
+            onRemove={handleRemove}
+            onChangeAllowShowUpdateAlert={handleChangeAllowShowUpdateAlert}
+          />
+        ))}
+        {!sourceList.length && <Text variant="muted" className="mb-4 mt-6 text-center">{t('user_api_empty')}</Text>}
       </View>
     </ScrollView>
   )
 }
-
-
-const styles = createStyle({
-  scrollView: {
-    flexGrow: 0,
-  },
-  list: {
-    paddingBottom: 15,
-    flexDirection: 'column',
-  },
-  listItem: {
-    paddingHorizontal: 8,
-    paddingVertical: 11,
-    borderBottomWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  listItemLeft: {
-    paddingRight: 10,
-    flex: 1,
-    gap: 2,
-  },
-  listItemRight: {
-    flex: 0,
-    // backgroundColor: 'rgba(0, 0, 0, 0.2)',
-  },
-  // btns: {
-  //   padding: 5,
-  // },
-  btn: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tipText: {
-    textAlign: 'center',
-    marginTop: 25,
-    marginBottom: 15,
-  },
-})
-
-

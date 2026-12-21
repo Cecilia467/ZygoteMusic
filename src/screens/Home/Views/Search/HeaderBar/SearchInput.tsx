@@ -1,10 +1,6 @@
 import { useCallback, useRef, forwardRef, useImperativeHandle, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Icon } from '@/components/common/Icon'
-import { useTheme } from '@/store/theme/hook'
+import { Input, type InputType, type InputProps } from '@/components/ui/input'
 import { useI18n } from '@/lang'
-import { useFontFamily } from '@/theme/fontFamily'
 
 const clearSearchLabels = { zh_cn: '清除搜索', zh_tw: '清除搜尋', en_us: 'Clear search' }
 
@@ -22,10 +18,8 @@ export interface SearchInputType {
 
 export default forwardRef<SearchInputType, SearchInputProps>(({ onChangeText, onSubmit, onBlur, onTouchStart }, ref) => {
   const t = useI18n()
-  const theme = useTheme()
-  const fontFamily = useFontFamily()
   const [text, setText] = useState('')
-  const inputRef = useRef<React.ElementRef<typeof Input>>(null)
+  const inputRef = useRef<InputType>(null)
 
   useImperativeHandle(ref, () => ({
     setText(text) { setText(text) },
@@ -37,39 +31,26 @@ export default forwardRef<SearchInputType, SearchInputProps>(({ onChangeText, on
     setText(text)
     onChangeText(text.trim())
   }
-  const handleClearText = useCallback(() => {
-    setText('')
-    onChangeText('')
-    onSubmit('')
-  }, [onChangeText, onSubmit])
-  const handleSubmit = useCallback<NonNullable<React.ComponentProps<typeof Input>['onSubmitEditing']>>(({ nativeEvent: { text } }) => {
+  const handleSubmit = useCallback<NonNullable<InputProps['onSubmitEditing']>>(({ nativeEvent: { text } }) => {
     onSubmit(text)
   }, [onSubmit])
 
   return (
-    <>
-      <Input
-        ref={inputRef}
-        accessibilityLabel={t('search__welcome')}
-        placeholder={t('search__welcome')}
-        placeholderTextColor={theme['c-font-label']}
-        selectionColor={theme['c-primary-light-100-alpha-300']}
-        autoCapitalize="none"
-        autoComplete="off"
-        value={text}
-        onChangeText={handleChangeText}
-        onBlur={onBlur}
-        onSubmitEditing={handleSubmit}
-        onTouchStart={onTouchStart}
-        returnKeyType="search"
-        className="h-10 min-w-0 flex-1 rounded-none border-0 bg-transparent px-2 text-base shadow-none dark:bg-transparent"
-        style={{ color: theme['c-font'], fontFamily }}
-      />
-      {text.length > 0 ? (
-        <Button variant="ghost" size="icon" accessibilityLabel={clearSearchLabels[global.i18n.locale]} className="h-12 w-12 rounded-none shadow-none" onPress={handleClearText}>
-          <Icon name="eraser" color={theme['c-font-label']} rawSize={20} />
-        </Button>
-      ) : null}
-    </>
+    <Input
+      ref={inputRef}
+      variant="inline"
+      size={16}
+      accessibilityLabel={t('search__welcome')}
+      placeholder={t('search__welcome')}
+      value={text}
+      onChangeText={handleChangeText}
+      onBlur={onBlur}
+      onSubmitEditing={handleSubmit}
+      onTouchStart={onTouchStart}
+      returnKeyType="search"
+      clearBtn
+      clearButtonLabel={clearSearchLabels[global.i18n.locale]}
+      onClearText={() => { onSubmit('') }}
+    />
   )
 })

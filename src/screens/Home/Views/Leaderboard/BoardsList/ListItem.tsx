@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react'
-import { ListText } from '@/components/OnlineList/ListPresentation'
-import Button, { type BtnType } from '@/components/common/Button'
+import { Text } from '@/components/ui/text'
+import { Row } from '@/components/ui/row'
+import { Button, type ButtonRef } from '@/components/ui/button'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { type BoardItem } from '@/store/leaderboard/state'
 
@@ -20,7 +21,7 @@ export interface ListItemProps {
 
 export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMenu }: ListItemProps) => {
   const itemHeight = scaleSizeH(44)
-  const buttonRef = useRef<BtnType>(null)
+  const buttonRef = useRef<ButtonRef>(null)
 
   const setPosition = useCallback(() => {
     if (buttonRef.current?.measure) {
@@ -34,16 +35,17 @@ export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMe
   const active = activeId == item.id
 
   return (
-    <Button
-      ref={buttonRef}
-      className={`flex-row items-center rounded-none border-b border-border/20 px-4 ${active || index === longPressIndex ? 'bg-foreground/10' : ''}`}
-      style={{ height: itemHeight }}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      key={item.id} onLongPress={setPosition}
-      onPress={() => { onBoundChange(item) }}
-    >
-      <ListText className={`min-w-0 flex-1 ${active ? 'font-semibold' : ''}`} size={14} numberOfLines={1}>{item.name}</ListText>
-    </Button>
+    <Row selected={active || index === longPressIndex} style={{ height: itemHeight }}>
+      <Button
+        ref={buttonRef}
+        variant="plain"
+        className="flex-1 justify-center px-4"
+        accessibilityState={{ selected: active }}
+        onLongPress={setPosition}
+        onPress={() => { onBoundChange(item) }}
+      >
+        <Text className={active ? 'font-semibold' : undefined} size={14} numberOfLines={1}>{item.name}</Text>
+      </Button>
+    </Row>
   )
 }

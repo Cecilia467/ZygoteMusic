@@ -2,6 +2,7 @@ import { memo, useState } from 'react'
 import { Platform, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Text } from '@/components/ui/text'
 import { useI18n } from '@/lang'
 import { openUrl } from '@/utils/tools'
@@ -23,7 +24,8 @@ const InfoRow = memo(({ label, value }: { label: string, value: string }) => (
 const LinkButton = memo(({ label, url }: { label: string, url: string }) => (
   <Button
     variant="outline"
-    className="h-auto min-h-10 justify-start px-3 py-2"
+    size="auto"
+    className="justify-start"
     accessibilityRole="link"
     accessibilityLabel={label}
     onPress={() => { void openUrl(url) }}
@@ -40,7 +42,7 @@ export default memo(() => {
     : `${Platform.OS === 'ios' ? Platform.constants.systemName : Platform.OS} ${Platform.Version}`
 
   return (
-    <ScrollView className="flex-1" contentContainerClassName="gap-3 p-4" keyboardShouldPersistTaps="handled">
+    <ScrollView overScrollMode="never" bounces={false} className="flex-1" contentContainerClassName="gap-3 p-4" keyboardShouldPersistTaps="handled">
       <View className="items-center gap-1 py-5">
         <Text variant="h1" className="text-3xl">{APP_NAME}</Text>
         <Text className="text-center text-muted-foreground">{t('about_author')}: 曦予</Text>
@@ -79,17 +81,18 @@ export default memo(() => {
           <Text className="text-sm text-muted-foreground">{t('about_license_summary')}</Text>
           <Button
             variant="outline"
-            className="h-auto min-h-10 self-start px-3 py-2"
+            size="auto"
+            className="self-start"
             accessibilityRole="button"
             accessibilityState={{ expanded: showLicense }}
             onPress={() => { setShowLicense(value => !value) }}
           >
-            <Text>{showLicense ? t('about_license_hide') : t('about_license_show')}</Text>
+            {showLicense ? t('about_license_hide') : t('about_license_show')}
           </Button>
           {showLicense && (
-            <View className="border border-border bg-muted p-3">
+            <Card className="p-3">
               <Text selectable className="font-mono text-xs leading-4">{appMetadata.licenseText}</Text>
-            </View>
+            </Card>
           )}
         </View>
       </SubTitle>

@@ -9,8 +9,8 @@ export default memo(({ title, children }: {
   children: React.ReactNode | React.ReactNode[]
 }) => (
   <View className="py-3">
-    <Text variant="h4" className="text-sm font-semibold text-foreground">{title}</Text>
-    <Separator className="mb-2 mt-2 bg-border" />
+    <Text variant="h4" className="text-sm">{title}</Text>
+    <Separator className="my-2" />
     {children}
   </View>
 ))

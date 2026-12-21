@@ -1,6 +1,8 @@
 import { memo, useEffect, useRef } from 'react'
-import { View, Pressable, type TouchableOpacity, FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
-import { type ComponentRef } from 'react'
+import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
+import { Button, type ButtonRef } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+import { Row } from '@/components/ui/row'
 
 
 import { useTheme } from '@/store/theme/hook'
@@ -9,7 +11,7 @@ import { createStyle } from '@/utils/tools'
 import { LIST_SCROLL_POSITION_KEY } from '@/config/constant'
 import { getListPosition, saveListPosition } from '@/utils/data'
 import { setActiveList } from '@/core/list'
-import { ListRowAction, ListText } from '@/components/OnlineList/ListPresentation'
+import { ListRowAction } from '@/components/OnlineList/ListPresentation'
 import { type Position } from './ListMenu'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import Loading from '@/components/common/Loading'
@@ -25,7 +27,7 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
 }) => {
   const theme = useTheme()
   const itemHeight = scaleSizeH(44)
-  const moreButtonRef = useRef<ComponentRef<typeof TouchableOpacity>>(null)
+  const moreButtonRef = useRef<ButtonRef>(null)
   const fetching = useListFetching(item.id)
 
   const active = activeId == item.id
@@ -44,13 +46,13 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
   }
 
   return (
-    <View className={`flex-row items-center border-b border-border/20 ${active ? 'bg-foreground/10' : ''}`} style={{ height: itemHeight }}>
+    <Row className="flex-row items-center" selected={active} style={{ height: itemHeight }}>
       { fetching ? <Loading color={theme['c-font']} style={styles.loading} /> : null }
-      <Pressable className="h-full min-w-0 flex-1 justify-center px-4 active:bg-foreground/10" accessibilityRole="button" accessibilityState={{ selected: active }} onPress={handlePress}>
-        <ListText size={14} numberOfLines={1} style={active ? styles.listNameActive : undefined}>{item.name}</ListText>
-      </Pressable>
+      <Button variant="plain" className="h-full min-w-0 flex-1 justify-center px-4" accessibilityState={{ selected: active }} onPress={handlePress}>
+        <Text size={14} numberOfLines={1} style={active ? styles.listNameActive : undefined}>{item.name}</Text>
+      </Button>
       <ListRowAction onPress={handleShowMenu} ref={moreButtonRef} />
-    </View>
+    </Row>
   )
 }, (prevProps, nextProps) => {
   return !!(prevProps.item === nextProps.item &&
@@ -111,6 +113,8 @@ export default ({ onShowMenu }: {
   return (
     <FlatList
       ref={flatListRef}
+      overScrollMode="never"
+      bounces={false}
       onScroll={handleScroll}
       style={styles.container}
       data={allList}
@@ -140,4 +144,3 @@ const styles = createStyle({
     fontWeight: '600',
   },
 })
-

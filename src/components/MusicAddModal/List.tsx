@@ -1,73 +1,60 @@
-import { useMemo, useState } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
-
-import Text from '@/components/common/Text'
-import { useMyList } from '@/store/list/hook'
-import ListItem, { styles as listStyles } from './ListItem'
-import CreateUserList from './CreateUserList'
+import { ScrollView, View } from 'react-native'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+import { useMusicExistsList, useMyList } from '@/store/list/hook'
 import { useWindowSize } from '@/utils/hooks'
-import { useTheme } from '@/store/theme/hook'
-import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
 import { scaleSizeW } from '@/utils/pixelRatio'
+import { toast } from '@/utils/tools'
+import CreateUserList from './CreateUserList'
 
-const styles = createStyle({
-  list: {
-    paddingLeft: 15,
-    paddingRight: 2,
-    paddingBottom: 5,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    // backgroundColor: 'rgba(0,0,0,0.2)'
-    // justifyContent: 'center',
-  },
-})
-const MIN_WIDTH = scaleSizeW(150)
-const PADDING = styles.list.paddingLeft + styles.list.paddingRight
+interface ListProps {
+  musicInfo?: LX.Music.MusicInfo
+  excludeId?: string
+  onPress: (listInfo: LX.List.MyListInfo) => void
+}
 
+interface ItemProps {
+  list: LX.List.MyListInfo
+  onPress: ListProps['onPress']
+}
 
-const EditListItem = ({ itemWidth }: {
-  itemWidth: number
-}) => {
-  const [isEdit, setEdit] = useState(false)
-  const theme = useTheme()
-  const t = useI18n()
-
+function PlaylistButton({ list, onPress, exists = false }: ItemProps & { exists?: boolean }) {
+  const handlePress = () => {
+    if (exists) toast(global.i18n.t('list_add_tip_exists'))
+    else onPress(list)
+  }
   return (
-    <View style={{ ...listStyles.listItem, width: itemWidth }}>
-      <TouchableOpacity
-        style={{ ...listStyles.button, borderColor: theme['c-primary-light-200-alpha-700'], borderStyle: 'dashed' }}
-        onPress={() => { setEdit(true) }}
-      >
-        <Text style={{ opacity: isEdit ? 0 : 1 }} numberOfLines={1} size={14} color={theme['c-button-font']}>{t('list_create')}</Text>
-      </TouchableOpacity>
-      {
-        isEdit
-          ? <CreateUserList isEdit={isEdit} onHide={() => { setEdit(false) }} />
-          : null
-      }
-    </View>
+    <Button variant="outline" size="sm" onPress={handlePress}>
+      <Text numberOfLines={1} className={exists ? 'shrink opacity-40' : 'shrink'}>{list.name}</Text>
+    </Button>
   )
 }
 
-export default ({ musicInfo, onPress }: {
-  musicInfo: LX.Music.MusicInfo
-  onPress: (listInfo: LX.List.MyListInfo) => void
-}) => {
-  const windowSize = useWindowSize()
-  const allList = useMyList()
-  const itemWidth = useMemo(() => {
-    let w = Math.floor(windowSize.width * 0.9 - PADDING)
-    let n = Math.floor(w / MIN_WIDTH)
-    if (n > 10) n = 10
-    return Math.floor((w - 1) / n)
-  }, [windowSize])
+// 多选只排除来源歌单，不对每个目标歌单执行单曲查重。
+function SingleSongTarget({ musicInfo, ...props }: ItemProps & { musicInfo: LX.Music.MusicInfo }) {
+  const exists = useMusicExistsList(props.list, musicInfo)
+  return <PlaylistButton {...props} exists={exists} />
+}
+
+export default function List({ musicInfo, excludeId, onPress }: ListProps) {
+  const { width } = useWindowSize()
+  const lists = useMyList().filter(list => list.id !== excludeId)
+  const columns = Math.max(1, Math.min(10, Math.floor((width * 0.9 - 16) / scaleSizeW(150))))
+  const cellWidth = `${100 / columns}%` as const
 
   return (
-    <ScrollView style={{ flexGrow: 0 }}>
-      <View style={styles.list} onStartShouldSetResponder={() => true}>
-        { allList.map(info => <ListItem key={info.id} listInfo={info} musicInfo={musicInfo} onPress={onPress} width={itemWidth} />) }
-        <EditListItem itemWidth={itemWidth} />
+    <ScrollView overScrollMode="never" bounces={false} style={{ flexGrow: 0 }}>
+      <View className="flex-row flex-wrap px-2 pb-2" onStartShouldSetResponder={() => true}>
+        {lists.map(list => (
+          <View key={list.id} className="p-1" style={{ width: cellWidth }}>
+            {musicInfo
+              ? <SingleSongTarget list={list} musicInfo={musicInfo} onPress={onPress} />
+              : <PlaylistButton list={list} onPress={onPress} />}
+          </View>
+        ))}
+        <View className="p-1" style={{ width: cellWidth }}>
+          <CreateUserList />
+        </View>
       </View>
     </ScrollView>
   )

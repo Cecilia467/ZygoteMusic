@@ -1,10 +1,10 @@
 import { useRef, useImperativeHandle, forwardRef, useState, useEffect } from 'react'
-import { TouchableOpacity } from 'react-native'
+import { Button } from '@/components/ui/button'
+import { Row } from '@/components/ui/row'
 import SearchTipList, { type SearchTipListProps as _SearchTipListProps, type SearchTipListType as _SearchTipListType } from '@/components/SearchTipList'
-import { Icon } from '@/components/common/Icon'
+import { Icon } from '@/components/ui/icon'
 import { useTheme } from '@/store/theme/hook'
-import { createStyle } from '@/utils/tools'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import musicSdk from '@/utils/musicSdk'
 import searchState, { type InitState as SearchState } from '@/store/search/state'
@@ -99,15 +99,12 @@ export default forwardRef<TipListType, TipListProps>(({ onSearch }, ref) => {
 
   const renderItem: SearchTipListProps['renderItem'] = ({ item, index }) => {
     return (
-      <TouchableOpacity
-        style={{ ...styles.item, height: scaleSizeH(44), borderBottomColor: theme['c-border-background'] }}
-        activeOpacity={0.6}
-        onPress={() => { onSearch(item) }}
-        key={index}
-      >
-        <Icon name="search" size={16} color={theme['c-font-label']} style={styles.itemIcon} />
-        <Text size={14} numberOfLines={1}>{item}</Text>
-      </TouchableOpacity>
+      <Row key={index} style={{ height: scaleSizeH(44) }}>
+        <Button variant="plain" className="flex-1 flex-row items-center gap-2 px-2" onPress={() => { onSearch(item) }}>
+          <Icon name="search-2" size={16} color={theme['c-font-label']} />
+          <Text className="shrink" size={14} numberOfLines={1}>{item}</Text>
+        </Button>
+      </Row>
     )
   }
   const getkey: SearchTipListProps['keyExtractor'] = (item, index) => String(index)
@@ -128,17 +125,3 @@ export default forwardRef<TipListType, TipListProps>(({ onSearch }, ref) => {
       : null
   )
 })
-
-
-const styles = createStyle({
-  item: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-  },
-  itemIcon: {
-    marginRight: 8,
-  },
-})
-

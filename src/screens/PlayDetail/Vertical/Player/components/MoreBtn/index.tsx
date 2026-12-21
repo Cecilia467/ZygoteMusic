@@ -1,8 +1,8 @@
 import { View } from 'react-native'
-import PlayModeBtn from './PlayModeBtn'
-import MusicAddBtn from './MusicAddBtn'
-import DesktopLyricBtn from './DesktopLyricBtn'
-import CommentBtn from './CommentBtn'
+import PlayModeBtn from '../../../../components/PlayModeBtn'
+import MusicAddBtn from '../../../../components/MusicAddBtn'
+import DesktopLyricBtn from '../../../../components/DesktopLyricBtn'
+import CommentBtn from '../../../../components/CommentBtn'
 
 export default function MoreBtn() {
   return (

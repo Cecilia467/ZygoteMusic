@@ -1,10 +1,12 @@
 import { memo, useEffect, useState, useCallback } from 'react'
-import { View, TouchableOpacity, StyleSheet } from 'react-native'
+import { View, StyleSheet } from 'react-native'
 import Header from './components/Header'
 import CommentHot from './CommentHot'
 import CommentNew from './CommentNew'
 import { toast } from '@/utils/tools'
-import { ListEmpty, ListIcon, ListText } from '@/components/OnlineList/ListPresentation'
+import { ListEmpty } from '@/components/OnlineList/ListPresentation'
+import { Icon } from '@/components/ui/icon'
+import { Text } from '@/components/ui/text'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lang'
 import { COMPONENT_IDS } from '@/config/constant'
@@ -23,14 +25,16 @@ const HeaderItem = ({ id, label, isActive, onPress }: {
   isActive: boolean
   onPress: (id: ActiveId) => void
 }) => (
-  <TouchableOpacity
-    className={isActive ? 'h-full items-center justify-center border-b-2 border-foreground px-2' : 'h-full items-center justify-center border-b-2 border-transparent px-2'}
-    accessibilityRole="tab"
+  <Button
+    variant={isActive ? 'secondary' : 'ghost'}
+    size={null}
+    className="h-full px-2"
+    role="tab"
     accessibilityState={{ selected: isActive }}
     onPress={() => { onPress(id) }}
   >
-    <ListText className={isActive ? 'font-semibold' : 'text-muted-foreground'} size={14}>{label}</ListText>
-  </TouchableOpacity>
+    <Text className={isActive ? 'font-semibold' : 'text-muted-foreground'} size={14}>{label}</Text>
+  </Button>
 )
 
 const getMusicInfo = (musicInfo: LX.Player.PlayMusic | null) => {
@@ -80,7 +84,7 @@ export default memo(({ componentId }: { componentId: string }) => {
   }, [])
 
   return (
-    <PageContent>
+    <PageContent componentId={componentId}>
       {musicInfo && <>
         <Header musicInfo={musicInfo} />
         {musicInfo.source === 'local'
@@ -88,12 +92,12 @@ export default memo(({ componentId }: { componentId: string }) => {
             <ListEmpty label={t('comment_not support')} />
           </View>
           : <View className="flex-1">
-            <View className="flex-row border-b border-border bg-background pr-2.5" style={{ height: BAR_HEIGHT }}>
+            <View className="flex-row border-b border-border bg-panel pr-2.5" style={{ height: BAR_HEIGHT }}>
               <View className="flex-1 flex-row pl-2" accessibilityRole="tablist">
                 {tabs.map(({ id, label }) => <HeaderItem id={id} label={label} key={id} isActive={activeId === id} onPress={toggleTab} />)}
               </View>
-              <Button variant="ghost" size="icon" className="h-full w-9 border-l border-border" accessibilityLabel={t('comment_title', { name: '', singer: '' })} onPress={refreshComment}>
-                <ListIcon name="available_updates" size={16} />
+              <Button variant="ghost" size={null} className="h-full w-9" accessibilityLabel={t('list_refresh')} onPress={refreshComment}>
+                <Icon name="available_updates" size={16} />
               </Button>
             </View>
             <View className="flex-1 overflow-hidden">

@@ -24,10 +24,9 @@ export default function PlaybackSignal({ compact = false }: { compact?: boolean 
   return (
     <View className="flex-row items-center gap-1" style={{ height: compact ? 14 : 22 }} accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none">
       {[0.45, 0.9, 0.65, 1, 0.5].map((height, index) => (
-        <Animated.View key={index} style={{
+        <Animated.View key={index} className="bg-foreground" style={{
           width: compact ? 2 : 3,
           height: (compact ? 14 : 22) * height,
-          backgroundColor: '#e8e8e5',
           opacity: isPlaying ? 1 : 0.35,
           transform: [{ scaleY: phase.interpolate({ inputRange: [0, 1], outputRange: index % 2 ? [1, 0.4] : [0.4, 1] }) }],
         }} />

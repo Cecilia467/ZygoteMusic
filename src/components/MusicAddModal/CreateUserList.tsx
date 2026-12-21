@@ -1,70 +1,36 @@
-import { useState, useRef, useEffect } from 'react'
-import { View } from 'react-native'
-import Input, { type InputType } from '@/components/common/Input'
-import { confirmDialog, createStyle } from '@/utils/tools'
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { confirmDialog } from '@/utils/tools'
 import { useI18n } from '@/lang'
 import { createUserList } from '@/core/list'
 import listState from '@/store/list/state'
 
-export default ({ isEdit, onHide }: {
-  isEdit: boolean
-  onHide: () => void
-}) => {
-  const [text, setText] = useState('')
-  const inputRef = useRef<InputType>(null)
+export default function CreateUserList() {
+  const [name, setName] = useState<string | null>(null)
   const t = useI18n()
 
-  useEffect(() => {
-    if (isEdit) {
-      setText('')
-      requestAnimationFrame(() => {
-        inputRef.current?.focus()
-      })
-    }
-  }, [isEdit])
-
-  const handleSubmitEditing = async() => {
-    onHide()
-    const name = text.trim()
-    if (!name.length || (listState.userList.some(l => l.name == name) && !(await confirmDialog({
-      title: global.i18n.t('list_create'),
-      message: global.i18n.t('list_duplicate_tip'),
+  const handleBlur = async() => {
+    const value = name?.trim()
+    setName(null)
+    if (!value || (listState.userList.some(l => l.name === value) && !(await confirmDialog({
+      title: t('list_create'),
+      message: t('list_duplicate_tip'),
     })))) return
-    void createUserList(listState.userList.length, [{ id: `userlist_${Date.now()}`, name, locationUpdateTime: null }])
+    void createUserList(listState.userList.length, [{ id: `userlist_${Date.now()}`, name: value, locationUpdateTime: null }])
   }
 
-  return isEdit
-    ? (
-      <View style={styles.imputContainer}>
+  return name == null
+    ? <Button variant="outline" size="sm" onPress={() => { setName('') }}>{t('list_create')}</Button>
+    : (
         <Input
+          autoFocus
+          submitBehavior="blurAndSubmit"
           placeholder={t('list_create_input_placeholder')}
-          value={text}
-          onChangeText={setText}
-          ref={inputRef}
-          onBlur={handleSubmitEditing}
-          onSubmitEditing={handleSubmitEditing}
-          style={styles.input}
+          value={name}
+          onChangeText={setName}
+          onBlur={handleBlur}
+          className="h-9 text-center"
         />
-      </View>
       )
-    : null
 }
-
-const styles = createStyle({
-  imputContainer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    width: '100%',
-    height: '100%',
-    paddingBottom: 10,
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-  },
-  input: {
-    flex: 1,
-    fontSize: 14,
-    borderRadius: 0,
-    textAlign: 'center',
-    height: '100%',
-  },
-})

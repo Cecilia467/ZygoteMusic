@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 
 import { View } from 'react-native'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import styles from './style'
-import CheckBox from '@/components/common/CheckBox'
+import { CheckBox } from '@/components/ui/checkbox'
 
 type Align_Type = LX.AppSetting['playDetail.style.align']
 
@@ -44,7 +44,7 @@ export default () => {
 
   return (
     <View style={styles.container}>
-      <Text>{t('play_detail_setting_lrc_align')}</Text>
+      <Text size={15}>{t('play_detail_setting_lrc_align')}</Text>
       <View style={styles.content}>
         <View style={styles.list}>
           {

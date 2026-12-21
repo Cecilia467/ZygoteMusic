@@ -8,7 +8,7 @@ import { useI18n } from '@/lang'
 export default function DestinationList({ destinations }: { destinations: readonly NAV_ID_Type[] }) {
   const t = useI18n()
   return (
-    <ScrollView className="flex-1" contentContainerClassName="gap-2 p-4">
+    <ScrollView overScrollMode="never" bounces={false} className="flex-1" contentContainerClassName="gap-2 p-4">
       {destinations.map(id => (
         <Button key={id} variant="outline" className="h-auto min-h-12 justify-start" onPress={() => { setNavActiveId(id) }}>
           <Text className="shrink font-medium">{t(id)}</Text>

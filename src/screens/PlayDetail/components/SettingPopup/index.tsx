@@ -40,7 +40,7 @@ export default forwardRef<SettingPopupType, SettingPopupProps>(({ direction, ...
     visible
       ? (
         <Popup ref={popupRef} title={t('play_detail_setting_title')} {...props}>
-          <ScrollView>
+          <ScrollView overScrollMode="never" bounces={false}>
             <View className="py-2" onStartShouldSetResponder={() => true}>
               <SettingLyricProgress />
               <SettingVolume />

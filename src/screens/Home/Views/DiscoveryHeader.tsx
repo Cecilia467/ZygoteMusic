@@ -1,10 +1,10 @@
 import { type ReactNode } from 'react'
-import { View } from 'react-native'
+import { Row } from '@/components/ui/row'
 
 export default function DiscoveryHeader({ children }: { children: ReactNode }) {
   return (
-    <View className="z-10 min-h-[38px] shrink-0 flex-row border-b border-border/20 bg-background">
+    <Row className="z-10 min-h-[38px] shrink-0 flex-row bg-panel">
       {children}
-    </View>
+    </Row>
   )
 }

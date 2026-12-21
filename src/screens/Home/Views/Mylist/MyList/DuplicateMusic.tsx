@@ -1,18 +1,19 @@
 import { useRef, useImperativeHandle, forwardRef, useState, useCallback, memo, useEffect } from 'react'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
+import { Row } from '@/components/ui/row'
 import { createStyle } from '@/utils/tools'
 import Dialog, { type DialogType } from '@/components/common/Dialog'
-import { FlatList, TouchableOpacity, View, type FlatListProps as _FlatListProps } from 'react-native'
+import { FlatList, View, type FlatListProps as _FlatListProps } from 'react-native'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
 import { type DuplicateMusicItem, filterDuplicateMusic } from './utils'
 import { getListMusics, removeListMusics } from '@/core/list'
-import { Icon } from '@/components/common/Icon'
+import { Icon } from '@/components/ui/icon'
 import { useUnmounted } from '@/utils/hooks'
 import { playList } from '@/core/player/player'
 import { useI18n } from '@/lang'
 import { handleRemove } from '../MusicList/listAction'
-import Button from '@/components/common/Button'
+import { Button } from '@/components/ui/button'
 
 type FlatListProps = _FlatListProps<DuplicateMusicItem>
 const ITEM_HEIGHT = scaleSizeH(56)
@@ -47,17 +48,15 @@ const ListItem = memo(({ info, index, onRemove, onPlay, selectedList, onPress }:
   onPress: (info: DuplicateMusicItem) => void
 }) => {
   const theme = useTheme()
+  const t = useI18n()
   const isSelected = selectedList.includes(info)
 
   return (
-    <View style={{ ...styles.listItem, height: ITEM_HEIGHT, borderBottomColor: theme['c-border-background'], backgroundColor: isSelected ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)' }} onStartShouldSetResponder={() => true}>
-      {/* <View style={styles.listItemLabel}>
-        <Text style={styles.sn} size={13} color={theme['c-300']}>{info.index + 1}</Text>
-      </View> */}
-      <TouchableOpacity style={styles.listItemInfo} onPress={() => { onPress(info) }}>
-        <Text color={theme['c-font']} size={14} numberOfLines={1}>{info.musicInfo.name}</Text>
+    <Row selected={isSelected} className="flex-row items-center px-2" style={{ height: ITEM_HEIGHT }} onStartShouldSetResponder={() => true}>
+      <Button variant="plain" className="min-w-0 flex-1 pr-1" accessibilityState={{ selected: isSelected }} onPress={() => { onPress(info) }}>
+        <Text size={14} numberOfLines={1}>{info.musicInfo.name}</Text>
         <View style={styles.listItemAlbum}>
-          <Text color={theme['c-font']} size={12} numberOfLines={1}>
+          <Text size={12} numberOfLines={1}>
             {info.musicInfo.singer}
             {
               info.musicInfo.meta.albumName ? (
@@ -66,20 +65,20 @@ const ListItem = memo(({ info, index, onRemove, onPlay, selectedList, onPress }:
             }
           </Text>
         </View>
-      </TouchableOpacity>
+      </Button>
       <View style={styles.listItemLabel}>
         <Text style={styles.listItemLabelText} size={12} color={theme['c-font-label']}>{ info.musicInfo.source }</Text>
         <Text style={styles.listItemLabelText} size={12} color={theme['c-font-label']}>{info.musicInfo.interval}</Text>
       </View>
       <View style={styles.listItemBtns}>
-        <Button style={styles.listItemBtn} onPress={() => { onPlay(info) }}>
-          <Icon name="play-outline" style={{ color: theme['c-font-label'] }} size={16} />
+        <Button variant="ghost" size="icon" className="size-8" accessibilityLabel={t('play')} onPress={() => { onPlay(info) }}>
+          <Icon name="play-outline" color={theme['c-font-label']} size={16} />
         </Button>
-        <Button style={styles.listItemBtn} onPress={() => { onRemove(index) }}>
-          <Icon name="remove" style={{ color: theme['c-font-label'] }} size={16} />
+        <Button variant="ghost" size="icon" className="size-8" accessibilityLabel={t('list_remove')} onPress={() => { onRemove(index) }}>
+          <Icon name="remove" color={theme['c-font-label']} size={16} />
         </Button>
       </View>
-    </View>
+    </Row>
   )
 }, (prevProps, nextProps) => {
   return prevProps.info === nextProps.info &&
@@ -186,6 +185,8 @@ const List = ({ listId }: { listId: string }) => {
   return (
     list.length ? (
       <FlatList
+        overScrollMode="never"
+        bounces={false}
         style={styles.list}
         maxToRenderPerBatch={4}
         windowSize={8}
@@ -275,31 +276,9 @@ const styles = createStyle({
   title: {
     textAlign: 'center',
     paddingVertical: 15,
-    // backgroundColor: 'rgba(0,0,0,0.2)',
   },
   list: {
     flexGrow: 0,
-  },
-  listItem: {
-    flexDirection: 'row',
-    flexWrap: 'nowrap',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-  },
-  // sn: {
-  //   width: 38,
-  //   // fontSize: 12,
-  //   textAlign: 'center',
-  //   // backgroundColor: 'rgba(0,0,0,0.2)',
-  //   paddingLeft: 3,
-  //   paddingRight: 3,
-  // },
-  listItemInfo: {
-    flexGrow: 1,
-    flexShrink: 1,
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-    paddingRight: 5,
   },
   listItemAlbum: {
     flexDirection: 'row',
@@ -316,16 +295,8 @@ const styles = createStyle({
     flexDirection: 'row',
     gap: 8,
   },
-  listItemBtn: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   noitem: {
     paddingVertical: 35,
     alignItems: 'center',
   },
 })
-
-

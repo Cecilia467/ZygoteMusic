@@ -6,7 +6,6 @@ import {
   Easing,
   Keyboard,
   PanResponder,
-  Pressable,
   StyleSheet,
   View,
   type LayoutChangeEvent,
@@ -14,6 +13,8 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { type COMPONENT_IDS } from '@/config/constant'
+import { useTheme } from '@/store/theme/hook'
+import { Backdrop } from '@/components/ui/backdrop'
 
 interface Props {
   visibleNavNames: COMPONENT_IDS[]
@@ -21,7 +22,6 @@ interface Props {
   widthPercentageMax?: number
   drawerPosition?: 'left' | 'right'
   renderNavigationView: () => React.ReactNode
-  drawerBackgroundColor?: string
   style?: StyleProp<ViewStyle>
   children: React.ReactNode
 }
@@ -40,10 +40,10 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
   widthPercentageMax,
   drawerPosition = 'left',
   renderNavigationView,
-  drawerBackgroundColor = 'white',
   style,
   children,
 }, ref) => {
+  const theme = useTheme()
   const [containerWidth, setContainerWidth] = useState(0)
   const [isOpen, setIsOpen] = useState(false)
   const animatedValue = useRef(new Animated.Value(0)).current
@@ -169,20 +169,13 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
     outputRange: [drawerPosition == 'left' ? -drawerWidth : drawerWidth, 0],
   }), [animatedValue, drawerPosition, drawerWidth])
 
-  const scrimOpacity = useMemo(() => animatedValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 0.45],
-  }), [animatedValue])
-
   return (
     <View style={styles.container} onLayout={handleLayout}>
       <View style={styles.content} {...edgePan.panHandlers}>
         {children}
       </View>
       <View style={styles.overlay} pointerEvents={isOpen ? 'auto' : 'none'}>
-        <Animated.View style={[styles.scrim, { opacity: scrimOpacity }]}>
-          <Pressable style={styles.scrimPress} onPress={closeDrawer} />
-        </Animated.View>
+        <Backdrop drawer opacity={animatedValue} onDismiss={closeDrawer} />
         <Animated.View
           {...panelPan.panHandlers}
           style={[
@@ -191,7 +184,9 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
               width: drawerWidth,
               left: drawerPosition == 'left' ? 0 : undefined,
               right: drawerPosition == 'right' ? 0 : undefined,
-              backgroundColor: drawerBackgroundColor,
+              backgroundColor: theme['c-panel'],
+              borderWidth: 1,
+              borderColor: theme['c-border-background'],
               transform: [{ translateX }],
             },
             style,
@@ -215,13 +210,6 @@ const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFill,
     zIndex: 20,
-  },
-  scrim: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: '#000',
-  },
-  scrimPress: {
-    flex: 1,
   },
   drawer: {
     position: 'absolute',

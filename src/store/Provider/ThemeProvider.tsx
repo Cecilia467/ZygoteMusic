@@ -1,31 +1,16 @@
-import { memo, useEffect, useState } from 'react'
-import { ScopedTheme } from 'uniwind'
+import { ScopedVariables } from 'uniwind'
+import { artworkColors, colors, cssVariables } from '@/theme'
+import { useBgPic } from '../common/hook'
+import { ThemeContext } from '../theme/state'
 
-import themeState, { ThemeContext } from '../theme/state'
+const variables = cssVariables(colors)
+const artworkVariables = cssVariables(artworkColors)
 
-
-export default memo(({ children }: {
-  children: React.ReactNode
-}) => {
-  const [theme, setTheme] = useState(themeState.theme)
-
-  useEffect(() => {
-    const handleUpdateTheme = (theme: LX.ActiveTheme) => {
-      requestAnimationFrame(() => {
-        setTheme(theme)
-      })
-    }
-    global.state_event.on('themeUpdated', handleUpdateTheme)
-    return () => {
-      global.state_event.off('themeUpdated', handleUpdateTheme)
-    }
-  }, [])
-
+export default function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const artwork = useBgPic()
   return (
-    <ThemeContext.Provider value={theme}>
-      <ScopedTheme theme={theme.isDark ? 'dark' : 'light'}>
-        {children}
-      </ScopedTheme>
+    <ThemeContext.Provider value={artwork ? artworkColors : colors}>
+      <ScopedVariables variables={artwork ? artworkVariables : variables}>{children}</ScopedVariables>
     </ThemeContext.Provider>
   )
-})
+}

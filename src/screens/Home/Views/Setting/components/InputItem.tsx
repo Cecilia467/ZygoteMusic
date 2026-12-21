@@ -1,10 +1,11 @@
 import { memo, useState, useEffect, useRef } from 'react'
-import { Keyboard, View, type TextInputProps } from 'react-native'
+import { Keyboard } from 'react-native'
 
-import { Input } from '@/components/ui/input'
+import { Input, type InputProps } from '@/components/ui/input'
+import { Row } from '@/components/ui/row'
 import { Text } from '@/components/ui/text'
 
-export interface InputItemProps extends TextInputProps {
+export interface InputItemProps extends InputProps {
   value: string
   label: string
   onChanged: (text: string, callback: (value: string) => void) => void
@@ -55,13 +56,13 @@ export default memo(({ value, label, onChanged, ...props }: InputItemProps) => {
     textRef.current = nextText
   }
   return (
-    <View className="border-b border-border py-2.5">
-      <Text className="mb-2 text-sm text-foreground">{label}</Text>
+    <Row className="py-2.5">
+      <Text className="mb-2 text-sm">{label}</Text>
       <Input
         accessibilityLabel={label}
         autoCapitalize="none"
         autoComplete="off"
-        className="max-w-[300px] rounded-none border-border bg-background text-foreground shadow-none"
+        className="max-w-[300px]"
         value={text}
         onChangeText={handleSetSelectMode}
         {...props}
@@ -74,6 +75,6 @@ export default memo(({ value, label, onChanged, ...props }: InputItemProps) => {
           saveValue()
         }}
       />
-    </View>
+    </Row>
   )
 })

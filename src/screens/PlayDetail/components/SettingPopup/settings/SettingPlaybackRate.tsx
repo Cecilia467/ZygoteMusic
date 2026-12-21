@@ -1,17 +1,15 @@
 import { useState } from 'react'
 
 import { View } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
 import { useSettingValue } from '@/store/setting/hook'
-import Slider, { type SliderProps } from '@/components/common/Slider'
+import { Slider, type SliderProps } from '@/components/ui/slider'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import styles from './style'
 import { setPlaybackRate, updateMetaData } from '@/plugins/player'
 import { setPlaybackRate as setLyricPlaybackRate } from '@/core/lyric'
 import { Button } from '@/components/ui/button'
-import { Text as ButtonText } from '@/components/ui/text'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
 
@@ -19,7 +17,6 @@ const MIN_VALUE = 60
 const MAX_VALUE = 200
 
 export default () => {
-  const theme = useTheme()
   const playbackRate = Math.trunc(useSettingValue('player.playbackRate') * 100)
   const [sliderSize, setSliderSize] = useState(playbackRate)
   const [isSliding, setSliding] = useState(false)
@@ -54,10 +51,11 @@ export default () => {
 
   return (
     <View style={styles.container}>
-      <Text>{t('play_detail_setting_playback_rate')}</Text>
+      <Text size={15}>{t('play_detail_setting_playback_rate')}</Text>
       <View style={styles.content}>
-        <Text style={styles.label} color={theme['c-font-label']}>{`${((isSliding ? sliderSize : playbackRate) / 100).toFixed(2)}x`}</Text>
+        <Text size={15} style={styles.label} className="text-muted-foreground">{`${((isSliding ? sliderSize : playbackRate) / 100).toFixed(2)}x`}</Text>
         <Slider
+          accessibilityLabel={t('play_detail_setting_playback_rate')}
           minimumValue={MIN_VALUE}
           maximumValue={MAX_VALUE}
           onSlidingComplete={handleSlidingComplete}
@@ -67,10 +65,9 @@ export default () => {
           value={playbackRate}
         />
       </View>
-      <Button variant="outline" size="sm" className="rounded-none shadow-none" onPress={handleReset}>
-        <ButtonText>{t('play_detail_setting_playback_rate_reset')}</ButtonText>
+      <Button variant="outline" size="sm" onPress={handleReset}>
+        {t('play_detail_setting_playback_rate_reset')}
       </Button>
     </View>
   )
 }
-

@@ -7,9 +7,6 @@ import { getLeaderboardSetting, saveLeaderboardSetting } from '@/utils/data'
 import DrawerLayoutFixed, { type DrawerLayoutFixedType } from '@/components/common/DrawerLayoutFixed'
 import HeaderBar, { type HeaderBarType, type HeaderBarProps } from './HeaderBar'
 import { scaleSizeW } from '@/utils/pixelRatio'
-import { useTheme } from '@/store/theme/hook'
-// import { BorderWidths } from '@/theme'
-// import { useTheme } from '@/store/theme/hook'
 import BoardsList, { type BoardsListType, type BoardsListProps } from '../BoardsList'
 import type { InitState as CommonState } from '@/store/common/state'
 import { useSettingValue } from '@/store/setting/hook'
@@ -22,7 +19,6 @@ const MAX_WIDTH = scaleSizeW(200)
 
 export default () => {
   const drawer = useRef<DrawerLayoutFixedType>(null)
-  const theme = useTheme()
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
   const musicListRef = useRef<MusicListType>(null)
   const isUnmountedRef = useRef(false)
@@ -90,9 +86,6 @@ export default () => {
     )
   }
 
-  // const theme = useTheme()
-
-
   useEffect(() => {
     const handleFixDrawer = (id: CommonState['navActiveId']) => {
       if (id == 'nav_top') drawer.current?.fixWidth()
@@ -128,8 +121,6 @@ export default () => {
       widthPercentageMax={MAX_WIDTH}
       drawerPosition={drawerLayoutPosition}
       renderNavigationView={navigationView}
-      drawerBackgroundColor={theme['c-content-background']}
-      style={{ elevation: 1 }}
     >
       <View style={styles.container}>
         <HeaderBar ref={headerBarRef} onShowBound={onShowBound} onSourceChange={onSourceChange} />

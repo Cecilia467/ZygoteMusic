@@ -16,7 +16,7 @@ import { scaleSizeH } from '@/utils/pixelRatio'
 import { createStyle, getRowInfo } from '@/utils/tools'
 import { usePlayInfo, usePlayMusicInfo } from '@/store/player/hook'
 import type { Position } from './ListMenu'
-import type { SelectMode } from './MultipleModeBar'
+import type { SelectMode } from '@/components/OnlineList/MultipleModeBar'
 import { useActiveListId } from '@/store/list/hook'
 import { useSettingValue } from '@/store/setting/hook'
 
@@ -286,6 +286,8 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
         onScroll={handleScroll}
         scrollEventThrottle={16}
         {...artworkVisibility.scrollHandlers}
+        overScrollMode="never"
+        bounces={false}
         onScrollEndDrag={event => {
           artworkVisibility.scrollHandlers.onScrollEndDrag()
           handleScroll(event, true)
@@ -295,7 +297,6 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
           handleScroll(event, true)
         }}
         style={styles.list}
-        className="bg-background"
         data={currentList}
         ListEmptyComponent={<ListEmpty label={t('no_item')} />}
         maxToRenderPerBatch={6}

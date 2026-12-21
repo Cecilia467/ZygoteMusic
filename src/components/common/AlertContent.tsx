@@ -1,15 +1,15 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react'
-import { View, Pressable, ScrollView, Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native'
+import { View, ScrollView, Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native'
 
-import Text from '@/components/common/Text'
-import ButtonPrimary from '@/components/common/ButtonPrimary'
-import { Card, CardContent } from '@/components/ui/card'
+import { Text } from '@/components/ui/text'
+import { Button } from '@/components/ui/button'
+import { CardContent } from '@/components/ui/card'
+import { DialogCard } from '@/components/ui/dialog-card'
 import { Separator } from '@/components/ui/separator'
-import { useTheme } from '@/store/theme/hook'
+import { Backdrop } from '@/components/ui/backdrop'
 import { createStyle } from '@/utils/tools'
 import type { AlertAction } from '@/utils/alert'
 import { getLastPressPoint, type PressPoint } from '@/utils/pressPoint'
-import { OVERLAY_COLOR } from '@/config/constant'
 
 const DURATION_IN = 200
 const DURATION_OUT = 160
@@ -47,7 +47,6 @@ export default forwardRef<AlertContentType, AlertContentProps>(({
   origin,
   onClosed,
 }, ref: Ref<AlertContentType>) => {
-  const theme = useTheme()
   const anim = useRef(new Animated.Value(0)).current
   const closingRef = useRef(false)
   const windowSize = useWindowDimensions()
@@ -93,11 +92,8 @@ export default forwardRef<AlertContentType, AlertContentProps>(({
   const isColumn = actions.length > 2
 
   return (
-    <Pressable style={styles.root} onPress={handleBackdropPress}>
-      <Animated.View
-        pointerEvents="none"
-        style={{ ...StyleSheet.absoluteFill, backgroundColor: OVERLAY_COLOR, opacity: anim }}
-      />
+    <View style={styles.root}>
+      <Backdrop opacity={anim} onDismiss={handleBackdropPress} />
       <Animated.View
         pointerEvents="box-none"
         style={{
@@ -112,26 +108,17 @@ export default forwardRef<AlertContentType, AlertContentProps>(({
           }],
         }}
       >
-        <Pressable style={styles.cardFrame} onPress={() => {
-          // 阻止点击卡片时触发遮罩关闭
-        }}>
-          <Card className="shrink gap-0 rounded-none border py-0 shadow-none" style={{
-            backgroundColor: theme['c-content-background'],
-            borderColor: theme['c-border-background'],
-          }}>
-            {title
-              ? (
-                  <>
-                    <CardContent className="px-4 py-3">
-                      <Text role="heading" style={styles.title} size={16} color={theme['c-font']}>{title}</Text>
-                    </CardContent>
-                    <Separator className="opacity-30" />
-                  </>
-                )
-              : null}
+        <View style={styles.cardFrame} onStartShouldSetResponder={() => true}>
+          <DialogCard title={title}>
             <CardContent className="shrink px-4 py-4">
-              <ScrollView style={styles.messageBox} contentContainerStyle={styles.messageContent} keyboardShouldPersistTaps={'always'}>
-                <Text size={14} color={theme['c-font']}>{message}</Text>
+              <ScrollView
+                overScrollMode="never"
+                bounces={false}
+                style={styles.messageBox}
+                contentContainerStyle={styles.messageContent}
+                keyboardShouldPersistTaps={'always'}
+              >
+                <Text size={14}>{message}</Text>
               </ScrollView>
             </CardContent>
             {actions.length
@@ -141,22 +128,22 @@ export default forwardRef<AlertContentType, AlertContentProps>(({
                     <CardContent className="px-4 py-3">
                       <View style={isColumn ? styles.btnsColumn : styles.btnsRow}>
                         {actions.map((action, index) => (
-                          <ButtonPrimary
+                          <Button size="compact"
                             key={`${action.text}_${index}`}
                             variant={action.variant ?? 'outline'}
                             style={isColumn ? styles.btnFull : styles.btn}
                             onPress={() => { close(action.value) }}
-                          >{action.text}</ButtonPrimary>
+                          >{action.text}</Button>
                         ))}
                       </View>
                     </CardContent>
                   </>
                 )
               : null}
-          </Card>
-        </Pressable>
+          </DialogCard>
+        </View>
       </Animated.View>
-    </Pressable>
+    </View>
   )
 })
 
@@ -174,9 +161,6 @@ const styles = createStyle({
     width: '100%',
     maxWidth: 480,
     flexShrink: 1,
-  },
-  title: {
-    fontWeight: '600',
   },
   messageBox: {
     flexGrow: 0,

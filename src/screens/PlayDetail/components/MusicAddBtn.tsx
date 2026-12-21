@@ -1,10 +1,12 @@
 import { useRef } from 'react'
 import MusicAddModal, { type MusicAddModalType } from '@/components/MusicAddModal'
 import playerState from '@/store/player/state'
-import Btn from './Btn'
+import { useI18n } from '@/lang'
+import PlayerIconButton from './PlayerIconButton'
 
 
 export default () => {
+  const t = useI18n()
   const musicAddModalRef = useRef<MusicAddModalType>(null)
 
   const handleShowMusicAddModal = () => {
@@ -19,7 +21,7 @@ export default () => {
 
   return (
     <>
-      <Btn icon="add-music" onPress={handleShowMusicAddModal} />
+      <PlayerIconButton icon="add-music" label={t('add_to')} onPress={handleShowMusicAddModal} />
       <MusicAddModal ref={musicAddModalRef} />
     </>
   )

@@ -2,10 +2,6 @@ import { Navigation } from 'react-native-navigation'
 import {
   PACT_MODAL,
 } from './screenNames'
-import themeState from '@/store/theme/state'
-
-
-export const getStatusBarStyle = (isDark: boolean) => isDark ? 'light' : 'dark'
 
 export const dismissOverlay = async(compId: string) => Navigation.dismissOverlay(compId)
 
@@ -14,8 +10,6 @@ export const popToRoot = async(compId: string) => Navigation.popToRoot(compId)
 export const popTo = async(compId: string) => Navigation.popTo(compId)
 
 export const showPactModal = () => {
-  const theme = themeState.theme
-
   void Navigation.showOverlay({
     component: {
       name: PACT_MODAL,
@@ -29,7 +23,7 @@ export const showPactModal = () => {
         statusBar: {
           drawBehind: true,
           visible: true,
-          style: getStatusBarStyle(theme.isDark),
+          style: 'light',
           backgroundColor: 'transparent',
         },
         navigationBar: {

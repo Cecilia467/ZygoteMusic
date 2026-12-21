@@ -10,7 +10,7 @@ export default function BottomNav({ activeId }: { activeId: NAV_ID_Type }) {
   const activeTab = HOME_TABS.find(tab => tab.id === activeId)?.id ?? 'nav_my'
 
   return (
-    <View className="flex-row border-t border-border bg-background">
+    <View className="flex-row border-t border-border bg-panel">
       {HOME_TABS.map(({ id, label }) => {
         const selected = id === activeTab
         return (

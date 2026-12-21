@@ -4,7 +4,7 @@ import StatusBar from '@/components/common/StatusBar'
 import { type NAV_ID_Type } from '@/config/constant'
 import { getParentPage } from './getParentPage'
 import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/common/Icon'
+import { Icon } from '@/components/ui/icon'
 import { setNavActiveId } from '@/core/common'
 import { useI18n } from '@/lang'
 
@@ -12,7 +12,7 @@ export default function Header({ activeId }: { activeId: NAV_ID_Type }) {
   const t = useI18n()
   const parent = getParentPage(activeId)
   return (
-    <View className="border-b border-border bg-background">
+    <View className="border-b border-border bg-panel">
       <StatusBar />
       <View className="min-h-12 flex-row items-center px-4">
         <View className="shrink flex-row items-center gap-2">

@@ -156,7 +156,7 @@ export const confirmDialog = async({
     cancelValue: 'cancel',
     actions: [
       { text: cancelButtonText, variant: 'outline', value: 'cancel' },
-      { text: confirmButtonText, variant: 'primary', value: 'confirm' },
+      { text: confirmButtonText, variant: 'default', value: 'confirm' },
     ],
   })
   return result === 'confirm'
@@ -174,7 +174,7 @@ export const tipDialog = async({
     bgClose,
     cancelValue: 'confirm',
     actions: [
-      { text: btnText, variant: 'primary', value: 'confirm' },
+      { text: btnText, variant: 'default', value: 'confirm' },
     ],
   })
 }
@@ -196,7 +196,7 @@ export const checkNotificationPermission = async() => {
     actions: [
       { text: global.i18n.t('never_show'), variant: 'ghost', value: 'never' },
       { text: global.i18n.t('disagree'), variant: 'outline', value: 'decline' },
-      { text: global.i18n.t('agree_go'), variant: 'primary', value: 'accept' },
+      { text: global.i18n.t('agree_go'), variant: 'default', value: 'accept' },
     ],
   })
   switch (result) {
@@ -228,7 +228,7 @@ export const checkIgnoringBatteryOptimization = async() => {
     actions: [
       { text: global.i18n.t('never_show'), variant: 'ghost', value: 'never' },
       { text: global.i18n.t('disagree'), variant: 'outline', value: 'decline' },
-      { text: global.i18n.t('agree_to'), variant: 'primary', value: 'accept' },
+      { text: global.i18n.t('agree_to'), variant: 'default', value: 'accept' },
     ],
   })
   switch (result) {

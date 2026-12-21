@@ -25,7 +25,7 @@ const sections = {
 export default function SettingPage({ id }: { id: SettingPageId }) {
   const Section = sections[id]
   return (
-    <ScrollView className="flex-1" contentContainerClassName="p-4" keyboardShouldPersistTaps="handled">
+    <ScrollView overScrollMode="never" bounces={false} className="flex-1" contentContainerClassName="p-4" keyboardShouldPersistTaps="handled">
       <Section />
     </ScrollView>
   )

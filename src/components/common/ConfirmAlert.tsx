@@ -2,10 +2,10 @@ import { forwardRef, useImperativeHandle, useRef } from 'react'
 import { View, ScrollView } from 'react-native'
 import Dialog, { type DialogType } from './Dialog'
 import { Separator } from '@/components/ui/separator'
-import ButtonPrimary from './ButtonPrimary'
+import { Button } from '@/components/ui/button'
 import { createStyle } from '@/utils/tools'
 import { useI18n } from '@/lang/index'
-import Text from './Text'
+import { Text } from '@/components/ui/text'
 
 const styles = createStyle({
   main: {
@@ -31,14 +31,6 @@ const styles = createStyle({
   },
   btn: {
     flex: 1,
-    minHeight: 36,
-    paddingTop: 9,
-    paddingBottom: 9,
-    paddingLeft: 10,
-    paddingRight: 10,
-    alignItems: 'center',
-    marginRight: 0,
-    borderRadius: 0,
   },
 })
 
@@ -97,19 +89,19 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(({
   return (
     <Dialog onHide={onHide} keyHide={keyHide} bgHide={bgHide} closeBtn={closeBtn} title={title} ref={dialogRef}>
       <View style={styles.main}>
-        <ScrollView style={styles.content} keyboardShouldPersistTaps={'always'}>
+        <ScrollView overScrollMode="never" bounces={false} style={styles.content} keyboardShouldPersistTaps={'always'}>
           {children ?? <Text>{text}</Text>}
         </ScrollView>
       </View>
       <Separator className="opacity-30" />
       <View style={{ ...styles.btns, ...(reverseBtn ? styles.btnsReversedDirection : styles.btnsDirection) }}>
-        <ButtonPrimary variant="outline" style={styles.btn} onPress={handleCancel}>
+        <Button variant="outline" style={styles.btn} onPress={handleCancel}>
           {cancelText || t('cancel')}
-        </ButtonPrimary>
+        </Button>
         {showConfirm
-          ? <ButtonPrimary variant="primary" style={styles.btn} onPress={onConfirm} disabled={disabledConfirm}>
+          ? <Button style={styles.btn} onPress={onConfirm} disabled={disabledConfirm}>
               {confirmText || t('confirm')}
-            </ButtonPrimary>
+            </Button>
           : null}
       </View>
     </Dialog>

@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { View } from 'react-native'
 import { Button } from '@/components/ui/button'
-import { ListText } from '@/components/OnlineList/ListPresentation'
+import { Text } from '@/components/ui/text'
 
 import { createStyle } from '@/utils/tools'
 import { pop } from '@/navigation'
@@ -31,9 +31,9 @@ export default memo(() => {
 
   return (
     <View style={styles.container}>
-      <Button style={styles.controlBtn} className="rounded-none px-2 shadow-none" onPress={handlePlayAll}><ListText size={12} numberOfLines={1}>{t('play_all')}</ListText></Button>
-      <Button variant="outline" style={styles.controlBtn} className="rounded-none px-2 shadow-none" onPress={handleCollection}><ListText size={12} numberOfLines={1}>{t('collect_songlist')}</ListText></Button>
-      <Button variant="ghost" style={styles.controlBtn} className="rounded-none px-2" onPress={back}><ListText size={12}>{t('back')}</ListText></Button>
+      <Button style={styles.controlBtn} className="px-2" onPress={handlePlayAll}><Text size={12} numberOfLines={1}>{t('play_all')}</Text></Button>
+      <Button variant="outline" style={styles.controlBtn} className="px-2" onPress={handleCollection}><Text size={12} numberOfLines={1}>{t('collect_songlist')}</Text></Button>
+      <Button variant="ghost" style={styles.controlBtn} className="px-2" onPress={back}><Text size={12}>{t('back')}</Text></Button>
     </View>
   )
 })

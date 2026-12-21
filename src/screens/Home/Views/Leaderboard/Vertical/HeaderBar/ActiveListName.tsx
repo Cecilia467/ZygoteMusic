@@ -1,8 +1,6 @@
 import { forwardRef, useImperativeHandle, useState } from 'react'
-import { TouchableOpacity } from 'react-native'
-
-import { createStyle } from '@/utils/tools'
-import { ListText } from '@/components/OnlineList/ListPresentation'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 
 export interface ActiveListNameProps {
   onShowBound: () => void
@@ -21,34 +19,8 @@ export default forwardRef<ActiveListNameType, ActiveListNameProps>(({ onShowBoun
   }), [])
 
   return (
-    <TouchableOpacity onPress={onShowBound} style={styles.currentList}>
-      <ListText className="font-semibold" numberOfLines={1} style={styles.currentListText} >{currentListName}</ListText>
-    </TouchableOpacity>
+    <Button variant="ghost" size={null} onPress={onShowBound} className="min-w-0 flex-1 justify-start px-2">
+      <Text size={14} className="shrink font-semibold" numberOfLines={1}>{currentListName}</Text>
+    </Button>
   )
-})
-
-
-const styles = createStyle({
-  currentList: {
-    flex: 1,
-    flexDirection: 'row',
-    paddingRight: 2,
-    // height: 36,
-    alignItems: 'center',
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-  },
-  currentListIcon: {
-    paddingLeft: 15,
-    paddingRight: 10,
-    // paddingTop: 10,
-    // paddingBottom: 0,
-  },
-  currentListText: {
-    flex: 1,
-    // minWidth: 70,
-    // paddingLeft: 10,
-    paddingRight: 10,
-    // paddingTop: 10,
-    // paddingBottom: 10,
-  },
 })

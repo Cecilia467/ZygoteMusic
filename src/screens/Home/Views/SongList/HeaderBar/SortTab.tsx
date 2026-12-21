@@ -1,11 +1,8 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState, type ComponentRef } from 'react'
-import { ScrollView, TouchableOpacity } from 'react-native'
+import { ScrollView } from 'react-native'
 import songlistState, { type SortInfo, type Source } from '@/store/songlist/state'
 import { useI18n } from '@/lang'
-import { useTheme } from '@/store/theme/hook'
-import { createStyle } from '@/utils/tools'
-import { BorderWidths } from '@/theme'
-import { ListText } from '@/components/OnlineList/ListPresentation'
+import { Button } from '@/components/ui/button'
 
 export interface SortTabProps {
   onSortChange: (id: string) => void
@@ -20,7 +17,6 @@ export default forwardRef<SortTabType, SortTabProps>(({ onSortChange }, ref) => 
   const [sortList, setSortList] = useState<SortInfo[]>([])
   const [activeId, setActiveId] = useState<SortInfo['id']>('')
   const t = useI18n()
-  const theme = useTheme()
   const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null)
 
   useImperativeHandle(ref, () => ({
@@ -41,45 +37,25 @@ export default forwardRef<SortTabType, SortTabProps>(({ onSortChange }, ref) => 
   }
 
   return (
-    <ScrollView ref={scrollViewRef} className="bg-background" style={styles.container} keyboardShouldPersistTaps={'always'} horizontal>
-      {
-        sorts.map(s => (
-          <TouchableOpacity style={styles.button} onPress={() => { handleSortChange(s.id) }} key={s.id}>
-            <ListText
-              className={activeId === s.id ? 'font-semibold' : 'text-muted-foreground/75'}
-              style={{ ...styles.buttonText, borderBottomColor: activeId == s.id ? theme['c-font'] : 'transparent' }}
-              size={14}
-            >{s.label}</ListText>
-          </TouchableOpacity>
-        ))
-      }
+    <ScrollView
+      ref={scrollViewRef}
+      overScrollMode="never"
+      bounces={false}
+      className="min-w-0 flex-1"
+      contentContainerClassName="items-center gap-1"
+      keyboardShouldPersistTaps={'always'}
+      horizontal
+    >
+      {sorts.map(s => (
+        <Button
+          key={s.id}
+          variant={activeId === s.id ? 'default' : 'ghost'}
+          size="compact"
+          role="tab"
+          accessibilityState={{ selected: activeId === s.id }}
+          onPress={() => { handleSortChange(s.id) }}
+        >{s.label}</Button>
+      ))}
     </ScrollView>
   )
-})
-
-
-const styles = createStyle({
-  container: {
-    flex: 1,
-    minWidth: 0,
-  },
-  button: {
-    // height: 38,
-    // lineHeight: 38,
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-    // width: 80,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
-  },
-  buttonText: {
-    // height: 38,
-    // lineHeight: 38,
-    textAlign: 'center',
-    paddingHorizontal: 2,
-    paddingVertical: 3,
-    borderBottomWidth: BorderWidths.normal3,
-  },
-  activeText: {
-    fontWeight: '600',
-  },
 })

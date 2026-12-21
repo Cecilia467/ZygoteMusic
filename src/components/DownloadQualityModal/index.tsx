@@ -1,13 +1,14 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
-import { ScrollView, TouchableOpacity, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 
 import Dialog, { type DialogType } from '@/components/common/Dialog'
-import Text from '@/components/common/Text'
-import { Icon } from '@/components/common/Icon'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+import { Icon } from '@/components/ui/icon'
+import { Row } from '@/components/ui/row'
 import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
-import { BorderRadius } from '@/theme'
 import { createDownloadTasks, getAvailableQualitys } from '@/core/download'
 
 export interface DownloadQualityModalType {
@@ -83,27 +84,24 @@ export default forwardRef<DownloadQualityModalType, {}>((props, ref) => {
                       : `${musicList[0].name}${musicList[0].singer ? ` - ${musicList[0].singer}` : ''}`
                   }
                 </Text>
-                <ScrollView style={styles.list} keyboardShouldPersistTaps={'always'}>
+                <ScrollView overScrollMode="never" bounces={false} style={styles.list} keyboardShouldPersistTaps={'always'}>
                   <View onStartShouldSetResponder={() => true}>
                     {
                       qualitys.length
                         ? qualitys.map(quality => (
-                          <TouchableOpacity
-                            key={quality.type}
-                            style={{ ...styles.item, borderBottomColor: theme['c-border-background'] }}
-                            activeOpacity={0.3}
-                            onPress={() => { handleSelect(quality.type) }}
-                          >
-                            <View style={styles.itemInfo}>
-                              <Text size={14} numberOfLines={1}>{getQualityTitle(quality.type)}</Text>
-                              <Text style={styles.itemDesc} size={12} color={theme['c-font-label']} numberOfLines={1}>{getQualityDesc(quality.type)}</Text>
-                            </View>
-                            {
-                              !isMultiple && quality.size
-                                ? <Text size={12} color={theme['c-font-label']} numberOfLines={1}>{quality.size}</Text>
-                                : <Icon name="chevron-right" color={theme['c-font-label']} size={16} />
-                            }
-                          </TouchableOpacity>
+                          <Row key={quality.type}>
+                            <Button variant="plain" style={styles.item} onPress={() => { handleSelect(quality.type) }}>
+                              <View style={styles.itemInfo}>
+                                <Text size={14} numberOfLines={1}>{getQualityTitle(quality.type)}</Text>
+                                <Text style={styles.itemDesc} size={12} color={theme['c-font-label']} numberOfLines={1}>{getQualityDesc(quality.type)}</Text>
+                              </View>
+                              {
+                                !isMultiple && quality.size
+                                  ? <Text size={12} color={theme['c-font-label']} numberOfLines={1}>{quality.size}</Text>
+                                  : <Icon name="chevron-right" color={theme['c-font-label']} size={16} />
+                              }
+                            </Button>
+                          </Row>
                         ))
                         : <Text style={styles.empty} size={13} color={theme['c-font-label']}>{t('download_quality_unavailable')}</Text>
                     }
@@ -136,8 +134,6 @@ const styles = createStyle({
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingVertical: 11,
-    borderBottomWidth: 1,
-    borderRadius: BorderRadius.normal,
   },
   itemInfo: {
     flexGrow: 1,

@@ -1,17 +1,11 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { View } from 'react-native'
 
 import Modal, { type ModalType } from './Modal'
-import { Icon } from '@/components/common/Icon'
-import { Card } from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
-import { useI18n } from '@/lang/index'
+import { DialogCard } from '@/components/ui/dialog-card'
 import { useKeyboard } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
-import Text from './Text'
 import { useStatusbarHeight } from '@/store/common/hook'
-import { OVERLAY_COLOR } from '@/config/constant'
 
 const styles = createStyle({
   centeredView: {
@@ -20,25 +14,6 @@ const styles = createStyle({
   modalView: {
     flexGrow: 0,
     flexShrink: 1,
-  },
-  header: {
-    flex: 0,
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: 16,
-  },
-  title: {
-    flex: 1,
-    fontWeight: '600',
-  },
-  closeBtn: {
-    flexGrow: 0,
-    flexShrink: 0,
-    height: 48,
-    width: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
 })
 
@@ -65,8 +40,6 @@ export default forwardRef<PopupType, PopupProps>(({
   title = '',
   children,
 }: PopupProps, ref) => {
-  const theme = useTheme()
-  const t = useI18n()
   const { keyboardShown, keyboardHeight } = useKeyboard()
   const statusBarHeight = useStatusbarHeight()
 
@@ -77,12 +50,6 @@ export default forwardRef<PopupType, PopupProps>(({
       modalRef.current?.setVisible(visible)
     },
   }))
-
-  const closeBtnComponent = useMemo(() => closeBtn
-    ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('close')} style={styles.closeBtn} onPress={() => modalRef.current?.setVisible(false)}>
-        <Icon name="close" color={theme['c-font']} size={16} />
-      </TouchableOpacity>
-    : null, [closeBtn, t, theme, modalRef])
 
   const [centeredViewStyle, modalViewStyle] = useMemo(() => {
     switch (position) {
@@ -173,21 +140,12 @@ export default forwardRef<PopupType, PopupProps>(({
   }, [position])
 
   return (
-    <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} bgColor={OVERLAY_COLOR} animationType={animationType} ref={modalRef}>
+    <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} animationType={animationType} ref={modalRef}>
       <View style={{ ...styles.centeredView, ...centeredViewStyle, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
-        <Card className="shrink gap-0 rounded-none border py-0 shadow-none" style={{
-          ...styles.modalView,
-          ...modalViewStyle,
-          backgroundColor: theme['c-content-background'],
-          borderColor: theme['c-border-background'],
-        }} onStartShouldSetResponder={() => true}>
-          <View style={styles.header}>
-            <Text role="heading" size={16} style={styles.title} numberOfLines={1}>{title}</Text>
-            {closeBtnComponent}
-          </View>
-          {title ? <Separator className="opacity-30" /> : null}
+        <DialogCard title={title} onClose={closeBtn ? () => modalRef.current?.setVisible(false) : undefined}
+          style={[styles.modalView, modalViewStyle]} onStartShouldSetResponder={() => true}>
           {children}
-        </Card>
+        </DialogCard>
       </View>
     </Modal>
   )

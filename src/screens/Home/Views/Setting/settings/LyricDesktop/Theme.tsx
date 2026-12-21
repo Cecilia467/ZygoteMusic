@@ -2,7 +2,6 @@ import { memo } from 'react'
 import { View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
-import { Text } from '@/components/ui/text'
 import { updateSetting } from '@/core/common'
 import { setDesktopLyricColor } from '@/core/desktopLyric'
 import { useI18n } from '@/lang'
@@ -43,11 +42,11 @@ export default memo(() => {
             <Button
               key={color}
               variant={selected ? 'default' : 'outline'}
-              className="h-auto min-h-10 max-w-full rounded-none px-3 py-2 shadow-none"
+              size="auto"
               accessibilityState={{ selected }}
               onPress={() => { selectColor(color) }}
             >
-              <Text>{labels[global.i18n.locale]}</Text>
+              {labels[global.i18n.locale]}
             </Button>
           )
         })}

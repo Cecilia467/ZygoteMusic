@@ -1,48 +1,10 @@
 import { useRef, useImperativeHandle, forwardRef, useState } from 'react'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
-import { View } from 'react-native'
-import Input, { type InputType } from '@/components/common/Input'
-import { createStyle, toast } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
+import { Input, type InputType } from '@/components/ui/input'
+import { toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
 import { httpFetch } from '@/utils/request'
 import { handleImportScript } from './action'
-
-interface UrlInputType {
-  setText: (text: string) => void
-  getText: () => string
-  focus: () => void
-}
-const UrlInput = forwardRef<UrlInputType, {}>((props, ref) => {
-  const theme = useTheme()
-  const [text, setText] = useState('')
-  const [placeholder, setPlaceholder] = useState('')
-  const inputRef = useRef<InputType>(null)
-
-  useImperativeHandle(ref, () => ({
-    getText() {
-      return text.trim()
-    },
-    setText(text) {
-      setText(text)
-      setPlaceholder(global.i18n.t('user_api_btn_import_online_input_tip'))
-    },
-    focus() {
-      inputRef.current?.focus()
-    },
-  }))
-
-  return (
-    <Input
-      ref={inputRef}
-      placeholder={placeholder}
-      value={text}
-      onChangeText={setText}
-      style={{ ...styles.input, backgroundColor: theme['c-primary-input-background'] }}
-    />
-  )
-})
-
 
 export interface ScriptImportOnlineType {
   show: () => void
@@ -52,19 +14,16 @@ export interface ScriptImportOnlineType {
 export default forwardRef<ScriptImportOnlineType, {}>((props, ref) => {
   const t = useI18n()
   const alertRef = useRef<ConfirmAlertType>(null)
-  const urlInputRef = useRef<UrlInputType>(null)
+  const urlInputRef = useRef<InputType>(null)
+  const [text, setText] = useState('')
   const [visible, setVisible] = useState(false)
   const [btn, setBtn] = useState({ disabled: false, text: t('user_api_btn_import_online_input_confirm') })
 
   const handleShow = () => {
     alertRef.current?.setVisible(true)
     setBtn({ disabled: false, text: t('user_api_btn_import_online_input_confirm') })
-    requestAnimationFrame(() => {
-      urlInputRef.current?.setText('')
-      setTimeout(() => {
-        urlInputRef.current?.focus()
-      }, 300)
-    })
+    setText('')
+    setTimeout(() => { urlInputRef.current?.focus() }, 300)
   }
   useImperativeHandle(ref, () => ({
     show() {
@@ -79,12 +38,11 @@ export default forwardRef<ScriptImportOnlineType, {}>((props, ref) => {
   }))
 
   const handleImport = async() => {
-    let url = urlInputRef.current?.getText() ?? ''
+    const url = text.trim()
     if (!/^https?:\/\//.test(url)) {
-      url = ''
-      urlInputRef.current?.setText('')
+      setText('')
+      return
     }
-    if (!url.length) return
     setBtn({ disabled: true, text: t('user_api_btn_import_online_input_loading') })
     let script: string
     try {
@@ -113,29 +71,16 @@ export default forwardRef<ScriptImportOnlineType, {}>((props, ref) => {
           disabledConfirm={btn.disabled}
           confirmText={btn.text}
         >
-          <View style={styles.reurlContent}>
-            <UrlInput ref={urlInputRef} />
-          </View>
+          <Input
+            ref={urlInputRef}
+            placeholder={t('user_api_btn_import_online_input_tip')}
+            value={text}
+            onChangeText={setText}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+          />
         </ConfirmAlert>
       : null
   )
 })
-
-
-const styles = createStyle({
-  reurlContent: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexDirection: 'column',
-  },
-  input: {
-    flexGrow: 1,
-    flexShrink: 1,
-    minWidth: 290,
-    borderRadius: 0,
-    // paddingTop: 2,
-    // paddingBottom: 2,
-  },
-})
-
-

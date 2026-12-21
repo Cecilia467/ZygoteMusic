@@ -5,11 +5,10 @@ import ListMenu, { type ListMenuType, type Position, type SelectInfo } from './L
 import { clearMusicUrl, handleDislikeMusic, handlePlay, handlePlayLater, handleRemove, handleShare, handleShowMusicSourceDetail, handleUpdateMusicInfo, handleUpdateMusicPosition } from './listAction'
 import List, { type ListType } from './List'
 import ListMusicAdd, { type MusicAddModalType as ListMusicAddType } from '@/components/MusicAddModal'
-import ListMusicMultiAdd, { type MusicMultiAddModalType as ListAddMultiType } from '@/components/MusicMultiAddModal'
 import { createStyle } from '@/utils/tools'
 import { type LayoutChangeEvent, View } from 'react-native'
 import ActiveList, { type ActiveListType } from './ActiveList'
-import MultipleModeBar, { type SelectMode, type MultipleModeBarType } from './MultipleModeBar'
+import MultipleModeBar, { type SelectMode, type MultipleModeBarType } from '@/components/OnlineList/MultipleModeBar'
 import ListSearchBar, { type ListSearchBarType } from './ListSearchBar'
 import ListMusicSearch, { type ListMusicSearchType } from './ListMusicSearch'
 import MusicPositionModal, { type MusicPositionModalType } from './MusicPositionModal'
@@ -26,7 +25,6 @@ export default () => {
   const multipleModeBarRef = useRef<MultipleModeBarType>(null)
   const listSearchBarRef = useRef<ListSearchBarType>(null)
   const listMusicAddRef = useRef<ListMusicAddType>(null)
-  const listMusicMultiAddRef = useRef<ListAddMultiType>(null)
   const musicPositionModalRef = useRef<MusicPositionModalType>(null)
   const metadataEditTypeRef = useRef<MetadataEditType>(null)
   const listMenuRef = useRef<ListMenuType>(null)
@@ -96,19 +94,8 @@ export default () => {
     layoutHeightRef.current = e.nativeEvent.layout.height
   }, [])
 
-  const handleAddMusic = useCallback((info: SelectInfo) => {
-    if (info.selectedList.length) {
-      listMusicMultiAddRef.current?.show({ selectedList: info.selectedList, listId: info.listId, isMove: false })
-    } else {
-      listMusicAddRef.current?.show({ musicInfo: info.musicInfo, listId: info.listId, isMove: false })
-    }
-  }, [])
-  const handleMoveMusic = useCallback((info: SelectInfo) => {
-    if (info.selectedList.length) {
-      listMusicMultiAddRef.current?.show({ selectedList: info.selectedList, listId: info.listId, isMove: true })
-    } else {
-      listMusicAddRef.current?.show({ musicInfo: info.musicInfo, listId: info.listId, isMove: true })
-    }
+  const showMusicAdd = useCallback(({ listId, musicInfo, selectedList }: SelectInfo, isMove: boolean) => {
+    listMusicAddRef.current?.show(selectedList.length ? { listId, isMove, selectedList } : { listId, isMove, musicInfo })
   }, [])
   const handleEditMetadata = useCallback((info: SelectInfo) => {
     if (info.musicInfo.source != 'local') return
@@ -126,6 +113,7 @@ export default () => {
       <View style={{ zIndex: 2 }}>
         <ActiveList ref={activeListRef} onShowSearchBar={handleShowSearch} onScrollToTop={hancelScrollToTop} />
         <MultipleModeBar
+          placement="top"
           ref={multipleModeBarRef}
           onSwitchMode={hancelSwitchSelectMode}
           onSelectAll={isAll => listRef.current?.selectAll(isAll)}
@@ -150,7 +138,6 @@ export default () => {
         />
       </View>
       <ListMusicAdd ref={listMusicAddRef} onAdded={hancelExitSelect} />
-      <ListMusicMultiAdd ref={listMusicMultiAddRef} onAdded={hancelExitSelect} />
       <MusicPositionModal ref={musicPositionModalRef}
         onUpdatePosition={(info, postion) => { handleUpdateMusicPosition(postion, info.listId, info.musicInfo, info.selectedList, hancelExitSelect) }} />
       <ListMenu
@@ -166,8 +153,8 @@ export default () => {
         onDislikeMusic={info => { void handleDislikeMusic(info.musicInfo) }}
         onCopyName={info => { handleShare(info.musicInfo) }}
         onMusicSourceDetail={info => { void handleShowMusicSourceDetail(info.musicInfo) }}
-        onAdd={handleAddMusic}
-        onMove={handleMoveMusic}
+        onAdd={info => { showMusicAdd(info, false) }}
+        onMove={info => { showMusicAdd(info, true) }}
         onEditMetadata={handleEditMetadata}
         onChangePosition={info => musicPositionModalRef.current?.show(info)}
         onToggleSource={info => musicToggleModalRef.current?.show(info)}

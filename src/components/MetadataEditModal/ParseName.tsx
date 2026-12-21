@@ -1,9 +1,8 @@
 import { memo } from 'react'
 
-import { StyleSheet, View } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
-import Text from '@/components/common/Text'
-import ButtonPrimary from '@/components/common/ButtonPrimary'
+import { View } from 'react-native'
+import { Text } from '@/components/ui/text'
+import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lang'
 
 
@@ -18,7 +17,6 @@ const parsePath = (fileName: string) => {
 }
 
 export default memo(({ fileName, onNameChanged, onSingerChanged }: ParseNameProps) => {
-  const theme = useTheme()
   const t = useI18n()
   const handleParseNameSinger = () => {
     const [name, singer] = parsePath(fileName)
@@ -31,30 +29,12 @@ export default memo(({ fileName, onNameChanged, onSingerChanged }: ParseNameProp
     if (name) onNameChanged(name)
   }
   return (
-    <View style={styles.container}>
-      <Text style={styles.label} size={14}>{t('metadata_edit_modal_form_parse_name')}</Text>
-      <View style={styles.btns}>
-        <ButtonPrimary style={{ backgroundColor: theme['c-button-background'] }} onPress={handleParseNameSinger}>
-          <Text color={theme['c-button-font']} size={13}>{t('metadata_edit_modal_form_parse_name_singer')}</Text>
-        </ButtonPrimary>
-        <ButtonPrimary style={{ marginRight: 0, backgroundColor: theme['c-button-background'] }} onPress={handleParseSingerName}>
-          <Text color={theme['c-button-font']} size={13}>{t('metadata_edit_modal_form_parse_singer_name')}</Text>
-        </ButtonPrimary>
+    <View className="mb-4 gap-1">
+      <Text size={14}>{t('metadata_edit_modal_form_parse_name')}</Text>
+      <View className="flex-row flex-wrap gap-2">
+        <Button variant="outline" size="compact" onPress={handleParseNameSinger}>{t('metadata_edit_modal_form_parse_name_singer')}</Button>
+        <Button variant="outline" size="compact" onPress={handleParseSingerName}>{t('metadata_edit_modal_form_parse_singer_name')}</Button>
       </View>
     </View>
   )
-})
-
-const styles = StyleSheet.create({
-  container: {
-    // paddingLeft: 25,
-    marginBottom: 15,
-  },
-  label: {
-    marginBottom: 2,
-  },
-  btns: {
-    marginTop: 5,
-    flexDirection: 'row',
-  },
 })

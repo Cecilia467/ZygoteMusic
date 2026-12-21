@@ -6,8 +6,8 @@ import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useI18n } from '@/lang'
 import MoreBtn from './components/MoreBtn'
-import PlayInfo from './components/PlayInfo'
-import ControlBtn from './components/ControlBtn'
+import PlayInfo from '../../components/PlayInfo'
+import PlaybackControls from '@/components/player/PlaybackControls'
 
 export default memo(function Player() {
   const musicInfo = usePlayerMusicInfo()
@@ -20,7 +20,7 @@ export default memo(function Player() {
         <Text className="text-sm tracking-wide text-muted-foreground" numberOfLines={1}>{musicInfo.singer}</Text>
       </View>
       <PlayInfo />
-      <View className="py-4"><ControlBtn /></View>
+      <View className="py-4"><PlaybackControls /></View>
       <Separator />
       <MoreBtn />
     </View>

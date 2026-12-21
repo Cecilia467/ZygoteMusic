@@ -1,4 +1,5 @@
-import { StyleSheet, Pressable } from 'react-native'
+import { StyleSheet } from 'react-native'
+import { Button } from '@/components/ui/button'
 import { navigations } from '@/navigation'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { scaleSizeH } from '@/utils/pixelRatio'
@@ -37,22 +38,16 @@ export default ({ isHome }: { isHome: boolean }) => {
   }
 
   const handleError = useCallback((url: string | number) => {
-    setLoadErrorPicUrl(url as string)
+    if (url !== playerState.musicInfo.pic) return
+    setLoadErrorPicUrl(url)
     setMusicInfo({
       pic: null,
     })
   }, [])
 
   return (
-    <Pressable className="shrink-0 border border-border active:opacity-60" accessibilityRole="button" accessibilityLabel={musicInfo.name} onLongPress={handleLongPress} onPress={handlePress}>
+    <Button variant="plain" className="shrink-0 border border-border" accessibilityLabel={musicInfo.name} onLongPress={handleLongPress} onPress={handlePress}>
       <Image url={musicInfo.pic} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic} style={styles.image} onError={handleError} />
-    </Pressable>
+    </Button>
   )
 }
-
-
-// const styles = StyleSheet.create({
-//   playInfoImg: {
-
-//   },
-// })

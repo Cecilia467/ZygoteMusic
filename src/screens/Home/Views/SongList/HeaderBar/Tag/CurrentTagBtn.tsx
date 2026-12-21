@@ -1,5 +1,5 @@
-import Button from '@/components/common/Button'
-import { ListText } from '@/components/OnlineList/ListPresentation'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import { forwardRef, useImperativeHandle, useState } from 'react'
@@ -25,8 +25,8 @@ export default forwardRef<CurrentTagBtnType, CurrentTagBtnProps>(({ onShowList }
   }))
 
   return (
-    <Button style={styles.btn} onPress={onShowList}>
-      <ListText numberOfLines={1} className="font-semibold">{name}</ListText>
+    <Button variant="ghost" size={null} style={styles.btn} onPress={onShowList}>
+      <Text size={14} numberOfLines={1} className="shrink font-semibold">{name}</Text>
     </Button>
   )
 })
@@ -36,6 +36,5 @@ const styles = createStyle({
   btn: {
     paddingHorizontal: 8,
     maxWidth: '30%',
-    justifyContent: 'center',
   },
 })

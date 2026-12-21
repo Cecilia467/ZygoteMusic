@@ -2,10 +2,9 @@ import { useRef, useImperativeHandle, forwardRef, useState, useEffect } from 're
 import SearchTipList, { type SearchTipListProps as _SearchTipListProps, type SearchTipListType } from '@/components/SearchTipList'
 import { debounce } from '@/utils'
 import { searchListMusic } from './listAction'
-import Button from '@/components/common/Button'
-import { createStyle } from '@/utils/tools'
-import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
+import { Button } from '@/components/ui/button'
+import { Row } from '@/components/ui/row'
+import { Text } from '@/components/ui/text'
 import { View } from 'react-native'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { getListMusics } from '@/core/list'
@@ -33,7 +32,6 @@ export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScroll
   const [visible, setVisible] = useState(false)
   const currentListIdRef = useRef('')
   const currentKeywordRef = useRef('')
-  const theme = useTheme()
 
   const handleShowList = (keyword: string, height: number) => {
     searchTipListRef.current?.setHeight(height)
@@ -95,13 +93,15 @@ export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScroll
 
   const renderItem = ({ item, index }: { item: LX.Music.MusicInfo, index: number }) => {
     return (
-      <Button style={{ ...styles.item, borderBottomColor: theme['c-border-background'] }} onPress={() => { onScrollToInfo(item) }} key={index}>
-        <View style={styles.itemName}>
-          <Text numberOfLines={1} size={14}>{item.name}</Text>
-          <Text style={styles.subName} numberOfLines={1} size={12} color={theme['c-font-label']}>{item.singer} ({item.meta.albumName})</Text>
-        </View>
-        <Text style={styles.itemSource} size={12} color={theme['c-font-label']}>{item.source}</Text>
-      </Button>
+      <Row key={index} style={{ height: ITEM_HEIGHT }}>
+        <Button variant="plain" className="flex-1 flex-row items-center gap-2 px-2" onPress={() => { onScrollToInfo(item) }}>
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text numberOfLines={1} size={14}>{item.name}</Text>
+            <Text numberOfLines={1} size={12} className="text-muted-foreground">{item.singer} ({item.meta.albumName})</Text>
+          </View>
+          <Text size={12} className="text-muted-foreground">{item.source}</Text>
+        </Button>
+      </Row>
     )
   }
   const getkey: SearchTipListProps['keyExtractor'] = item => item.id
@@ -121,27 +121,3 @@ export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScroll
       : null
   )
 })
-
-
-const styles = createStyle({
-  item: {
-    height: ITEM_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-    // backgroundColor: 'rgba(0, 0, 0, 0.2)',
-  },
-  itemName: {
-    flexGrow: 1,
-    flexShrink: 1,
-  },
-  subName: {
-    marginTop: 2,
-  },
-  itemSource: {
-    flexGrow: 0,
-    flexShrink: 0,
-  },
-})
-

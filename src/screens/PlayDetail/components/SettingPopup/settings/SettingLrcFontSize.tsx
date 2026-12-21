@@ -1,10 +1,9 @@
 import { useState } from 'react'
 
 import { View } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
 import { useSettingValue } from '@/store/setting/hook'
-import Slider, { type SliderProps } from '@/components/common/Slider'
+import { Slider, type SliderProps } from '@/components/ui/slider'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import styles from './style'
@@ -13,7 +12,6 @@ import styles from './style'
 const LrcFontSize = ({ direction }: {
   direction: 'horizontal' | 'vertical'
 }) => {
-  const theme = useTheme()
   const settingKey = direction == 'horizontal' ? 'playDetail.horizontal.style.lrcFontSize' : 'playDetail.vertical.style.lrcFontSize'
   const lrcFontSize = useSettingValue(settingKey)
   const [sliderSize, setSliderSize] = useState(lrcFontSize)
@@ -34,10 +32,11 @@ const LrcFontSize = ({ direction }: {
 
   return (
     <View style={styles.container}>
-      <Text>{t('play_detail_setting_lrc_font_size')}</Text>
+      <Text size={15}>{t('play_detail_setting_lrc_font_size')}</Text>
       <View style={styles.content}>
-        <Text style={styles.label} color={theme['c-font-label']}>{isSliding ? sliderSize : lrcFontSize}</Text>
+        <Text size={15} style={styles.label} className="text-muted-foreground">{isSliding ? sliderSize : lrcFontSize}</Text>
         <Slider
+          accessibilityLabel={t('play_detail_setting_lrc_font_size')}
           minimumValue={100}
           maximumValue={300}
           onSlidingComplete={handleSlidingComplete}

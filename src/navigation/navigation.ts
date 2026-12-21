@@ -9,9 +9,8 @@ import {
   // SETTING_SCREEN,
 } from './screenNames'
 
-import themeState from '@/store/theme/state'
+import { colors } from '@/theme'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
-import { getStatusBarStyle } from './utils'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
 
@@ -52,7 +51,6 @@ export async function pushHomeScreen() {
     })
   */
 
-  const theme = themeState.theme
   return Navigation.setRoot({
     root: {
       stack: {
@@ -68,7 +66,7 @@ export async function pushHomeScreen() {
               statusBar: {
                 drawBehind: true,
                 visible: true,
-                style: getStatusBarStyle(theme.isDark),
+                style: 'light',
                 backgroundColor: 'transparent',
               },
               navigationBar: {
@@ -76,7 +74,7 @@ export async function pushHomeScreen() {
                 backgroundColor: 'transparent',
               },
               layout: {
-                componentBackgroundColor: theme['c-content-background'],
+                componentBackgroundColor: colors['c-content-background'],
               },
             },
           },
@@ -119,8 +117,6 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
     })
   */
   requestAnimationFrame(() => {
-    const theme = themeState.theme
-
     void Navigation.push(componentId, {
       component: {
         name: PLAY_DETAIL_SCREEN,
@@ -133,7 +129,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
           statusBar: {
             drawBehind: true,
             visible: true,
-            style: getStatusBarStyle(theme.isDark),
+            style: 'light',
             backgroundColor: 'transparent',
           },
           navigationBar: {
@@ -141,7 +137,7 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
             backgroundColor: 'transparent',
           },
           layout: {
-            componentBackgroundColor: theme['c-content-background'],
+            componentBackgroundColor: colors['c-content-background'],
           },
           animations: {
             push: skipAnimation ? { enabled: false } : {
@@ -162,8 +158,6 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
   })
 }
 export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem) {
-  const theme = themeState.theme
-
   requestAnimationFrame(() => {
     void Navigation.push(componentId, {
       component: {
@@ -180,7 +174,7 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
           statusBar: {
             drawBehind: true,
             visible: true,
-            style: getStatusBarStyle(theme.isDark),
+            style: 'light',
             backgroundColor: 'transparent',
           },
           navigationBar: {
@@ -188,7 +182,7 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
             backgroundColor: 'transparent',
           },
           layout: {
-            componentBackgroundColor: theme['c-content-background'],
+            componentBackgroundColor: colors['c-content-background'],
           },
           animations: {
             push: {
@@ -275,8 +269,6 @@ export function pushCommentScreen(componentId: string) {
     })
   */
   requestAnimationFrame(() => {
-    const theme = themeState.theme
-
     void Navigation.push(componentId, {
       component: {
         name: COMMENT_SCREEN,
@@ -289,7 +281,7 @@ export function pushCommentScreen(componentId: string) {
           statusBar: {
             drawBehind: true,
             visible: true,
-            style: getStatusBarStyle(theme.isDark),
+            style: 'light',
             backgroundColor: 'transparent',
           },
           navigationBar: {
@@ -297,7 +289,7 @@ export function pushCommentScreen(componentId: string) {
             backgroundColor: 'transparent',
           },
           layout: {
-            componentBackgroundColor: theme['c-content-background'],
+            componentBackgroundColor: colors['c-content-background'],
           },
           animations: {
             push: {

@@ -1,10 +1,9 @@
 import { useTheme } from '@/store/theme/hook'
-import { BorderRadius } from '@/theme'
 import { createStyle } from '@/utils/tools'
 import { type ComponentProps, memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { View, type ViewProps, StyleSheet, Image as FastImage } from 'react-native'
 // import FastImage, { type FastImageProps } from 'react-native-fast-image'
-import { Icon } from './Icon'
+import { Icon } from '@/components/ui/icon'
 import { useLayout } from '@/utils/hooks'
 // export type { OnLoadEvent } from 'react-native-fast-image'
 
@@ -28,8 +27,8 @@ const EmptyPic = memo(({ style, nativeID, thumbnailSize }: Pick<ImageProps, 'sty
   const size = (thumbnailSize ?? width) * 0.46
 
   return (
-    <View style={StyleSheet.compose({ ...styles.emptyPic, backgroundColor: theme['c-primary-light-900-alpha-200'] }, style)} onLayout={thumbnailSize == null ? onLayout : undefined} nativeID={nativeID}>
-      {size > 0 ? <Icon name="album" rawSize={size} color={theme['c-primary-light-400-alpha-200']} /> : null}
+    <View className="border border-border bg-muted" style={StyleSheet.compose(styles.emptyPic, style)} onLayout={thumbnailSize == null ? onLayout : undefined} nativeID={nativeID}>
+      {size > 0 ? <Icon name="album" rawSize={size} color={theme['c-font-label']} /> : null}
     </View>
   )
 })
@@ -81,7 +80,6 @@ export default Image
 
 const styles = createStyle({
   emptyPic: {
-    borderRadius: BorderRadius.normal,
     alignItems: 'center',
     justifyContent: 'center',
   },

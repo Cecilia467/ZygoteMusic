@@ -4,6 +4,7 @@ import { getLastPressPoint, setLastPressPoint } from '@/utils/pressPoint'
 import { addModalLayer, removeModalLayer } from '@/utils/modalLayer'
 import { closeAlertForLayer, hasAlertForLayer } from '@/utils/alert'
 import ModalAlertHost from './ModalAlertHost'
+import { Backdrop } from '@/components/ui/backdrop'
 
 export type ModalAnimation = 'fade' | 'scale' | 'slide-top' | 'slide-bottom' | 'slide-left' | 'slide-right' | 'none'
 
@@ -17,10 +18,6 @@ export interface ModalProps extends Omit<_ModalProps, 'visible' | 'animationType
    * 点击背景是否隐藏
    */
   bgHide?: boolean
-  /**
-   * 背景颜色
-   */
-  bgColor?: string
   /**
    * 弹出/收起动画。收起时严格按出现方向返回，避免突兀的淡出或横移
    */
@@ -49,7 +46,6 @@ export default forwardRef<ModalType, ModalProps>(({
   onHide = () => {},
   keyHide = true,
   bgHide = true,
-  bgColor = 'rgba(0,0,0,0)',
   animationType = 'fade',
   animationOrigin,
   alertHost = true,
@@ -222,10 +218,7 @@ export default forwardRef<ModalType, ModalProps>(({
             return false
           }}
         >
-          <Animated.View
-            pointerEvents="none"
-            style={{ ...StyleSheet.absoluteFill, backgroundColor: bgColor, opacity: backdropOpacity }}
-          />
+          <Backdrop opacity={backdropOpacity} />
           <Animated.View style={[{ flex: 1 }, contentStyle]}>
             {children}
           </Animated.View>

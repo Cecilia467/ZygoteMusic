@@ -6,11 +6,9 @@ import SourceSelector, {
   // type SourceSelectorProps as _SourceSelectorProps,
 } from '@/components/SourceSelector'
 import BoardsList, { type BoardsListType, type BoardsListProps } from '../BoardsList'
-import { BorderWidths } from '@/theme'
 import { createStyle } from '@/utils/tools'
 import { handleCollect, handlePlay } from '../listAction'
 import boardState, { type InitState } from '@/store/leaderboard/state'
-import { useTheme } from '@/store/theme/hook'
 import { getBoardsList } from '@/core/leaderboard'
 import DiscoveryHeader from '../../DiscoveryHeader'
 
@@ -27,7 +25,6 @@ export interface LeftBarType {
 }
 
 export default forwardRef<LeftBarType, LeftBarProps>(({ onChangeList }, ref) => {
-  const theme = useTheme()
   const sourceSelectorRef = useRef<SourceSelectorType>(null)
   const boardsListRef = useRef<BoardsListType>(null)
   const boundInfo = useRef<{ source: LX.OnlineSource, id: string | null }>({ source: 'kw', id: null })
@@ -68,7 +65,7 @@ export default forwardRef<LeftBarType, LeftBarProps>(({ onChangeList }, ref) => 
   }
 
   return (
-    <View style={{ ...styles.container, borderRightColor: theme['c-list-header-border-bottom'] }}>
+    <View className="border-r border-border" style={styles.container}>
       <DiscoveryHeader>
         <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} />
       </DiscoveryHeader>
@@ -90,6 +87,5 @@ const styles = createStyle({
     minWidth: 110,
     flexGrow: 0,
     flexShrink: 0,
-    borderRightWidth: BorderWidths.normal,
   },
 })

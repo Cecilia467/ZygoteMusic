@@ -1,11 +1,7 @@
 import { useRef, forwardRef, useImperativeHandle } from 'react'
-// import { Icon } from '@/components/common/Icon'
-import Button from '@/components/common/Button'
-// import { navigations } from '@/navigation'
+import { Button } from '@/components/ui/button'
 import Modal, { type ModalType } from './Modal'
 import { type Source } from '@/store/songlist/state'
-import { createStyle } from '@/utils/tools'
-import { ListText } from '@/components/OnlineList/ListPresentation'
 import { useI18n } from '@/lang'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
@@ -49,19 +45,10 @@ export default forwardRef<OpenListType, {}>((props, ref) => {
 
   return (
     <>
-      <Button style={styles.button} onPress={() => modalRef.current?.show(songlistInfoRef.current.source)}>
-        <ListText>{t('songlist_open')}</ListText>
+      <Button variant="ghost" size={null} className="px-2" onPress={() => modalRef.current?.show(songlistInfoRef.current.source)}>
+        {t('songlist_open')}
       </Button>
       <Modal ref={modalRef} onOpenId={handleOpenSonglist} />
     </>
   )
-})
-
-const styles = createStyle({
-  button: {
-    // backgroundColor: '#ccc',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
 })

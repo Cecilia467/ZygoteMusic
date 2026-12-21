@@ -6,7 +6,7 @@ import SourceSelector, {
 } from '@/components/SourceSelector'
 import SearchInput, { type SearchInputType, type SearchInputProps } from './SearchInput'
 import { useTheme } from '@/store/theme/hook'
-import { Icon } from '@/components/common/Icon'
+import { Icon } from '@/components/ui/icon'
 import { type Source as MusicSource } from '@/store/search/music/state'
 import { type Source as SonglistSource } from '@/store/search/songlist/state'
 import { type SearchType } from '@/store/search/state'
@@ -49,7 +49,7 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ searchType, onTypeCh
         <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} />
         <SearchTypeSelector type={searchType} onTypeChange={onTypeChange} />
       </DiscoveryHeader>
-      <View className="mx-4 mb-2 mt-2 min-h-[54px] flex-row items-center border border-border bg-background px-2">
+      <View className="mx-3 my-1.5 min-h-12 flex-row items-center border border-border bg-panel px-2">
         <Icon name="search-2" size={19} color={theme['c-font-label']} />
         <SearchInput ref={searchInputRef} onChangeText={onTipSearch} onSubmit={onSearch} onBlur={onHideTipList} onTouchStart={onShowTipList} />
       </View>

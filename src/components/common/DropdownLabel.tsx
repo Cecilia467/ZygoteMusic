@@ -1,6 +1,6 @@
 import { View } from 'react-native'
-import { Icon } from './Icon'
-import Text from './Text'
+import { Icon } from '@/components/ui/icon'
+import { Text } from '@/components/ui/text'
 
 export default function DropdownLabel({ label }: { label: string }) {
   return (

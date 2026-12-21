@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 
-import Slider from '../../components/Slider'
+import { Slider } from '@/components/ui/slider'
 import SubTitle from '../../components/SubTitle'
-import Text from '@/components/common/Text'
-import { createStyle } from '@/utils/tools'
+import { Text } from '@/components/ui/text'
 
 interface SliderSettingProps {
   title: string
@@ -30,33 +29,19 @@ export default function SliderSetting({ title, value, minimumValue, maximumValue
 
   return (
     <SubTitle title={title}>
-      <View style={styles.row}>
-        <Text style={styles.value}>{previewValue ?? value}</Text>
+      <View className="flex-row items-center gap-2">
+        <Text className="min-w-[30px] shrink-0 text-center tabular-nums">{previewValue ?? value}</Text>
         <Slider
+          style={{ maxWidth: 300 }}
           value={value}
           minimumValue={minimumValue}
           maximumValue={maximumValue}
           step={step}
           onSlidingStart={setPreviewValue}
           onValueChange={setPreviewValue}
-          onSlidingComplete={nextValue => { void handleSlidingComplete(nextValue) }}
+          onSlidingComplete={(nextValue: number) => { void handleSlidingComplete(nextValue) }}
         />
       </View>
     </SubTitle>
   )
 }
-
-const styles = createStyle({
-  row: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  value: {
-    flexShrink: 0,
-    minWidth: 30,
-    textAlign: 'center',
-    fontVariant: ['tabular-nums'],
-  },
-})

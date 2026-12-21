@@ -1,12 +1,11 @@
 import { memo, useCallback } from 'react'
 
-import { TouchableOpacity, View } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
-import Text from '@/components/common/Text'
-import { createStyle } from '@/utils/tools'
+import { View } from 'react-native'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+import { useI18n } from '@/lang'
 import Image from '@/components/common/Image'
 import { useSystemPicker } from '@/utils/hooks/useSystemPicker'
-import { BorderWidths } from '@/theme'
 
 
 export interface PicItemProps {
@@ -17,7 +16,7 @@ export interface PicItemProps {
 }
 
 export default memo(({ value, label, onOnlineMatch, onChanged }: PicItemProps) => {
-  const theme = useTheme()
+  const t = useI18n()
   const pick = useSystemPicker()
   const handleRemoveFile = useCallback(() => {
     onChanged('')
@@ -28,59 +27,18 @@ export default memo(({ value, label, onOnlineMatch, onChanged }: PicItemProps) =
     })
   }, [onChanged, pick])
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.label} size={14}>{label}</Text>
-        <View style={styles.btns}>
-          <TouchableOpacity onPress={handleRemoveFile}>
-            <Text size={13} color={theme['c-button-font']}>{global.i18n.t('metadata_edit_modal_form_remove_pic')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={onOnlineMatch}>
-            <Text size={13} color={theme['c-button-font']}>{global.i18n.t('metadata_edit_modal_form_match_pic')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={handleShowSelectFile}>
-            <Text size={13} color={theme['c-button-font']}>{global.i18n.t('metadata_edit_modal_form_select_pic')}</Text>
-          </TouchableOpacity>
+    <View className="mb-4 gap-1">
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <Text size={14}>{label}</Text>
+        <View className="flex-row flex-wrap gap-2">
+          <Button variant="outline" size="compact" onPress={handleRemoveFile}>{t('metadata_edit_modal_form_remove_pic')}</Button>
+          <Button variant="outline" size="compact" onPress={onOnlineMatch}>{t('metadata_edit_modal_form_match_pic')}</Button>
+          <Button variant="outline" size="compact" onPress={handleShowSelectFile}>{t('metadata_edit_modal_form_select_pic')}</Button>
         </View>
       </View>
-      <View style={styles.picContent}>
-        <Image
-          url={value}
-          cache={false}
-          style={{ ...styles.pic, borderColor: theme['c-border-background'] }}
-        />
+      <View className="size-[180px] max-w-full border border-border">
+        <Image url={value} cache={false} style={{ width: '100%', height: '100%' }} />
       </View>
     </View>
   )
-})
-
-const styles = createStyle({
-  container: {
-    // paddingLeft: 25,
-    marginBottom: 15,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 30,
-  },
-  label: {
-    marginBottom: 2,
-  },
-  btns: {
-    flexDirection: 'row',
-    gap: 15,
-  },
-  picContent: {
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-    marginTop: 5,
-    position: 'relative',
-  },
-  pic: {
-    width: 180,
-    height: 180,
-    borderWidth: BorderWidths.normal,
-    borderStyle: 'dashed',
-  },
 })

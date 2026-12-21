@@ -3,8 +3,7 @@ import { View } from 'react-native'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { type Source, type InitState } from '@/store/hotSearch/state'
 import { getList } from '@/core/hotSearch'
-import Text from '@/components/common/Text'
-import { useTheme } from '@/store/theme/hook'
+import { Text } from '@/components/ui/text'
 import { useI18n } from '@/lang'
 import KeywordButton from './KeywordButton'
 
@@ -20,7 +19,6 @@ export type List = NonNullable<InitState['sourceList'][keyof InitState['sourceLi
 export default forwardRef<HotSearchType, ListProps>(({ onSearch, onContentChange }, ref) => {
   const [list, setList] = useState<List>([])
   const t = useI18n()
-  const theme = useTheme()
 
   const isUnmountedRef = useRef(false)
   useEffect(() => {
@@ -44,12 +42,12 @@ export default forwardRef<HotSearchType, ListProps>(({ onSearch, onContentChange
 
   if (!list.length) return null
   return (
-    <Card className="gap-1.5 rounded-none py-2 shadow-none" style={{ backgroundColor: theme['c-content-background'], borderColor: theme['c-border-background'] }}>
+    <Card className="gap-1 py-1.5">
       <CardHeader className="px-2">
         <Text accessibilityRole="header" className="font-semibold" size={12}>{t('search_hot_search')}</Text>
       </CardHeader>
       <CardContent className="px-2">
-        <View className="flex-row flex-wrap gap-2">
+        <View className="flex-row flex-wrap gap-1.5">
           {list.map(keyword => <KeywordButton keyword={keyword} key={keyword} onSearch={onSearch} />)}
         </View>
       </CardContent>

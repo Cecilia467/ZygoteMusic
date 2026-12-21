@@ -1,20 +1,19 @@
 import { useRef, useImperativeHandle, forwardRef, useState, useCallback, memo, useEffect } from 'react'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
+import { Row } from '@/components/ui/row'
 import { createStyle } from '@/utils/tools'
 import Dialog, { type DialogType } from '@/components/common/Dialog'
-import { FlatList, ScrollView, TouchableOpacity, View, type FlatListProps as _FlatListProps } from 'react-native'
+import { FlatList, ScrollView, View, type FlatListProps as _FlatListProps } from 'react-native'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
-import { Icon } from '@/components/common/Icon'
+import { Icon } from '@/components/ui/icon'
 import { useHorizontalMode, useUnmounted } from '@/utils/hooks'
 import { useI18n } from '@/lang'
-import Button from '@/components/common/Button'
-import ButtonPrimary from '@/components/common/ButtonPrimary'
+import { Button } from '@/components/ui/button'
 import { useSourceListI18n } from '@/components/SourceSelector'
 import { searchMusic } from '@/utils/musicSdk'
 import { toNewMusicInfo } from '@/utils'
 import { handleShowMusicSourceDetail, handleToggleSource } from './listAction'
-import { BorderWidths } from '@/theme'
 import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import { addTempPlayList } from '@/core/player/tempPlayList'
@@ -30,25 +29,19 @@ const Tabs = <T extends LX.OnlineSource>({ list, source, onChangeSource }: {
   onChangeSource: (source: T) => void
 }) => {
   const list_t = useSourceListI18n(list)
-  const theme = useTheme()
 
   return (
-    <ScrollView style={styles.tabContainer} keyboardShouldPersistTaps={'always'} horizontal>
+    <ScrollView overScrollMode="never" bounces={false} style={styles.tabContainer} contentContainerClassName="items-center gap-1" keyboardShouldPersistTaps={'always'} horizontal>
       {
         list_t.map(s => (
-          <TouchableOpacity
-            style={{ ...styles.tabButton, borderBottomColor: source == s.action ? theme['c-font'] : 'transparent' }}
-            onPress={() => {
-              onChangeSource(s.action)
-            }}
+          <Button
             key={s.action}
-          >
-            <Text
-              style={{ ...styles.tabButtonText, ...(source == s.action ? styles.tabButtonTextActive : null) }}
-              color={source == s.action ? theme['c-font'] : theme['c-font-label']}
-              size={14}
-            >{s.label}</Text>
-          </TouchableOpacity>
+            variant={source === s.action ? 'default' : 'ghost'}
+            size="compact"
+            role="tab"
+            accessibilityState={{ selected: source === s.action }}
+            onPress={() => { onChangeSource(s.action) }}
+          >{s.label}</Button>
         ))
       }
     </ScrollView>
@@ -67,7 +60,7 @@ const Empty = ({ loading, error, onReload }: { loading: boolean, error: boolean,
     <View style={styles.noitem}>
       {
         error ? (
-          <Text onPress={onReload} color={theme['c-font-label']}>{label}</Text>
+          <Button variant="outline" size="compact" onPress={() => { onReload() }}>{label}</Button>
         ) : (
           <Text color={theme['c-font-label']}>{label}</Text>
         )
@@ -82,14 +75,12 @@ const ListItem = memo(({ info, onPlay, onOpenDetail }: {
   onOpenDetail: (info: LX.Music.MusicInfoOnline) => void
 }) => {
   const theme = useTheme()
+  const t = useI18n()
 
   return (
-    <View style={{ ...styles.listItem, height: ITEM_HEIGHT, borderBottomColor: theme['c-border-background'] }} onStartShouldSetResponder={() => true}>
-      {/* <View style={styles.listItemLabel}>
-        <Text style={styles.sn} size={13} color={theme['c-300']}>{info.index + 1}</Text>
-      </View> */}
+    <Row className="flex-row items-center px-2" style={{ height: ITEM_HEIGHT }} onStartShouldSetResponder={() => true}>
       <View style={styles.listItemInfo}>
-        <Text color={theme['c-font']} size={14} numberOfLines={1}>{info.name}</Text>
+        <Text size={14} numberOfLines={1}>{info.name}</Text>
         <View style={styles.listItemAlbum}>
           <Text color={theme['c-font-label']} size={12} numberOfLines={1}>
             {info.singer}
@@ -102,18 +93,17 @@ const ListItem = memo(({ info, onPlay, onOpenDetail }: {
         </View>
       </View>
       <View style={styles.listItemLabel}>
-        {/* <Text style={styles.listItemLabelText} size={13} color={theme['c-300']}>{ info.source }</Text> */}
         <Text style={styles.listItemLabelText} size={12} color={theme['c-font-label']}>{info.interval}</Text>
       </View>
       <View style={styles.listItemBtns}>
-        <Button style={styles.listItemBtn} onPress={() => { onOpenDetail(info) }}>
-          <Icon name="share" style={{ color: theme['c-font-label'] }} size={16} />
+        <Button variant="ghost" size="icon" className="size-8" accessibilityLabel={t('music_source_detail')} onPress={() => { onOpenDetail(info) }}>
+          <Icon name="share" color={theme['c-font-label']} size={16} />
         </Button>
-        <Button style={styles.listItemBtn} onPress={() => { onPlay(info) }}>
-          <Icon name="play" style={{ color: theme['c-font-label'] }} size={16} />
+        <Button variant="ghost" size="icon" className="size-8" accessibilityLabel={t('play')} onPress={() => { onPlay(info) }}>
+          <Icon name="play" color={theme['c-font-label']} size={16} />
         </Button>
       </View>
-    </View>
+    </Row>
   )
 }, (prevProps, nextProps) => {
   return prevProps.info === nextProps.info
@@ -151,6 +141,8 @@ const List = ({ source, lists, onPlay }: {
 
   return (
     <FlatList
+      overScrollMode="never"
+      bounces={false}
       style={styles.list}
       maxToRenderPerBatch={4}
       windowSize={8}
@@ -164,126 +156,42 @@ const List = ({ source, lists, onPlay }: {
   )
 }
 
+const SourceSummary = ({ info, horizontal }: { info: LX.Music.MusicInfo | LX.Music.MusicInfoOnline, horizontal: boolean }) => (
+  <View className="min-w-0 shrink justify-center gap-1">
+    <View className="flex-row gap-1">
+      <Text className="shrink" size={horizontal ? 13 : 14} numberOfLines={2}>{info.name}</Text>
+      <Text size={12}>{info.source}</Text>
+      <Text size={12}>{info.interval}</Text>
+    </View>
+    <Text size={12} numberOfLines={1}>
+      {info.singer}
+      {info.meta.albumName ? <Text className="text-muted-foreground" size={12}> ({info.meta.albumName})</Text> : null}
+    </Text>
+  </View>
+)
+
 const SourceDetail = ({ info, onConfirm, toggleSource }: { info: LX.Music.MusicInfo, onConfirm: (info: LX.Music.MusicInfoOnline) => void, toggleSource: LX.Music.MusicInfoOnline | null }) => {
-  const theme = useTheme()
   const isHorizontalMode = useHorizontalMode()
   const t = useI18n()
 
-  return isHorizontalMode ? (
+  return (
     <View style={styles.detailContainer}>
-      <View style={styles.detailContainerX}>
-      <View style={styles.detailInfo}>
-        <View style={styles.detailInfoName}>
-          <Text style={styles.detailInfoNameText} color={theme['c-font']} size={13} numberOfLines={2}>
-            {info.name}
-          </Text>
-          <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{info.source}</Text>
-          <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{info.interval}</Text>
-        </View>
-        <View style={styles.listItemAlbum}>
-          <Text color={theme['c-font']} size={12} numberOfLines={1}>
-            {info.singer}
-            {
-              info.meta.albumName ? (
-                <Text color={theme['c-font-label']} size={12} numberOfLines={1}> ({info.meta.albumName})</Text>
-              ) : null
-            }
-          </Text>
-        </View>
-      </View>
-      {
-        toggleSource ? (
+      <View style={isHorizontalMode ? styles.detailContainerX : styles.detailContainerY}>
+        <SourceSummary info={info} horizontal={isHorizontalMode} />
+        {toggleSource ? (
           <>
-            <Text>→</Text>
-            <View style={styles.detailInfo}>
-              <View style={styles.detailInfoName}>
-                <Text style={styles.detailInfoNameText} color={theme['c-font']} size={13} numberOfLines={2}>
-                  {toggleSource.name}
-                </Text>
-                <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{toggleSource.source}</Text>
-                <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{toggleSource.interval}</Text>
-              </View>
-              <View style={styles.listItemAlbum}>
-                <Text color={theme['c-font']} size={12} numberOfLines={1}>
-                  {toggleSource.singer}
-                  {
-                    toggleSource.meta.albumName ? (
-                      <Text color={theme['c-font-label']} size={12} numberOfLines={1}> ({toggleSource.meta.albumName})</Text>
-                    ) : null
-                  }
-                </Text>
-              </View>
-            </View>
+            <Text>{isHorizontalMode ? '→' : '↓'}</Text>
+            <SourceSummary info={toggleSource} horizontal={isHorizontalMode} />
           </>
-        ) : null
-      }
+        ) : null}
       </View>
-      <ButtonPrimary
-        variant="primary"
-        style={styles.button}
+      <Button
+        size="compact"
         onPress={() => {
-          onConfirm(toggleSource!)
+          if (toggleSource) onConfirm(toggleSource)
         }}
-        disabled={!toggleSource}
-      >{t('music_toggle__confirm')}</ButtonPrimary>
-    </View>
-  ) : (
-    <View style={styles.detailContainer}>
-      <View style={styles.detailContainerY}>
-        <View style={styles.detailInfo}>
-          <View style={styles.detailInfoName}>
-            <Text style={styles.detailInfoNameText} color={theme['c-font']} size={14} numberOfLines={2}>
-              {info.name}
-            </Text>
-            <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{info.source}</Text>
-            <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{info.interval}</Text>
-          </View>
-          <View style={styles.listItemAlbum}>
-            <Text color={theme['c-font']} size={12} numberOfLines={1}>
-              {info.singer}
-              {
-                info.meta.albumName ? (
-                  <Text color={theme['c-font-label']} size={12} numberOfLines={1}> ({info.meta.albumName})</Text>
-                ) : null
-              }
-            </Text>
-          </View>
-        </View>
-        {
-          toggleSource ? (
-            <>
-              <Text>↓</Text>
-              <View style={styles.detailInfo}>
-                <View style={styles.detailInfoName}>
-                  <Text style={styles.detailInfoNameText} color={theme['c-font']} size={14} numberOfLines={2}>
-                    {toggleSource.name}
-                  </Text>
-                  <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{toggleSource.source}</Text>
-                  <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{toggleSource.interval}</Text>
-                </View>
-                <View style={styles.listItemAlbum}>
-                  <Text color={theme['c-font']} size={12} numberOfLines={1}>
-                    {toggleSource.singer}
-                    {
-                      toggleSource.meta.albumName ? (
-                        <Text color={theme['c-font-label']} size={12} numberOfLines={1}> ({toggleSource.meta.albumName})</Text>
-                      ) : null
-                    }
-                  </Text>
-                </View>
-              </View>
-            </>
-          ) : null
-        }
-      </View>
-      <ButtonPrimary
-        variant="primary"
-        style={styles.button}
-        onPress={() => {
-          onConfirm(toggleSource!)
-        }}
-        disabled={!toggleSource || toggleSource.id == info.id}
-      >{t('music_toggle__confirm')}</ButtonPrimary>
+        disabled={!toggleSource || (!isHorizontalMode && toggleSource.id == info.id)}
+      >{t('music_toggle__confirm')}</Button>
     </View>
   )
 }
@@ -422,48 +330,13 @@ const styles = createStyle({
     // paddingRight: 5,
     paddingVertical: 6,
   },
-  tabButton: {
-    // height: 38,
-    // lineHeight: 38,
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-    // width: 80,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
-    borderBottomWidth: BorderWidths.normal3,
-  },
-  tabButtonText: {
-    // height: 38,
-    // lineHeight: 38,
-    textAlign: 'center',
-    paddingHorizontal: 2,
-    paddingVertical: 5,
-  },
-  tabButtonTextActive: {
-    fontWeight: '600',
-  },
   list: {
     flexGrow: 1,
     flexShrink: 1,
   },
-  listItem: {
-    flexDirection: 'row',
-    flexWrap: 'nowrap',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    borderBottomWidth: BorderWidths.normal2,
-  },
-  // sn: {
-  //   width: 38,
-  //   // fontSize: 12,
-  //   textAlign: 'center',
-  //   // backgroundColor: 'rgba(0,0,0,0.2)',
-  //   paddingLeft: 3,
-  //   paddingRight: 3,
-  // },
   listItemInfo: {
     flexGrow: 1,
     flexShrink: 1,
-    // backgroundColor: 'rgba(0,0,0,0.2)',
     paddingLeft: 0,
     paddingRight: 8,
   },
@@ -483,12 +356,6 @@ const styles = createStyle({
     flexDirection: 'row',
     gap: 8,
     paddingHorizontal: 8,
-  },
-  listItemBtn: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 
   detailContainer: {
@@ -511,36 +378,10 @@ const styles = createStyle({
     gap: 5,
     alignItems: 'center',
   },
-  detailInfo: {
-    flexGrow: 0,
-    flexShrink: 1,
-    flexDirection: 'column',
-    // width: '50%',
-    justifyContent: 'center',
-  },
-  detailInfoName: {
-    gap: 5,
-    flexDirection: 'row',
-    flexGrow: 0,
-    flexShrink: 1,
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-  },
-  detailInfoNameText: {
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-    flexShrink: 1,
-    flexGrow: 0,
-  },
-  detailInfoLabelText: {
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-  },
   noitem: {
     flexGrow: 1,
     flexShrink: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  button: {
-    marginRight: 0,
-  },
 })
-

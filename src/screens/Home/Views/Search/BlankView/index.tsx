@@ -3,8 +3,8 @@ import { ScrollView, View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
-import { Icon } from '@/components/common/Icon'
-import Text from '@/components/common/Text'
+import { Icon } from '@/components/ui/icon'
+import { Text } from '@/components/ui/text'
 import HistorySearch, { type HistorySearchType } from './HistorySearch'
 import HotSearch, { type HotSearchType } from './HotSearch'
 
@@ -40,14 +40,20 @@ export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => 
   if (!visible) return null
   const showPlaceholder = !hasHotSearch && !hasHistorySearch
   return (
-    <ScrollView contentContainerClassName="gap-2 px-4 py-2" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <ScrollView
+      overScrollMode="never"
+      bounces={false}
+      contentContainerClassName="gap-1.5 px-3 py-1.5"
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
       {isShowHotSearch ? <HotSearch ref={hotSearchRef} onSearch={onSearch} onContentChange={setHasHotSearch} /> : null}
       {isShowHistorySearch ? <HistorySearch ref={historySearchRef} onSearch={onSearch} onContentChange={setHasHistorySearch} /> : null}
       {showPlaceholder
         ? (
-          <View className="items-center gap-2 py-10">
-            <Icon name="search-2" rawSize={28} color={theme['c-font-label']} />
-            <Text className="text-center" size={14} color={theme['c-font-label']}>{t('search_blank_hint')}</Text>
+          <View className="items-center gap-1.5 py-6">
+            <Icon name="search-2" rawSize={24} color={theme['c-font-label']} />
+            <Text className="text-center" size={13} color={theme['c-font-label']}>{t('search_blank_hint')}</Text>
           </View>
           )
         : null}

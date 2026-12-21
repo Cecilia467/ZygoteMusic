@@ -1,14 +1,14 @@
 import { useImperativeHandle, forwardRef, useMemo, useRef, useState, type Ref, type JSX } from 'react'
-import { View, Animated, TouchableHighlight } from 'react-native'
+import { Animated } from 'react-native'
 import { useWindowSize } from '@/utils/hooks'
 
 import Modal, { type ModalType } from './Modal'
 import { Card } from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
+import { Button } from '@/components/ui/button'
+import { Row } from '@/components/ui/row'
 
 import { createStyle } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
-import Text from './Text'
+import { Text } from '@/components/ui/text'
 import { scaleSizeH, scaleSizeW, setSpText } from '@/utils/pixelRatio'
 
 const menuItemHeight = scaleSizeH(44)
@@ -61,7 +61,6 @@ const Menu = ({
   fontSize = 14,
   center = false,
 }: Props) => {
-  const theme = useTheme()
   const windowSize = useWindowSize()
   // const fadeAnim = useRef(new Animated.Value(0)).current
   // console.log(buttonPosition)
@@ -84,7 +83,7 @@ const Menu = ({
   }, [menus, fontSize, menuSize, width, height, windowSize.width])
 
   const menuStyle = useMemo(() => {
-    let menuHeight = menus.length * menuItemStyle.height + Math.max(0, menus.length - 1) + 2
+    let menuHeight = menus.length * menuItemStyle.height + 2
     const topHeight = buttonPosition.y - 20
     const bottomHeight = windowSize.height - buttonPosition.y - buttonPosition.h - 20
     if (menuHeight > topHeight && menuHeight > bottomHeight) menuHeight = Math.max(topHeight, bottomHeight)
@@ -116,41 +115,17 @@ const Menu = ({
   // console.log(menuStyle)
   // console.log(menuItemStyle)
   return (
-    <Card className="absolute gap-0 overflow-hidden rounded-none border p-0 shadow-none" style={{
-      ...menuStyle,
-      backgroundColor: theme['c-content-background'],
-      borderColor: theme['c-border-background'],
-    }} onStartShouldSetResponder={() => true}>
-      <Animated.ScrollView keyboardShouldPersistTaps={'always'}>
-        {menus.map((menu, index) => {
+    <Card floating className="absolute overflow-hidden" style={menuStyle} onStartShouldSetResponder={() => true}>
+      <Animated.ScrollView overScrollMode="never" bounces={false} keyboardShouldPersistTaps={'always'}>
+        {menus.map(menu => {
           const active = menu.action == activeId
-          const itemStyle = { ...styles.menuItem, height: menuItemStyle.height }
-          const label = (
-            <Text style={{ textAlign: center ? 'center' : 'left' }} size={fontSize} numberOfLines={1}>{menu.label}</Text>
-          )
-
           return (
-            <View key={menu.action}>
-              {index > 0 ? <Separator className="opacity-30" /> : null}
-              {Boolean(menu.disabled) || active
-                ? (
-                    <View style={[itemStyle, menu.disabled
-                      ? { opacity: 0.4 }
-                      : { backgroundColor: theme['c-primary-background'] }]}
-                    >
-                      {label}
-                    </View>
-                  )
-                : (
-                    <TouchableHighlight
-                      style={itemStyle}
-                      underlayColor={theme['c-primary-background-hover']}
-                      onPress={() => { menuPress(menu) }}
-                    >
-                      {label}
-                    </TouchableHighlight>
-                  )}
-            </View>
+            <Row key={menu.action} selected={active} style={{ height: menuItemStyle.height }}>
+              <Button variant="plain" className="flex-1" style={styles.menuItem} disabled={menu.disabled}
+                accessibilityState={{ selected: active }} onPress={active ? undefined : () => { menuPress(menu) }}>
+                <Text style={{ textAlign: center ? 'center' : 'left' }} size={fontSize} numberOfLines={1}>{menu.label}</Text>
+              </Button>
+            </Row>
           )
         })}
       </Animated.ScrollView>

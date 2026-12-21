@@ -3,9 +3,7 @@ import { View } from 'react-native'
 import { TEMP_FILE_PATH, createStyle, toast } from '@/utils/tools'
 import InputItem from './InputItem'
 import { useI18n } from '@/lang'
-import TextAreaItem from './TextAreaItem'
 import PicItem from './PicItem'
-import { useTheme } from '@/store/theme/hook'
 import ParseName from './ParseName'
 import { downloadFile, mkdir, stat } from '@/utils/fs'
 import { useUnmounted } from '@/utils/hooks'
@@ -42,7 +40,6 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
   const [fileName, setFileName] = useState('')
   const filePath = useRef('')
   const [data, setData] = useState({ ...defaultData })
-  const theme = useTheme()
   const isUnmounted = useUnmounted()
 
   useImperativeHandle(ref, () => ({
@@ -176,12 +173,15 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
 
   return (
     <View style={styles.container}>
-      <TextAreaItem
+      <InputItem
         value={fileName}
-        label={global.i18n.t('metadata_edit_modal_file_name')}
+        label={t('metadata_edit_modal_file_name')}
+        multiline
+        readOnly
+        textAlignVertical="top"
         numberOfLines={2}
         scrollEnabled
-        style={{ ...styles.pathText, color: theme['c-primary-font'] }}
+        style={styles.pathText}
       />
 
       <InputItem
@@ -210,9 +210,13 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
         label={t('metadata_edit_modal_form_pic')}
         onOnlineMatch={handleOnlineMatchPic}
         onChanged={handleUpdatePic} />
-      <TextAreaItem
+      <InputItem
         value={data.lyric}
         label={t('metadata_edit_modal_form_lyric')}
+        multiline
+        scrollEnabled={false}
+        textAlignVertical="top"
+        style={{ height: 'auto' }}
         onOnlineMatch={handleOnlineMatchLyric}
         onChanged={handleUpdateLyric}
         numberOfLines={6}
@@ -233,5 +237,4 @@ const styles = createStyle({
     height: 60,
   },
 })
-
 

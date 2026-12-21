@@ -6,8 +6,7 @@ import TagGroup, { type TagGroupProps } from './TagGroup'
 import { useI18n } from '@/lang'
 import { type TagInfo, type Source } from '@/store/songlist/state'
 import { getTags } from '@/core/songlist'
-import Text from '@/components/common/Text'
-// import { BorderWidths } from '@/theme'
+import { Text } from '@/components/ui/text'
 
 export interface ListProps {
   onTagChange: TagGroupProps['onTagChange']
@@ -18,7 +17,6 @@ export interface ListType {
 }
 
 export default forwardRef<ListType, ListProps>(({ onTagChange }, ref) => {
-  // const theme = useTheme()
   const [activeId, setActiveId] = useState('')
   const [list, setList] = useState<TagInfo['tags']>([])
   const t = useI18n()
@@ -52,7 +50,7 @@ export default forwardRef<ListType, ListProps>(({ onTagChange }, ref) => {
 
 
   return (
-    <ScrollView style={{ flexShrink: 1, flexGrow: 0 }} keyboardShouldPersistTaps={'always'}>
+    <ScrollView overScrollMode="never" bounces={false} style={{ flexShrink: 1, flexGrow: 0 }} keyboardShouldPersistTaps={'always'}>
       <View style={styles.tagContainer} onStartShouldSetResponder={() => true}>
         {
           list.map((type, index) => (

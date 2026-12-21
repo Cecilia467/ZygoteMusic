@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 
-import Button from '../../components/Button'
+import { Button } from '@/components/ui/button'
 import { updateSetting } from '@/core/common'
 import { desktopLyricDefaults, hideDesktopLyric } from '@/core/desktopLyric'
 import { useI18n } from '@/lang'
@@ -33,7 +33,7 @@ export default function Reset() {
 
   return (
     <View className="items-start py-3">
-      <Button variant="outline" disabled={pending} onPress={() => { void handleReset() }}>
+      <Button variant="outline" size="auto" disabled={pending} onPress={() => { void handleReset() }}>
         {t('setting_lyric_desktop_reset')}
       </Button>
     </View>

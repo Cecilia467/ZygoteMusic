@@ -1,9 +1,12 @@
-import { useCallback, useMemo, useRef, useState, type ComponentRef } from 'react'
-import { FlatList, ScrollView, View, type TouchableOpacity, type FlatListProps } from 'react-native'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { FlatList, ScrollView, View, type FlatListProps } from 'react-native'
 
 import ArtworkVisibility, { useArtworkVisibility } from '@/components/OnlineList/ArtworkVisibility'
-import { ListEmpty, ListIcon, ListRowAction, ListText } from '@/components/OnlineList/ListPresentation'
-import { Button } from '@/components/ui/button'
+import { ListEmpty, ListRowAction } from '@/components/OnlineList/ListPresentation'
+import { Button, type ButtonRef } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
+import { Text } from '@/components/ui/text'
+import { Row } from '@/components/ui/row'
 import { useI18n } from '@/lang'
 import { useDownloadList } from '@/store/download/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
@@ -55,7 +58,7 @@ export default () => {
   const playMusicInfo = usePlayMusicInfo()
   const artworkVisibility = useArtworkVisibility()
   const [filter, setFilter] = useState<Filter>('all')
-  const batchButtonRef = useRef<ComponentRef<typeof TouchableOpacity>>(null)
+  const batchButtonRef = useRef<ButtonRef>(null)
   const batchMenuRef = useRef<BatchMenuType>(null)
   const taskMenuRef = useRef<TaskMenuType>(null)
 
@@ -168,15 +171,17 @@ export default () => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <View className="flex-row items-center border-b border-border/20 pl-4" style={{ height: scaleSizeH(HEADER_HEIGHT) }}>
-          <ListIcon style={styles.summaryIcon} name="download-2" size={16} />
-          <ListText className="min-w-0 flex-1 pr-2 font-semibold" size={12} numberOfLines={1}>
+        <Row className="flex-row items-center pl-4" style={{ height: scaleSizeH(HEADER_HEIGHT) }}>
+          <Icon name="download-2" size={16} />
+          <Text className="min-w-0 flex-1 px-2 font-semibold" size={12} numberOfLines={1}>
             {t('download_task_total', { num: downloadList.length })}
             {runningCount ? ` · ${t('download_task_running_count', { num: runningCount })}` : ''}
-          </ListText>
+          </Text>
           <ListRowAction onPress={handleShowBatchMenu} ref={batchButtonRef} />
-        </View>
+        </Row>
         <ScrollView
+          overScrollMode="never"
+          bounces={false}
           horizontal
           showsHorizontalScrollIndicator={false}
           className="grow-0 shrink-0 border-b border-border/20"
@@ -187,8 +192,8 @@ export default () => {
             FILTERS.map(item => {
               const active = filter == item
               return (
-                <Button key={item} variant={active ? 'default' : 'ghost'} size="sm" className="rounded-none shadow-none" accessibilityState={{ selected: active }} onPress={() => { setFilter(item) }}>
-                  <ListText size={12} numberOfLines={1}>{t(getFilterLabel(item))}</ListText>
+                <Button key={item} variant={active ? 'default' : 'ghost'} size="sm" accessibilityState={{ selected: active }} onPress={() => { setFilter(item) }}>
+                  <Text size={12} numberOfLines={1}>{t(getFilterLabel(item))}</Text>
                 </Button>
               )
             })
@@ -197,7 +202,6 @@ export default () => {
       </View>
       <ArtworkVisibility.Provider value={artworkVisibility}>
         <FlatList
-          className="bg-background"
           style={styles.list}
           data={filteredList}
           renderItem={renderItem}
@@ -210,6 +214,8 @@ export default () => {
           updateCellsBatchingPeriod={32}
           windowSize={5}
           {...artworkVisibility.scrollHandlers}
+          overScrollMode="never"
+          bounces={false}
           removeClippedSubviews={true}
           contentContainerStyle={filteredList.length ? undefined : styles.emptyContent}
           ListEmptyComponent={<ListEmpty label={t('download_list_empty')} icon="download-2" />}
@@ -246,9 +252,6 @@ const styles = createStyle({
     flexGrow: 0,
     flexShrink: 0,
     zIndex: 2,
-  },
-  summaryIcon: {
-    marginRight: 8,
   },
   list: {
     flex: 1,

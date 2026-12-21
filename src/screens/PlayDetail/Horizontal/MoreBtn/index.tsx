@@ -1,7 +1,7 @@
 import { View } from 'react-native'
-import PlayModeBtn from './PlayModeBtn'
-import MusicAddBtn from './MusicAddBtn'
-import TimeoutExitBtn from './TimeoutExitBtn'
+import PlayModeBtn from '../../components/PlayModeBtn'
+import MusicAddBtn from '../../components/MusicAddBtn'
+import TimeoutExitBtn from '../../components/TimeoutExitBtn'
 
 export default function MoreBtn() {
   return (

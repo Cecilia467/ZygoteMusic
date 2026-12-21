@@ -1,14 +1,11 @@
 import { memo, useMemo } from 'react'
-import { View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
 import CheckBoxItem from '../../components/CheckBoxItem'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
 import { useSettingValue } from '@/store/setting/hook'
-import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
-import { createStyle } from '@/utils/tools'
 
 type LrcFormat = LX.AppSetting['download.lrcFormat']
 
@@ -35,7 +32,6 @@ const Item = ({ id, name, disabled }: {
 
 export default memo(() => {
   const t = useI18n()
-  const theme = useTheme()
   const isDownloadLrc = useSettingValue('download.isDownloadLrc')
 
   const list = useMemo(() => {
@@ -44,17 +40,8 @@ export default memo(() => {
 
   return (
     <SubTitle title={t('setting_download_lyric_format')}>
-      <View style={styles.list}>
-        {list.map(({ id, name }) => <Item key={id} id={id} name={name} disabled={!isDownloadLrc} />)}
-      </View>
-      <Text style={styles.tip} size={12} color={theme['c-font-label']}>{t('setting_download_lyric_format_tip')}</Text>
+      {list.map(({ id, name }) => <Item key={id} id={id} name={name} disabled={!isDownloadLrc} />)}
+      <Text className="mt-1" variant="muted">{t('setting_download_lyric_format_tip')}</Text>
     </SubTitle>
   )
-})
-
-const styles = createStyle({
-  list: {},
-  tip: {
-    marginTop: 3,
-  },
 })

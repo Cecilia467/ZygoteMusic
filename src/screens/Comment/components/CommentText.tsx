@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { createStyle } from '@/utils/tools'
-import { ListText } from '@/components/OnlineList/ListPresentation'
+import { Text } from '@/components/ui/text'
 import { Button } from '@/components/ui/button'
 
 const TEXT_LIMIT = 160
@@ -35,15 +35,15 @@ export default memo(({ text }: { text: string }) => {
     length ? (
       <View>
         {
-          show ? <ListText selectable style={styles.text}>{text}</ListText>
-            : <ListText selectable style={styles.text}>{text.substring(0, length)} <ListText className="text-muted-foreground/70">……</ListText></ListText>
+          show ? <Text size={14} selectable style={styles.text}>{text}</Text>
+            : <Text size={14} selectable style={styles.text}>{text.substring(0, length)} <Text size={14} className="text-muted-foreground/70">……</Text></Text>
         }
-        <Button variant="outline" size="sm" className="mt-3 self-end rounded-none border-border/30 shadow-none" onPress={() => { setShow(!show) }}>
-          <ListText className="text-foreground">{show ? global.i18n.t('comment_hide_text') : global.i18n.t('comment_show_text')}</ListText>
+        <Button variant="outline" size="sm" className="mt-3 self-end" onPress={() => { setShow(!show) }}>
+          {show ? global.i18n.t('comment_hide_text') : global.i18n.t('comment_show_text')}
         </Button>
 
       </View>
-    ) : <ListText selectable style={styles.text}>{text}</ListText>
+    ) : <Text size={14} selectable style={styles.text}>{text}</Text>
   )
 })
 
@@ -51,9 +51,5 @@ const styles = createStyle({
   text: {
     marginTop: 5,
     lineHeight: 19,
-  },
-  toggle: {
-    marginTop: 15,
-    alignSelf: 'flex-end',
   },
 })

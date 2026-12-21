@@ -1,12 +1,11 @@
-import { useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, type FlatListProps, RefreshControl } from 'react-native'
+import { useRef, useState, forwardRef, useImperativeHandle } from 'react'
+import { FlatList, type FlatListProps } from 'react-native'
 
 // import { useMusicList } from '@/store/list/hook'
 import CommentFloor from './CommentFloor'
 import { createStyle } from '@/utils/tools'
-import { useTheme } from '@/store/theme/hook'
 import { type Comment } from '../utils'
-import { ListStatusFooter } from '@/components/OnlineList/ListPresentation'
+import { ListStatusFooter, useListRefresh } from '@/components/OnlineList/ListPresentation'
 
 type FlatListType = FlatListProps<Comment>
 
@@ -26,7 +25,6 @@ const List = forwardRef<ListType, ListProps>(({
   onLoadMore,
 }, ref) => {
   // const t = useI18n()
-  const theme = useTheme()
   const flatListRef = useRef<FlatList>(null)
   const [currentList, setList] = useState<Comment[]>([])
   const [status, setStatus] = useState<Status>('idle')
@@ -54,20 +52,16 @@ const List = forwardRef<ListType, ListProps>(({
 
   const getkey: FlatListType['keyExtractor'] = item => item.id
 
-  const refreshControl = useMemo(() => (
-    <RefreshControl
-      colors={[theme['c-primary']]}
-      progressBackgroundColor={theme['c-primary-background']}
-      refreshing={status == 'refreshing'}
-      onRefresh={onRefresh} />
-  ), [status, onRefresh, theme])
+  const refreshProps = useListRefresh(status, onRefresh)
   const footerComponent = <ListStatusFooter status={status} empty={!currentList.length} onRetry={onLoadMore} />
 
   return (
     <FlatList
       ref={flatListRef}
+      {...refreshProps}
+      overScrollMode="never"
+      bounces={false}
       style={styles.list}
-      className="bg-background"
       data={currentList}
       onEndReachedThreshold={0.5}
       // maxToRenderPerBatch={4}
@@ -77,10 +71,7 @@ const List = forwardRef<ListType, ListProps>(({
       // initialNumToRender={12}
       renderItem={renderItem}
       keyExtractor={getkey}
-      // onRefresh={onRefresh}
-      // refreshing={refreshing}
       onEndReached={handleLoadMore}
-      refreshControl={refreshControl}
       ListFooterComponent={footerComponent}
     />
   )

@@ -2,11 +2,11 @@ import { Alert } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 
 import { ALERT_DIALOG } from '@/navigation/screenNames'
-import themeState from '@/store/theme/state'
+import { colors } from '@/theme'
 import { getTopModalLayer, isModalLayerActive, subscribeModalLayer } from '@/utils/modalLayer'
 import { getLastPressPoint, type PressPoint } from '@/utils/pressPoint'
 
-export type AlertActionVariant = 'primary' | 'outline' | 'ghost'
+export type AlertActionVariant = 'default' | 'outline' | 'ghost'
 
 export interface AlertAction {
   text: string
@@ -140,7 +140,6 @@ const fallbackAlert = async(options: AlertOptions) => new Promise<string | undef
 })
 
 const showOverlayAlert = async(token: string, options: AlertOptions) => new Promise<string | undefined>((resolve) => {
-  const theme = themeState.theme
   resolvers.set(token, resolve)
   Navigation.showOverlay({
     component: {
@@ -156,11 +155,11 @@ const showOverlayAlert = async(token: string, options: AlertOptions) => new Prom
         statusBar: {
           drawBehind: true,
           visible: true,
-          style: theme.isDark ? 'light' : 'dark',
+          style: 'light',
           backgroundColor: 'transparent',
         },
         navigationBar: {
-          backgroundColor: theme['c-content-background'],
+          backgroundColor: colors['c-content-background'],
         },
       },
     },

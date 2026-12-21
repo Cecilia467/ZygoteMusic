@@ -1,13 +1,12 @@
 import { useState, useRef, useCallback, useMemo, forwardRef, useImperativeHandle } from 'react'
-import { Animated, View, TouchableOpacity } from 'react-native'
+import { Animated, View } from 'react-native'
 
-import Text from '@/components/common/Text'
-import Input, { type InputType } from '@/components/common/Input'
+import { Button } from '@/components/ui/button'
+import { Input, type InputType } from '@/components/ui/input'
 
-import { useTheme } from '@/store/theme/hook'
+import { Row } from '@/components/ui/row'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
-import { BorderWidths } from '@/theme'
 
 interface SearchInputProps {
   onSearch: (keywork: string) => void
@@ -25,6 +24,7 @@ const SearchInput = forwardRef<SearchInputType, SearchInputProps>(({ onSearch },
 
   return (
     <Input
+      variant="inline"
       onChangeText={handleChangeText}
       placeholder={t('search__welcome')}
       value={text}
@@ -54,8 +54,6 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
   const animFade = useRef(new Animated.Value(0)).current
   const animTranslateY = useRef(new Animated.Value(0)).current
   const searchInputRef = useRef<SearchInputType>(null)
-
-  const theme = useTheme()
 
   useImperativeHandle(ref, () => ({
     show() {
@@ -117,26 +115,24 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
 
   const animaStyle = useMemo(() => ({
     ...styles.container,
-    // backgroundColor: theme['c-content-background'],
-    borderBottomColor: theme['c-border-background'],
     opacity: animFade, // Bind opacity to animated value
     transform: [
       { translateY: animTranslateY },
     ],
-  }), [animFade, animTranslateY, theme])
+  }), [animFade, animTranslateY])
 
   const component = useMemo(() => {
     return (
       <Animated.View style={animaStyle}>
-        <View style={styles.content}>
-          <SearchInput ref={searchInputRef} onSearch={onSearch} />
-        </View>
-        <TouchableOpacity onPress={onExitSearch} style={styles.btn}>
-          <Text size={14} color={theme['c-font']}>{t('list_select_cancel')}</Text>
-        </TouchableOpacity>
+        <Row className="flex-1 flex-row pl-2.5">
+          <View className="flex-1 flex-row">
+            <SearchInput ref={searchInputRef} onSearch={onSearch} />
+          </View>
+          <Button variant="ghost" size="sm" className="h-full px-3" onPress={onExitSearch}>{t('list_select_cancel')}</Button>
+        </Row>
       </Animated.View>
     )
-  }, [animaStyle, onSearch, onExitSearch, theme, t])
+  }, [animaStyle, onSearch, onExitSearch, t])
 
   return !visible && animatePlayed ? null : component
 })
@@ -149,20 +145,8 @@ const styles = createStyle({
     top: 0,
     width: '100%',
     height: '100%',
-    flexDirection: 'row',
-    paddingLeft: 10,
-    borderBottomWidth: BorderWidths.normal,
-  },
-  content: {
-    flexDirection: 'row',
-    flex: 1,
   },
   input: {
     height: '100%',
-  },
-  btn: {
-    paddingHorizontal: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 })

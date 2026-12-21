@@ -1,146 +1,79 @@
-import { useRef, useState, useCallback, useMemo, forwardRef, useImperativeHandle, type Ref, type JSX } from 'react'
-import { StyleSheet, View, Animated } from 'react-native'
-// import PropTypes from 'prop-types'
-// import { AppColors } from '@/theme'
+import { useRef, useState, useEffect, useImperativeHandle, type Ref } from 'react'
+import { StyleSheet, View, Animated, FlatList, type FlatListProps } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
-import List, { type ItemT, type ListProps, type ListType } from './List'
-// import InsetShadow from 'react-native-inset-shadow'
+import { Backdrop } from '@/components/ui/backdrop'
 
-export interface SearchTipListProps<T> extends ListProps<T> {
+type TipListKeys = 'renderItem' | 'maxToRenderPerBatch' | 'windowSize' | 'initialNumToRender' | 'keyExtractor' | 'getItemLayout' | 'keyboardShouldPersistTaps'
+
+export interface SearchTipListProps<T> extends Pick<FlatListProps<T>, TipListKeys> {
   onPressBg?: () => void
+  ref?: Ref<SearchTipListType<T>>
 }
 export interface SearchTipListType<T> {
   setList: (list: T[]) => void
   setHeight: (height: number) => void
 }
 
-const noop = () => {}
-
-const Component = <T extends ItemT<T>>({ onPressBg = noop, ...props }: SearchTipListProps<T>, ref: Ref<SearchTipListType<T>>) => {
+export default function SearchTipList<T>({ ref, onPressBg, ...props }: SearchTipListProps<T>) {
   const theme = useTheme()
-  const translateY = useRef(new Animated.Value(0)).current
-  const scaleY = useRef(new Animated.Value(0)).current
-  const [visible, setVisible] = useState(false)
-  const [animatePlayed, setAnimatPlayed] = useState(true)
-  const listRef = useRef<ListType<T>>(null)
-  const prevListRef = useRef<T[]>([])
-  const heightRef = useRef(0)
+  const progress = useRef(new Animated.Value(0)).current
+  const [items, setItems] = useState<T[]>([])
+  const [closing, setClosing] = useState(false)
+  const [height, setHeight] = useState(0)
+  const visible = items.length > 0 && height > 0
 
   useImperativeHandle(ref, () => ({
     setList(list) {
-      if (prevListRef.current.length) {
-        if (!list.length) handleHide()
-      } else if (list.length) handleShow()
-      prevListRef.current = list
-      requestAnimationFrame(() => {
-        listRef.current?.setList(list)
-      })
+      setClosing(!list.length)
+      if (list.length) setItems(list)
     },
-    setHeight(height) {
-      heightRef.current = height
-    },
-  }))
+    setHeight,
+  }), [])
 
-
-  const handleShow = useCallback(() => {
-    // console.log('handleShow', height, visible)
-    if (!heightRef.current) return
-    setVisible(true)
-    setAnimatPlayed(false)
-    requestAnimationFrame(() => {
-      translateY.setValue(-heightRef.current / 2)
-      scaleY.setValue(0)
-
-      Animated.parallel([
-      // Animated.timing(fade, {
-      //   toValue: 1,
-      //   duration: 300,
-      //   useNativeDriver: true,
-      // }),
-        Animated.timing(translateY, {
-          toValue: 0,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-        Animated.timing(scaleY, {
-          toValue: 1,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setAnimatPlayed(true)
-      })
+  useEffect(() => {
+    if (!visible) return
+    const animation = Animated.timing(progress, {
+      toValue: closing ? 0 : 1,
+      duration: 300,
+      useNativeDriver: true,
     })
-  }, [translateY, scaleY])
-
-  const handleHide = useCallback(() => {
-    setAnimatPlayed(false)
-    Animated.parallel([
-      // Animated.timing(fade, {
-      //   toValue: 0,
-      //   duration: 200,
-      //   useNativeDriver: true,
-      // }),
-      Animated.timing(translateY, {
-        toValue: -heightRef.current / 2,
-        duration: 300,
-        useNativeDriver: true,
-      }),
-      Animated.timing(scaleY, {
-        toValue: 0,
-        duration: 300,
-        useNativeDriver: true,
-      }),
-    ]).start((finished) => {
-      // console.log(finished)
-      if (!finished) return
-      setVisible(false)
-      setAnimatPlayed(true)
+    animation.start(({ finished }) => {
+      if (finished && closing) setItems([])
     })
-  }, [translateY, scaleY])
+    return () => { animation.stop() }
+  }, [closing, progress, visible])
 
-
-  const component = useMemo(() => (
-    <Animated.View
-      style={{
-        ...styles.anima,
-        transform: [
-          { translateY },
-          { scaleY },
-        ],
-      }}>
-      <View style={{ ...styles.container, backgroundColor: theme['c-content-background'], borderBottomColor: theme['c-border-background'] }}>
-        <List ref={listRef} {...props} />
-      </View>
-      <View style={styles.blank} onTouchStart={onPressBg}></View>
-    </Animated.View>
-  ), [onPressBg, props, scaleY, theme, translateY])
-
-  return !visible && animatePlayed ? null : component
+  if (!visible) return null
+  return (
+    <View style={styles.overlay} pointerEvents={closing ? 'none' : 'auto'}>
+      <Backdrop opacity={progress} onDismiss={onPressBg} />
+      <Animated.View style={[styles.container, {
+        transformOrigin: 'top',
+        transform: [{ scaleY: progress }],
+        backgroundColor: theme['c-panel'],
+        borderBottomColor: theme['c-border-background'],
+      }]}>
+        <FlatList
+          removeClippedSubviews
+          keyboardShouldPersistTaps="always"
+          {...props}
+          overScrollMode="never"
+          bounces={false}
+          data={items}
+        />
+      </Animated.View>
+    </View>
+  )
 }
 
-export default forwardRef(Component) as
-  <T,>(p: SearchTipListProps<T> & { ref?: Ref<SearchTipListType<T>> }) => JSX.Element | null
-
 const styles = StyleSheet.create({
-  anima: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    height: '100%',
-    width: '100%',
+  overlay: {
+    ...StyleSheet.absoluteFill,
     zIndex: 10,
   },
   container: {
     flex: 0,
-    // flexGrow: 0,
     borderBottomWidth: 1,
     maxHeight: '80%',
-  },
-  blank: {
-    flex: 1,
-    flexGrow: 1,
-    // backgroundColor: 'transparent',
-    // backgroundColor: 'rgba(0,0,0,0.2)',
   },
 })

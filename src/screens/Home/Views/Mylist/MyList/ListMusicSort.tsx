@@ -1,10 +1,10 @@
 import { useRef, useImperativeHandle, forwardRef, useState } from 'react'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
 import { View } from 'react-native'
 import { createStyle } from '@/utils/tools'
 import { useI18n } from '@/lang'
-import CheckBox from '@/components/common/CheckBox'
+import { CheckBox } from '@/components/ui/checkbox'
 import { getListMusics, setFetchingListStatus, updateListMusicPosition } from '@/core/list'
 import { sortListMusicInfo } from './utils'
 
@@ -168,5 +168,4 @@ const styles = createStyle({
     flexWrap: 'wrap',
   },
 })
-
 

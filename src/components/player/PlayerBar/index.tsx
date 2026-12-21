@@ -15,7 +15,7 @@ export default memo(({ isHome = false }: { isHome?: boolean }) => {
   if (autoHidePlayBar && keyboardShown) return null
 
   return (
-    <View className="w-full bg-background">
+    <View className="w-full bg-panel">
       <Separator />
       <View className="flex-row items-center gap-3 px-4 py-2">
         <Pic isHome={isHome} />

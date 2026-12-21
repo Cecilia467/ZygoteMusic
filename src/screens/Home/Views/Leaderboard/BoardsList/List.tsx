@@ -44,7 +44,7 @@ export default forwardRef<ListType, ListProps>(({ onBoundChange, onShowMenu }, r
   }
 
   return (
-    <ScrollView className="bg-background" style={styles.scrollView} keyboardShouldPersistTaps={'always'}>
+    <ScrollView overScrollMode="never" bounces={false} style={styles.scrollView} keyboardShouldPersistTaps={'always'}>
       <View>
         {
           list.length ? list.map((item, index) => {
@@ -72,4 +72,3 @@ const styles = createStyle({
     flexShrink: 1,
   },
 })
-

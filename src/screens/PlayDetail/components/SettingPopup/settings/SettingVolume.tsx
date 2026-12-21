@@ -1,10 +1,9 @@
 import { useState } from 'react'
 
 import { View } from 'react-native'
-import { useTheme } from '@/store/theme/hook'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
 import { useSettingValue } from '@/store/setting/hook'
-import Slider, { type SliderProps } from '@/components/common/Slider'
+import { Slider, type SliderProps } from '@/components/ui/slider'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import styles from './style'
@@ -12,7 +11,6 @@ import { setVolume } from '@/plugins/player'
 
 
 const Volume = () => {
-  const theme = useTheme()
   const volume = Math.trunc(useSettingValue('player.volume') * 100)
   const [sliderSize, setSliderSize] = useState(volume)
   const [isSliding, setSliding] = useState(false)
@@ -35,10 +33,11 @@ const Volume = () => {
 
   return (
     <View style={styles.container}>
-      <Text>{t('play_detail_setting_volume')}</Text>
+      <Text size={15}>{t('play_detail_setting_volume')}</Text>
       <View style={styles.content}>
-        <Text style={styles.label} color={theme['c-font-label']}>{isSliding ? sliderSize : volume}</Text>
+        <Text size={15} style={styles.label} className="text-muted-foreground">{isSliding ? sliderSize : volume}</Text>
         <Slider
+          accessibilityLabel={t('play_detail_setting_volume')}
           minimumValue={0}
           maximumValue={100}
           onSlidingComplete={handleSlidingComplete}

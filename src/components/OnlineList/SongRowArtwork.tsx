@@ -6,7 +6,7 @@ import Image from '@/components/common/Image'
 import { getPicUrl } from '@/core/music/online'
 import { temporaryDirectoryPath } from '@/utils/fs'
 import { scaleSizeH } from '@/utils/pixelRatio'
-import { ListIcon } from './ListPresentation'
+import { Icon } from '@/components/ui/icon'
 import { useCanLoadArtwork } from './ArtworkVisibility'
 
 const MAX_ARTWORK_LOOKUPS = 4
@@ -78,7 +78,7 @@ export default memo(function SongRowArtwork({ item, isPlaying, visibilityKey = i
   const savedUrl = resolved?.key === artworkKey ? resolved.url : null
   const canLoad = useCanLoadArtwork(visibilityKey, savedUrl != null)
   const edge = scaleSizeH(34)
-  const imageStyle = useMemo(() => ({ width: edge, height: edge, borderRadius: 0 }), [edge])
+  const imageStyle = useMemo(() => ({ width: edge, height: edge, opacity: isPlaying ? 0.25 : 1 }), [edge, isPlaying])
 
   useEffect(() => {
     if (!canLoad || savedUrl) return
@@ -102,10 +102,10 @@ export default memo(function SongRowArtwork({ item, isPlaying, visibilityKey = i
   const url = savedUrl ?? (canLoad ? knownUrl : null)
   return (
     <View className="ml-3 shrink-0 overflow-hidden" pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      {canLoad || url ? <Image url={url} style={imageStyle} thumbnailSize={edge} /> : <View className="bg-muted" style={imageStyle} />}
+      {canLoad || url ? <Image url={url} style={imageStyle} thumbnailSize={edge} /> : <View className="border border-border" style={imageStyle} />}
       {isPlaying ? (
-        <View className="absolute inset-0 items-center justify-center bg-foreground/70">
-          <ListIcon name="play-outline" size={16} inverse />
+        <View className="absolute inset-0 items-center justify-center border border-foreground">
+          <Icon name="play-outline" size={16} />
         </View>
       ) : null}
     </View>

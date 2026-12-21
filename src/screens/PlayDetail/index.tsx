@@ -16,8 +16,8 @@ export default function PlayDetail({ componentId }: { componentId: string }) {
   }, [componentId])
 
   return (
-    <PageContent>
-      <View className="flex-1 bg-background">
+    <PageContent componentId={componentId}>
+      <View className="flex-1">
         <StatusBar />
         {isHorizontalMode ? <Horizontal componentId={componentId} /> : <Vertical componentId={componentId} />}
       </View>

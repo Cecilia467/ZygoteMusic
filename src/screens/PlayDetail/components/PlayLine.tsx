@@ -5,8 +5,6 @@ import PlayerIconButton from './PlayerIconButton'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import { type Lines } from 'lrc-file-parser'
-import { useTheme } from '@/store/theme/hook'
-import { BorderWidths } from '@/theme'
 import { formatPlayTime2 } from '@/utils'
 
 
@@ -24,7 +22,6 @@ export interface PlayLineProps {
 const ANIMATION_DURATION = 300
 
 export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => {
-  const theme = useTheme()
   const t = useI18n()
   const [scrollInfo, setScrollInfo] = useState<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
   const [listLayoutInfo, setListLayoutInfo] = useState<{ spaceHeight: number, lineHeights: number[] }>({ spaceHeight: 0, lineHeights: [] })
@@ -86,8 +83,8 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
     <Animated.View pointerEvents="box-none" style={{ ...styles.playLine, opacity: opsAnim }}>
       <Text className="px-1 text-xs tabular-nums" style={styles.label}>{timeLabel}</Text>
       <View pointerEvents="box-none" style={styles.lineContent}>
-        <View pointerEvents="none" style={{ ...styles.line, borderBottomColor: theme['c-border-background'] }} />
-        <PlayerIconButton icon="play" label={t('play')} width={34} height={34} size={16} onPress={handlePlayLine} />
+        <View pointerEvents="none" className="ml-[30px] flex-1 border-b border-dashed border-border" />
+        <PlayerIconButton icon="play" label={t('play')} size={16} onPress={handlePlayLine} />
       </View>
     </Animated.View>
   )
@@ -114,11 +111,5 @@ const styles = createStyle({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-  },
-  line: {
-    marginLeft: 30,
-    borderBottomWidth: BorderWidths.normal2,
-    borderStyle: 'dashed',
-    flex: 1,
   },
 })

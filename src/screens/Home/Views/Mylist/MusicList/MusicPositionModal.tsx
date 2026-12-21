@@ -2,9 +2,8 @@ import { useState, useRef, useImperativeHandle, forwardRef } from 'react'
 import { View } from 'react-native'
 
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
-import Text from '@/components/common/Text'
-import Input, { type InputType } from '@/components/common/Input'
-import { useTheme } from '@/store/theme/hook'
+import { Text } from '@/components/ui/text'
+import { Input, type InputType } from '@/components/ui/input'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 
@@ -33,7 +32,6 @@ interface PositionInputType {
   focus: () => void
 }
 const PositionInput = forwardRef<PositionInputType, {}>((props, ref) => {
-  const theme = useTheme()
   const t = useI18n()
   const [text, setText] = useState('')
   const inputRef = useRef<InputType>(null)
@@ -56,7 +54,7 @@ const PositionInput = forwardRef<PositionInputType, {}>((props, ref) => {
       value={text}
       onChangeText={setText}
       ref={inputRef}
-      style={{ ...styles.input, backgroundColor: theme['c-primary-input-background'] }}
+      style={styles.input}
     />
   )
 })
@@ -151,25 +149,5 @@ const styles = createStyle({
     flexGrow: 1,
     flexShrink: 1,
     minWidth: 260,
-    borderRadius: 0,
-    // paddingTop: 2,
-    // paddingBottom: 2,
   },
-
-  // tagTypeList: {
-  //   flexDirection: 'row',
-  //   flexWrap: 'wrap',
-  // },
-  // tagButton: {
-  //   // marginRight: 10,
-  //   borderRadius: 0,
-  //   marginRight: 10,
-  //   marginBottom: 10,
-  // },
-  // tagButtonText: {
-  //   paddingLeft: 12,
-  //   paddingRight: 12,
-  //   paddingTop: 8,
-  //   paddingBottom: 8,
-  // },
 })

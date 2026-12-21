@@ -1,13 +1,11 @@
 import { memo, useState, useEffect } from 'react'
-import { StyleSheet, View } from 'react-native'
-
-// import { gzip, ungzip } from 'pako'
+import { View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
-import Button from '../../components/Button'
+import { Button } from '@/components/ui/button'
 import { toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
 import { clearLyric, clearOtherSource, getMetaCache } from '@/utils/data'
 
 export default memo(() => {
@@ -16,7 +14,6 @@ export default memo(() => {
   const [lyricCleaning, setLyricCleaning] = useState(false)
   const [cacheInfo, setCacheInfo] = useState<{
     otherSourceKeys: null | string[]
-    // musicUrlKeys: null | string[]
     lyricKeys: null | string[]
   }>({ otherSourceKeys: null, lyricKeys: null })
 
@@ -54,30 +51,13 @@ export default memo(() => {
   }, [])
 
   return (
-    <>
-      <SubTitle title={t('setting__other_meta_cache')}>
-        <View style={styles.cacheSize}>
-          <Text>{cacheInfo.otherSourceKeys == null ? t('setting_other_cache_getting') : `${t('setting__other_other_source_label')}${cacheInfo.otherSourceKeys.length}`}</Text>
-          {/* <Text>{cacheInfo.musicUrlKeys == null ? t('setting_other_cache_getting') : `${t('setting__other_music_url_label')}${cacheInfo.musicUrlKeys.length}`}</Text> */}
-          <Text>{cacheInfo.lyricKeys == null ? t('setting_other_cache_getting') : `${t('setting__other_lyric_raw_label')}${cacheInfo.lyricKeys.length}`}</Text>
-        </View>
-        <View style={styles.clearBtn}>
-          <Button disabled={otherSourceCleaning} onPress={handleCleanOtherSourceCache}>{t('setting__other_other_source_clear_btn')}</Button>
-          {/* <Button disabled={cleaning} onPress={handleCleanMusicUrlCache}>{t('setting__other_music_url_clear_btn')}</Button> */}
-          <Button disabled={lyricCleaning} onPress={handleCleanLyricKeysCache}>{t('setting__other_lyric_raw_clear_btn')}</Button>
-        </View>
-      </SubTitle>
-    </>
+    <SubTitle title={t('setting__other_meta_cache')}>
+      <Text>{cacheInfo.otherSourceKeys == null ? t('setting_other_cache_getting') : `${t('setting__other_other_source_label')}${cacheInfo.otherSourceKeys.length}`}</Text>
+      <Text>{cacheInfo.lyricKeys == null ? t('setting_other_cache_getting') : `${t('setting__other_lyric_raw_label')}${cacheInfo.lyricKeys.length}`}</Text>
+      <View className="mt-2 flex-row flex-wrap gap-2">
+        <Button size="auto" disabled={otherSourceCleaning} onPress={handleCleanOtherSourceCache}>{t('setting__other_other_source_clear_btn')}</Button>
+        <Button size="auto" disabled={lyricCleaning} onPress={handleCleanLyricKeysCache}>{t('setting__other_lyric_raw_clear_btn')}</Button>
+      </View>
+    </SubTitle>
   )
-})
-
-const styles = StyleSheet.create({
-  cacheSize: {
-    marginBottom: 5,
-  },
-  clearBtn: {
-    gap: 5,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
 })

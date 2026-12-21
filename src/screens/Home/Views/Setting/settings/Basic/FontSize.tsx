@@ -7,9 +7,8 @@ import CheckBoxItem from '../../components/CheckBoxItem'
 import { useI18n } from '@/lang'
 import { setFontSize } from '@/core/common'
 import { useFontSize } from '@/store/common/hook'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
 import { getTextSize } from '@/utils/pixelRatio'
-import { useTheme } from '@/store/theme/hook'
 
 const LIST = [
   {
@@ -49,9 +48,8 @@ const useActive = (size: SIZE_TYPE) => {
 const SizeText = () => {
   const size = getTextSize(14) * useFontSize()
   const t = useI18n()
-  const theme = useTheme()
 
-  return <Text style={{ fontSize: size }} color={theme['c-primary']}>{t('setting_basic_font_size_preview')}</Text>
+  return <Text style={{ fontSize: size }}>{t('setting_basic_font_size_preview')}</Text>
 }
 
 const Item = ({ size, label }: {

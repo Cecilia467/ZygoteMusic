@@ -4,7 +4,7 @@ import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { ActivityIndicator, StyleSheet, type ActivityIndicatorProps } from 'react-native'
 import { setSpText } from '@/utils/pixelRatio'
-import Text from './Text'
+import { Text } from '@/components/ui/text'
 
 export interface LoadingProps extends Omit<ActivityIndicatorProps, 'size'> {
   size?: number

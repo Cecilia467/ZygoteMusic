@@ -1,7 +1,11 @@
-import { ListBadge, ListRowAction, ListText } from '@/components/OnlineList/ListPresentation'
+import { ListRowAction } from '@/components/OnlineList/ListPresentation'
+import { Badge } from '@/components/ui/badge'
+import { Text } from '@/components/ui/text'
+import { Button, type ButtonRef } from '@/components/ui/button'
+import { Row } from '@/components/ui/row'
 import SongRowArtwork from '@/components/OnlineList/SongRowArtwork'
-import { useRef, type ComponentRef } from 'react'
-import { Pressable, View, type DimensionValue, type TouchableOpacity } from 'react-native'
+import { useRef } from 'react'
+import { View, type DimensionValue } from 'react-native'
 
 import { sizeFormate } from '@/utils/common'
 import { scaleSizeH } from '@/utils/pixelRatio'
@@ -26,7 +30,7 @@ export default ({ item, isPlaying, onPlay, onShowMenu }: Props) => {
     ? (item.total > 0 ? sizeFormate(item.total) : `${Math.round(item.progress)}%`)
     : `${item.progress.toFixed(item.progress == 100 ? 0 : 2)}%`
 
-  const moreButtonRef = useRef<ComponentRef<typeof TouchableOpacity>>(null)
+  const moreButtonRef = useRef<ButtonRef>(null)
   const handleShowMenu = () => {
     if (moreButtonRef.current?.measure) {
       moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
@@ -35,33 +39,36 @@ export default ({ item, isPlaying, onPlay, onShowMenu }: Props) => {
     }
   }
 
-  const handleMainPress = () => {
-    if (isComplate) onPlay(item)
-  }
+  const contentClass = 'h-full min-w-0 flex-1 flex-row items-center gap-2 pr-2'
+  const content = (
+    <>
+      <SongRowArtwork item={musicInfo} visibilityKey={item.id} isPlaying={isPlaying} />
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text className="font-semibold" size={14} numberOfLines={1}>{musicInfo.name}</Text>
+        <View className="flex-row items-center gap-1.5">
+          <Badge>{item.metadata.quality.toUpperCase()}</Badge>
+          <Text className="shrink text-muted-foreground/75" size={12} numberOfLines={1}>
+            <Text size={12} className="font-semibold">{item.statusText}</Text>
+            {item.speed ? ` · ${item.speed}` : ''}
+            {musicInfo.singer ? ` · ${musicInfo.singer}` : ''}
+          </Text>
+        </View>
+      </View>
+      <Text className="tabular-nums text-muted-foreground/75" size={12} numberOfLines={1}>{progressText}</Text>
+    </>
+  )
 
   return (
-    <View className={`flex-row items-center border-b border-border/20 ${isPlaying ? 'bg-foreground/10' : ''}`} style={{ height: itemHeight }}>
-      <Pressable className="h-full min-w-0 flex-1 flex-row items-center gap-2 pr-2" accessibilityRole={isComplate ? 'button' : undefined} disabled={!isComplate} onPress={handleMainPress}>
-        <SongRowArtwork item={musicInfo} visibilityKey={item.id} isPlaying={isPlaying} />
-        <View className="min-w-0 flex-1 gap-0.5">
-          <ListText className="font-semibold" numberOfLines={1}>{musicInfo.name}</ListText>
-          <View className="flex-row items-center gap-1.5">
-            <ListBadge>{item.metadata.quality.toUpperCase()}</ListBadge>
-            <ListText className="shrink text-muted-foreground/75" size={12} numberOfLines={1}>
-              <ListText size={12} className="font-semibold">{item.statusText}</ListText>
-              {item.speed ? ` · ${item.speed}` : ''}
-              {musicInfo.singer ? ` · ${musicInfo.singer}` : ''}
-            </ListText>
-          </View>
-        </View>
-        <ListText className="tabular-nums text-muted-foreground/75" size={12} numberOfLines={1}>{progressText}</ListText>
-      </Pressable>
+    <Row className="flex-row items-center" selected={isPlaying} style={{ height: itemHeight }}>
+      {isComplate
+        ? <Button variant="plain" className={contentClass} onPress={() => { onPlay(item) }}>{content}</Button>
+        : <View className={contentClass}>{content}</View>}
       <ListRowAction onPress={handleShowMenu} ref={moreButtonRef} />
       {!isComplate ? (
         <View pointerEvents="none" className="absolute inset-x-0 bottom-0 h-0.5 bg-foreground/15">
           <View className="h-full bg-foreground" style={{ width: progressWidth }} />
         </View>
       ) : null}
-    </View>
+    </Row>
   )
 }

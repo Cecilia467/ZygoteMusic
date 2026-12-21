@@ -1,15 +1,13 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react'
-import { TouchableOpacity } from 'react-native'
 import { Button } from '@/components/ui/button'
-
-import { BorderWidths } from '@/theme'
-import { useTheme } from '@/store/theme/hook'
+import { Row } from '@/components/ui/row'
+import { Icon } from '@/components/ui/icon'
+import { Text } from '@/components/ui/text'
 import { useActiveListId, useListFetching } from '@/store/list/hook'
 import listState from '@/store/list/state'
 import { createStyle } from '@/utils/tools'
 import { getListPrevSelectId } from '@/utils/data'
 import { setActiveList } from '@/core/list'
-import { ListIcon, ListText } from '@/components/OnlineList/ListPresentation'
 import { LIST_IDS } from '@/config/constant'
 import Loading from '@/components/common/Loading'
 import { useSettingValue } from '@/store/setting/hook'
@@ -23,7 +21,6 @@ export interface ActiveListType {
 }
 
 export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, onScrollToTop }, ref) => {
-  const theme = useTheme()
   const currentListId = useActiveListId()
   const fetching = useListFetching(currentListId)
   const langId = useSettingValue('common.langId')
@@ -59,49 +56,23 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
   }, [])
 
   return (
-    <TouchableOpacity onPress={showList} onLongPress={onScrollToTop} style={{ ...styles.currentList, opacity: visibleBar ? 1 : 0, borderBottomColor: theme['c-border-background'] }}>
-      <ListIcon style={styles.currentListIcon} name="chevron-right" size={12} />
-      { fetching ? <Loading color={theme['c-button-font']} style={styles.loading} /> : null }
-      <ListText className="font-semibold" style={styles.currentListText} numberOfLines={1}>{currentListName}</ListText>
-      <Button variant="ghost" size="icon" className="h-full w-11 rounded-none border-l border-border/20" accessibilityLabel={global.i18n.t('nav_search')} onPress={onShowSearchBar}>
-        <ListIcon name="search-2" />
+    <Row className="flex-row items-center" pointerEvents={visibleBar ? 'auto' : 'none'} style={{ ...styles.currentList, opacity: visibleBar ? 1 : 0 }}>
+      <Button variant="ghost" size={null} className="h-full min-w-0 flex-1 px-2" onPress={showList} onLongPress={onScrollToTop}>
+        <Icon name="chevron-right" size={12} />
+        {fetching ? <Loading /> : null}
+        <Text size={14} className="flex-1 font-semibold" numberOfLines={1}>{currentListName}</Text>
       </Button>
-    </TouchableOpacity>
+      <Button variant="ghost" size="icon" className="h-full w-11" accessibilityLabel={global.i18n.t('nav_search')} onPress={onShowSearchBar}>
+        <Icon name="search-2" />
+      </Button>
+    </Row>
   )
 })
 
 
 const styles = createStyle({
   currentList: {
-    flexDirection: 'row',
     paddingRight: 2,
     height: 36,
-    alignItems: 'center',
-    borderBottomWidth: BorderWidths.normal,
-    // backgroundColor: 'rgba(0,0,0,0.2)',
-  },
-  currentListIcon: {
-    paddingLeft: 8,
-    paddingRight: 10,
-    // paddingTop: 10,
-    // paddingBottom: 0,
-  },
-  currentListText: {
-    flex: 1,
-    // minWidth: 70,
-    // paddingLeft: 10,
-    paddingRight: 10,
-    // paddingTop: 10,
-    // paddingBottom: 10,
-  },
-  loading: {
-    marginRight: 5,
-  },
-  currentListBtns: {
-    width: 46,
-    justifyContent: 'center',
-    alignItems: 'center',
-    height: '100%',
-    // backgroundColor: 'rgba(0,0,0,0.2)',
   },
 })

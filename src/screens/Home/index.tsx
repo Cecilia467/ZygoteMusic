@@ -45,7 +45,7 @@ export default ({ componentId }: Props) => {
 
   return (
     <>
-      <PageContent>
+      <PageContent componentId={componentId}>
         <Header activeId={activeId} />
         <View style={{ flex: 1, overflow: 'hidden' }}>
           <HomePage activeId={activeId} />

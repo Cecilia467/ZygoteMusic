@@ -1,4 +1,4 @@
-import { Pressable } from 'react-native'
+import { Button } from '@/components/ui/button'
 import { navigations } from '@/navigation'
 import { usePlayerMusicInfo } from '@/store/player/hook'
 import { useSettingValue } from '@/store/setting/hook'
@@ -30,8 +30,8 @@ export default function Title() {
   const placeholder = !musicInfo.id
 
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title || t('player_no_music')} className="active:opacity-60" onLongPress={handleLongPress} onPress={handlePress}>
+    <Button variant="plain" accessibilityLabel={title || t('player_no_music')} onLongPress={handleLongPress} onPress={handlePress}>
       <Text className={placeholder ? 'text-sm font-semibold leading-5 text-muted-foreground' : 'text-sm font-semibold leading-5 text-foreground'} numberOfLines={1}>{title || t('player_no_music')}</Text>
-    </Pressable>
+    </Button>
   )
 }

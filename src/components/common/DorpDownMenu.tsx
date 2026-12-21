@@ -2,12 +2,14 @@ import { useRef } from 'react'
 // import { View } from 'react-native'
 
 import Menu, { type MenuType, type MenuProps, type Menus } from './Menu'
-import Button, { type BtnType, type BtnProps } from './Button'
+import { Button, type ButtonRef, type ButtonProps } from '@/components/ui/button'
 // import { useLayout } from '@/utils/hooks'
 
 export interface DorpDownMenuProps<T extends Menus> extends Omit<MenuProps<T>, 'width'> {
   children: React.ReactNode
-  btnStyle?: BtnProps['style']
+  btnStyle?: ButtonProps['style']
+  variant?: ButtonProps['variant']
+  size?: ButtonProps['size']
 }
 
 export default <T extends Menus>({
@@ -19,8 +21,10 @@ export default <T extends Menus>({
   children,
   activeId,
   btnStyle,
+  variant = 'ghost',
+  size = null,
 }: DorpDownMenuProps<T>) => {
-  const buttonRef = useRef<BtnType>(null)
+  const buttonRef = useRef<ButtonRef>(null)
   const menuRef = useRef<MenuType>(null)
 
   const showMenu = () => {
@@ -34,8 +38,10 @@ export default <T extends Menus>({
   }
 
   return (
-    <Button style={btnStyle} ref={buttonRef} disabled={!menus.length} onPress={showMenu}>
-      {children}
+    <>
+      <Button variant={variant} size={size} style={btnStyle} ref={buttonRef} disabled={!menus.length} onPress={showMenu}>
+        {children}
+      </Button>
       <Menu
         ref={menuRef}
         menus={menus}
@@ -45,6 +51,6 @@ export default <T extends Menus>({
         height={height}
         activeId={activeId}
       />
-    </Button>
+    </>
   )
 }

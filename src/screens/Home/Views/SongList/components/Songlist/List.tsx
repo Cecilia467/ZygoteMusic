@@ -1,11 +1,10 @@
-import { useRef, useState, useMemo, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, View, RefreshControl, type FlatListProps } from 'react-native'
+import { useRef, useState, forwardRef, useImperativeHandle } from 'react'
+import { FlatList, View, type FlatListProps } from 'react-native'
 
 import ListItem from './ListItem'
 import { type ListInfoItem } from '@/store/songlist/state'
-import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
-import { ListStatusFooter } from '@/components/OnlineList/ListPresentation'
+import { ListStatusFooter, useListRefresh } from '@/components/OnlineList/ListPresentation'
 
 type FlatListType = FlatListProps<ListInfoItem>
 
@@ -26,7 +25,6 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
   const [currentList, setList] = useState<ListInfoItem[]>([])
   const [showSource, setShowSource] = useState(false)
   const [status, setStatus] = useState<Status>('idle')
-  const theme = useTheme()
 
   useImperativeHandle(ref, () => ({
     setList(list, showSource = false) {
@@ -52,13 +50,7 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
     />
   )
   const getkey: FlatListType['keyExtractor'] = item => item.id
-  const refreshControl = useMemo(() => (
-    <RefreshControl
-      colors={[theme['c-primary']]}
-      progressBackgroundColor={theme['c-primary-background']}
-      refreshing={status == 'refreshing'}
-      onRefresh={onRefresh} />
-  ), [status, onRefresh, theme])
+  const refreshProps = useListRefresh(status, onRefresh)
   const footerComponent = <ListStatusFooter status={status} empty={!currentList.length} onRetry={onLoadMore} />
   const emptyComponent = currentList.length === 0 && status !== 'loading' && status !== 'refreshing' ? <ListStatusFooter status="end" empty onRetry={onLoadMore} /> : undefined
 
@@ -66,8 +58,10 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
     <View style={styles.container}>
       <FlatList
         ref={flatListRef}
+        {...refreshProps}
+        overScrollMode="never"
+        bounces={false}
         style={styles.list}
-        className="bg-background"
         data={currentList}
         ListEmptyComponent={emptyComponent}
         maxToRenderPerBatch={8}
@@ -77,7 +71,6 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
         keyExtractor={getkey}
         onEndReachedThreshold={0.6}
         onEndReached={handleLoadMore}
-        refreshControl={refreshControl}
         ListFooterComponent={footerComponent}
       />
     </View>

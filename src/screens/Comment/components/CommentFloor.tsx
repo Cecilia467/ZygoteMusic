@@ -1,11 +1,11 @@
 import { memo, useState, useMemo, useCallback } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { BorderWidths } from '@/theme'
-import { Icon } from '@/components/common/Icon'
+import { Row } from '@/components/ui/row'
+import { Icon } from '@/components/ui/icon'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { type Comment } from '../utils'
-import { ListText } from '@/components/OnlineList/ListPresentation'
+import { Text } from '@/components/ui/text'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { useLayout } from '@/utils/hooks'
 import { useI18n } from '@/lang'
@@ -35,7 +35,7 @@ const CommentFloor = memo(({ comment, isLast }: {
     if (!comment.reply?.length) return null
     const endIndex = comment.reply.length - 1
     return (
-      <View style={{ ...styles.replyFloor, borderTopColor: theme['c-list-header-border-bottom'] }}>
+      <View className="border-l border-t border-dashed border-border" style={styles.replyFloor}>
         {
           comment.reply.map((c, index) => (
             <CommentFloor comment={c} isLast={index === endIndex} key={`${comment.id}_${c.id}`} />
@@ -43,23 +43,20 @@ const CommentFloor = memo(({ comment, isLast }: {
         }
       </View>
     )
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [comment.id, comment.reply])
 
   const likedCount = useMemo(() => {
     if (comment.likedCount == null) return null
     return (
       <View style={styles.like}>
-        <Icon name="thumbs-up" style={{ color: theme['c-450'] }} size={12} />
-        <ListText style={styles.likedCount} size={12} className="text-muted-foreground/75">{comment.likedCount}</ListText>
+        <Icon name="thumbs-up" color={theme['c-font-label']} size={12} />
+        <Text style={styles.likedCount} size={12} className="text-muted-foreground/75">{comment.likedCount}</Text>
       </View>
     )
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [comment.likedCount, theme])
 
   return (
-    <View style={{ ...styles.container, borderBottomColor: theme['c-list-header-border-bottom'], borderBottomWidth: isLast ? 0 : BorderWidths.normal, paddingBottom: isLast ? 0 : GAP }}>
+    <Row className={isLast ? 'border-b-0' : undefined} style={{ flex: 1, marginTop: GAP, paddingBottom: isLast ? 0 : GAP }}>
       <View style={styles.comment}>
         <View>
           <Image
@@ -70,12 +67,12 @@ const CommentFloor = memo(({ comment, isLast }: {
         <View style={styles.right}>
           <View style={styles.info}>
             <View>
-              <ListText selectable numberOfLines={1} size={14} className="font-semibold">
+              <Text selectable numberOfLines={1} size={14} className="font-semibold">
                 {comment.userName}
-              </ListText>
+              </Text>
               <View style={styles.metaInfo}>
-                <ListText numberOfLines={1} size={12} className="text-muted-foreground/75">{comment.timeStr}</ListText>
-                { comment.location ? <ListText numberOfLines={1} style={styles.location} size={12} className="text-muted-foreground/75">{t('location', { location: comment.location })}</ListText> : null }
+                <Text numberOfLines={1} size={12} className="text-muted-foreground/75">{comment.timeStr}</Text>
+                { comment.location ? <Text numberOfLines={1} style={styles.location} size={12} className="text-muted-foreground/75">{t('location', { location: comment.location })}</Text> : null }
               </View>
             </View>
             {likedCount}
@@ -95,22 +92,13 @@ const CommentFloor = memo(({ comment, isLast }: {
         </View>
       </View>
       {replyComments}
-    </View>
+    </Row>
   )
 })
 
 const styles = createStyle({
-  container: {
-    flex: 1,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
-    marginTop: GAP,
-    paddingBottom: GAP,
-    borderBottomWidth: BorderWidths.normal,
-    borderStyle: 'solid',
-  },
   comment: {
     flex: 1,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
     flexDirection: 'row',
   },
   right: {
@@ -120,7 +108,6 @@ const styles = createStyle({
   info: {
     flex: 1,
     flexDirection: 'row',
-    // backgroundColor: 'rgba(0,0,0,0.1)',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
@@ -147,10 +134,6 @@ const styles = createStyle({
     marginTop: GAP,
     marginLeft: 20,
     paddingLeft: 12,
-    borderLeftWidth: BorderWidths.normal,
-    borderTopWidth: BorderWidths.normal,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
-    borderStyle: 'dashed',
   },
 })
 

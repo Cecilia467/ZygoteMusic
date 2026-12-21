@@ -2,11 +2,10 @@ import { useState, useEffect, useRef } from 'react'
 import { View, ScrollView } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 
-import ButtonPrimary from '@/components/common/ButtonPrimary'
+import { Button } from '@/components/ui/button'
 import { createStyle, openUrl } from '@/utils/tools'
 import { useSettingValue } from '@/store/setting/hook'
-import { useTheme } from '@/store/theme/hook'
-import Text from '@/components/common/Text'
+import { Text } from '@/components/ui/text'
 import ModalContent, { type ModalContentType } from './ModalContent'
 import { exitApp } from '@/utils/nativeModules/utils'
 import { updateSetting } from '@/core/common'
@@ -16,8 +15,6 @@ import settingState from '@/store/setting/state'
 const FORCE_CLICK_COUNT = 5
 
 const Content = () => {
-  const theme = useTheme()
-
   const openLicensePage = () => {
     void openUrl('http://www.apache.org/licenses/LICENSE-2.0')
   }
@@ -25,14 +22,13 @@ const Content = () => {
   const textLinkStyle = {
     ...styles.text,
     textDecorationLine: 'underline',
-    color: theme['c-primary-font'],
     // fontSize: 15,
   } as const
 
   return (
     <View style={styles.main}>
       <Text style={styles.title} size={18} >许可协议</Text>
-      <ScrollView style={styles.content} keyboardShouldPersistTaps={'always'}>
+      <ScrollView overScrollMode="never" bounces={false} style={styles.content} keyboardShouldPersistTaps={'always'}>
         {!settingState.setting['common.isAgreePact'] && <Text selectable style={styles.bold} >在使用本软件前，你（使用者）需签署本协议才可继续使用！{'\n'}</Text>}
         <Text selectable style={styles.text} >本项目基于 <Text onPress={openLicensePage} style={textLinkStyle}>Apache License 2.0</Text> 许可发布项目源代码。第三方组件适用各自的许可证。以下条款说明应用的使用事项，源代码的使用、修改和再分发权利依各自的许可证确定。{'\n'}</Text>
         <Text selectable style={styles.text} >词语约定：本协议中的“本项目”指 Zygote 项目；“使用者”指签署本协议的使用者；“官方音乐平台”指对本项目内置的包括酷我、酷狗、咪咕等音乐源的官方平台统称；“版权数据”指包括但不限于图像、音频、名字等在内的他人拥有所属版权的数据。{'\n'}</Text>
@@ -130,10 +126,10 @@ const Footer = ({ componentId, modalRef }: { componentId: string, modalRef: Reac
           isAgreePact
             ? null
             : (
-                <ButtonPrimary variant="outline" style={styles.btn} onPress={handleRejct}>不接受</ButtonPrimary>
+                <Button size="compact" variant="outline" style={styles.btn} onPress={handleRejct}>不接受</Button>
               )
         }
-        <ButtonPrimary variant="primary" style={styles.btn} onPress={handleConfirmPress}>{confirmText}</ButtonPrimary>
+        <Button size="compact" style={styles.btn} onPress={handleConfirmPress}>{confirmText}</Button>
       </View>
     </>
   )

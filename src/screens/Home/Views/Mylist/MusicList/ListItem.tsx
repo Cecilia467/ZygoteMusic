@@ -1,7 +1,11 @@
-import { ListBadge, ListRowAction, ListText } from '@/components/OnlineList/ListPresentation'
+import { ListRowAction } from '@/components/OnlineList/ListPresentation'
+import { Badge } from '@/components/ui/badge'
+import { Button, type ButtonRef } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+import { Row } from '@/components/ui/row'
 import SongRowArtwork from '@/components/OnlineList/SongRowArtwork'
-import { memo, useRef, type ComponentRef } from 'react'
-import { View, Pressable, type TouchableOpacity } from 'react-native'
+import { memo, useRef } from 'react'
+import { View } from 'react-native'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { type RowInfo } from '@/utils/tools'
 import { useAssertApiSupport } from '@/store/common/hook'
@@ -24,7 +28,7 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
 
   const isSelected = selectedItems.has(item)
   const isSupported = useAssertApiSupport(item.source)
-  const moreButtonRef = useRef<ComponentRef<typeof TouchableOpacity>>(null)
+  const moreButtonRef = useRef<ButtonRef>(null)
   const handleShowMenu = () => {
     if (moreButtonRef.current?.measure) {
       moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
@@ -38,20 +42,20 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
   const singer = `${item.singer}${isShowAlbumName && item.meta.albumName ? ` · ${item.meta.albumName}` : ''}`
 
   return (
-    <View className={`flex-row items-center border-b border-border/20 ${isSelected || active ? 'bg-foreground/10' : ''}`} style={{ width: rowInfo.rowWidth, height: itemHeight, opacity: isSupported ? 1 : 0.5 }}>
-      <Pressable className="h-full min-w-0 flex-1 flex-row items-center gap-2 pr-2 active:bg-foreground/10" accessibilityRole="button" accessibilityState={{ selected: isSelected }} onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
+    <Row className="flex-row items-center" selected={isSelected || active} style={{ width: rowInfo.rowWidth, height: itemHeight, opacity: isSupported ? 1 : 0.5 }}>
+      <Button variant="plain" className="h-full min-w-0 flex-1 flex-row items-center gap-2 pr-2" accessibilityState={{ selected: isSelected }} onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
         <SongRowArtwork item={item} isPlaying={active} />
         <View className="min-w-0 flex-1 gap-0.5">
-          <ListText className="font-semibold" numberOfLines={1}>{item.name}</ListText>
+          <Text className="font-semibold" size={14} numberOfLines={1}>{item.name}</Text>
           <View className="flex-row items-center gap-1.5">
-            <ListBadge>{item.source.toUpperCase()}</ListBadge>
-            <ListText className="shrink text-muted-foreground/75" size={12} numberOfLines={1}>{singer}</ListText>
+            <Badge>{item.source.toUpperCase()}</Badge>
+            <Text className="shrink text-muted-foreground/75" size={12} numberOfLines={1}>{singer}</Text>
           </View>
         </View>
-        {isShowInterval ? <ListText className="tabular-nums text-muted-foreground/75" size={12} numberOfLines={1}>{item.interval}</ListText> : null}
-      </Pressable>
+        {isShowInterval ? <Text className="tabular-nums text-muted-foreground/75" size={12} numberOfLines={1}>{item.interval}</Text> : null}
+      </Button>
       <ListRowAction onPress={handleShowMenu} ref={moreButtonRef} />
-    </View>
+    </Row>
   )
 }, (prevProps, nextProps) => {
   return !!(prevProps.item === nextProps.item &&

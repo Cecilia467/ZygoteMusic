@@ -2,7 +2,7 @@ import { memo, useState } from 'react'
 import { View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
-import Slider from '../../components/Slider'
+import { Slider } from '@/components/ui/slider'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import defaultSetting from '@/config/defaultSetting'
@@ -33,6 +33,7 @@ export default memo(() => {
         <Text className="text-sm">{t('setting_basic_safe_area_top', { value: topPreview ?? top })}</Text>
         <View className="flex-row items-center pt-2">
           <Slider
+            style={{ maxWidth: 300 }}
             minimumValue={0}
             maximumValue={64}
             step={1}
@@ -50,6 +51,7 @@ export default memo(() => {
         <Text className="text-sm">{t('setting_basic_safe_area_bottom', { value: bottomPreview ?? bottom })}</Text>
         <View className="flex-row items-center pt-2">
           <Slider
+            style={{ maxWidth: 300 }}
             minimumValue={0}
             maximumValue={64}
             step={1}
@@ -63,8 +65,8 @@ export default memo(() => {
           />
         </View>
       </View>
-      <Button variant="outline" size="sm" className="self-start" onPress={reset}>
-        <Text>{t('play_detail_setting_playback_rate_reset')}</Text>
+      <Button variant="outline" size="auto" className="self-start" onPress={reset}>
+        {t('play_detail_setting_playback_rate_reset')}
       </Button>
     </SubTitle>
   )

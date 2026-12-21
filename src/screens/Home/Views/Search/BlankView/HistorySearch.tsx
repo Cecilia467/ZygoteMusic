@@ -2,9 +2,8 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { View } from 'react-native'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import Text from '@/components/common/Text'
-import { Icon } from '@/components/common/Icon'
-import { useTheme } from '@/store/theme/hook'
+import { Text } from '@/components/ui/text'
+import { Icon } from '@/components/ui/icon'
 import { useI18n } from '@/lang'
 import { clearHistoryList, getSearchHistory, removeHistoryWord } from '@/core/search/search'
 import { type List } from './HotSearch'
@@ -24,7 +23,6 @@ export default forwardRef<HistorySearchType, HistorySearchProps>(({ onSearch, on
   const [list, setList] = useState<List>([])
   const isUnmountedRef = useRef(false)
   const t = useI18n()
-  const theme = useTheme()
 
   useEffect(() => {
     onContentChange?.(list.length > 0)
@@ -63,15 +61,15 @@ export default forwardRef<HistorySearchType, HistorySearchProps>(({ onSearch, on
 
   if (!list.length) return null
   return (
-    <Card className="gap-1 rounded-none py-2 shadow-none" style={{ backgroundColor: theme['c-content-background'], borderColor: theme['c-border-background'] }}>
+    <Card className="gap-1 py-1.5">
       <CardHeader className="flex-row items-center justify-between px-2">
         <Text accessibilityRole="header" className="shrink font-semibold" size={12}>{t('search_history_search')}</Text>
-        <Button variant="ghost" size={null} className="size-11 rounded-none shadow-none" accessibilityLabel={clearHistoryLabels[global.i18n.locale]} onPress={handleClear}>
-          <Icon name="eraser" color={theme['c-font']} rawSize={18} />
+        <Button variant="ghost" size="icon" className="h-8 w-11" hitSlop={6} accessibilityLabel={clearHistoryLabels[global.i18n.locale]} onPress={handleClear}>
+          <Icon name="eraser" rawSize={16} />
         </Button>
       </CardHeader>
       <CardContent className="px-2">
-        <View className="flex-row flex-wrap gap-2">
+        <View className="flex-row flex-wrap gap-1.5">
           {list.map(keyword => <KeywordButton keyword={keyword} key={keyword} onSearch={onSearch} onRemove={handleRemove} />)}
         </View>
       </CardContent>

@@ -307,6 +307,8 @@ export default () => {
       {lyricLines.length
         ? (
           <FlatList
+            overScrollMode="never"
+            bounces={false}
             data={lyricLines}
             renderItem={renderItem}
             keyExtractor={getkey}

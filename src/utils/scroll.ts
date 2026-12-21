@@ -35,18 +35,11 @@ const handleScrollY = (element: ScrollElement<FlatList<any>>, info: NativeSynthe
     return clean
   }
 
-
-  let start = info.contentOffset.y
-  if (to > start) {
-    let maxScrollTop = info.contentSize.height - info.layoutMeasurement.height
-    if (to > maxScrollTop) to = maxScrollTop
-  } else if (to < start) {
-    if (to < 0) to = 0
-  } else {
-    fn()
-    return noop
-  }
-  let change = to - start
+  // 短歌词和视口变化时，动画的起点、终点都不能超出当前滚动范围。
+  const maxScrollTop = Math.max(0, info.contentSize.height - info.layoutMeasurement.height)
+  const clamp = (offset: number) => Math.max(0, Math.min(offset, maxScrollTop))
+  const start = clamp(info.contentOffset.y)
+  const change = clamp(to) - start
   const increment = 10
   if (!change) {
     fn()
@@ -147,4 +140,3 @@ export const scrollTo = (element: ScrollElement<FlatList<any>>, info: NativeSynt
   }
   return cancelFn
 }
-

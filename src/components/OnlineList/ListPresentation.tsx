@@ -47,7 +47,7 @@ export function useListRefresh(status: ListStatus, onRefresh: () => void, Header
       ListHeaderComponent: (
         <>
           {typeof Header === 'function' ? <Header /> : Header}
-          <Button variant="ghost" disabled={status === 'loading' || status === 'refreshing'} onPress={onRefresh}>
+          <Button variant="plain" size="default" className="items-center justify-center" disabled={status === 'loading' || status === 'refreshing'} onPress={onRefresh}>
             <Text size={13}>{t(status === 'refreshing' ? 'list_updating' : 'list_refresh')}</Text>
           </Button>
         </>

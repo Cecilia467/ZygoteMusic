@@ -1,3 +1,4 @@
+import { View } from 'react-native'
 import { Icon } from '@/components/ui/icon'
 import { Button } from '@/components/ui/button'
 
@@ -13,8 +14,8 @@ interface Props {
 export default function PlayerIconButton({ icon, size = 20, label, selected, onPress, onLongPress }: Props) {
   return (
     <Button
-      variant={selected ? 'default' : 'ghost'}
-      size={null}
+      variant="ghost"
+      size="icon"
       className="size-11"
       accessibilityLabel={label}
       accessibilityState={selected == null ? undefined : { selected }}
@@ -22,6 +23,7 @@ export default function PlayerIconButton({ icon, size = 20, label, selected, onP
       onLongPress={onLongPress}
     >
       <Icon name={icon} rawSize={size} />
+      {selected && <View pointerEvents="none" className="absolute bottom-1 h-0.5 w-3 bg-foreground" />}
     </Button>
   )
 }

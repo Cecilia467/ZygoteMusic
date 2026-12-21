@@ -49,7 +49,7 @@ export function CheckBox({ check, label, children, onChange, disabled, need, siz
         </View>
       </Button>
       {helpTitle ?? helpDesc ? (
-        <Button variant="ghost" size={null} className="px-2 py-1" accessibilityLabel={helpTitle ?? helpDesc} onPress={showHelp}>
+        <Button variant="ghost" size="icon" className="size-8" accessibilityLabel={helpTitle ?? helpDesc} onPress={showHelp}>
           <Icon size={14 * size} name="help" />
         </Button>
       ) : null}

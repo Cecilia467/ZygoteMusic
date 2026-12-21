@@ -50,7 +50,7 @@ export default function SearchTipList<T>({ ref, onPressBg, ...props }: SearchTip
       <Animated.View style={[styles.container, {
         transformOrigin: 'top',
         transform: [{ scaleY: progress }],
-        backgroundColor: theme['c-panel'],
+        backgroundColor: theme['c-popover'],
         borderBottomColor: theme['c-border-background'],
       }]}>
         <FlatList

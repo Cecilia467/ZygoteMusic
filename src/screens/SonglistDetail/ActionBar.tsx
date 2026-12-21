@@ -33,7 +33,7 @@ export default memo(() => {
     <View style={styles.container}>
       <Button style={styles.controlBtn} className="px-2" onPress={handlePlayAll}><Text size={12} numberOfLines={1}>{t('play_all')}</Text></Button>
       <Button variant="outline" style={styles.controlBtn} className="px-2" onPress={handleCollection}><Text size={12} numberOfLines={1}>{t('collect_songlist')}</Text></Button>
-      <Button variant="ghost" style={styles.controlBtn} className="px-2" onPress={back}><Text size={12}>{t('back')}</Text></Button>
+      <Button variant="plain" style={styles.controlBtn} className="items-center justify-center px-2" onPress={back}><Text size={12}>{t('back')}</Text></Button>
     </View>
   )
 })

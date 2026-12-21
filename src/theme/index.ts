@@ -8,9 +8,9 @@ function createPalette(artwork: boolean) {
   const panel = artwork ? 'transparent' : page
   const surface = artwork ? 'transparent' : '#1e1e1e'
   return {
-    // Only the page behind the artwork stays opaque. Floating controls use a
-    // separate full-screen scrim so underlying labels never compete with them.
+    // Floating menus need a local backing even over a dimmed list of text.
     'c-content-background': page,
+    'c-popover': artwork ? 'rgba(20, 20, 20, 0.94)' : page,
     'c-panel': panel,
     'c-surface': surface,
     'c-overlay': artwork ? scrim : 'rgba(0, 0, 0, 0.10)',

@@ -7,7 +7,7 @@
   --color-panel: var(--c-panel);
   --color-foreground: var(--c-font);
   --color-card: var(--c-surface);
-  --color-popover: var(--c-panel);
+  --color-popover: var(--c-popover);
   --color-primary: var(--c-primary);
   --color-primary-foreground: var(--c-primary-foreground);
   --color-primary-line: var(--c-primary-border);

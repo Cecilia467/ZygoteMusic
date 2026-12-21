@@ -184,7 +184,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
               width: drawerWidth,
               left: drawerPosition == 'left' ? 0 : undefined,
               right: drawerPosition == 'right' ? 0 : undefined,
-              backgroundColor: theme['c-panel'],
+              backgroundColor: theme['c-popover'],
               borderWidth: 1,
               borderColor: theme['c-border-background'],
               transform: [{ translateX }],

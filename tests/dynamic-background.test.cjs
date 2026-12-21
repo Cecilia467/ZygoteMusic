@@ -67,7 +67,8 @@ test('artwork removes control fills but preserves page, outlines and foreground 
       assert.equal(color('primary-foreground'), color('background'))
       continue
     }
-    for (const role of ['panel', 'card', 'popover', 'primary', 'secondary', 'input', 'muted', 'selected']) {
+    assert.match(color('popover'), /^rgba\(20, 20, 20, 0\.9\d\)$/)
+    for (const role of ['panel', 'card', 'primary', 'secondary', 'input', 'muted', 'selected']) {
       assert.equal(color(role), 'transparent', role)
     }
     assert.equal(color('primary-foreground'), color('foreground'))
@@ -107,4 +108,86 @@ test('theme provider switches native and Uniwind colors together without remount
   assert.equal(render(), artwork)
   pic = null
   assert.equal(render(), fallback)
+})
+
+test('returning to home or player preserves the artwork layer and resumes the paused phase', () => {
+  let pic = '/cover.jpg'
+  let appear, disappear, effect, motion = true
+  const state = { visible: true, ready: false }
+  const runs = []
+  const phase = {
+    value: 0,
+    interpolate: config => config,
+    setValue(value) { this.value = value },
+    stopAnimation(callback) { callback?.(this.value) },
+  }
+  const { default: Background } = load('components/DynamicBackground.tsx', {
+    'react/jsx-runtime': require('react/jsx-runtime'),
+    react: {
+      memo: fn => fn, useCallback: fn => fn, useMemo: fn => fn(), useRef: () => ({ current: phase }),
+      useEffect: fn => { effect = fn },
+      useState(initial) {
+        const key = initial ? 'visible' : 'ready'
+        return [state[key], value => { state[key] = value }]
+      },
+    },
+    'react-native': {
+      Animated: { Image: 'Image', Value: class {}, timing: (_, config) => config, loop: config => ({ start: () => runs.push(config) }) },
+      Easing: { linear: x => x }, View: 'View', StyleSheet: { create: styles => styles },
+      useWindowDimensions: () => ({ width: 360, height: 780 }),
+    },
+    '@/navigation/hooks': {
+      useNavigationComponentDidAppear: (_, fn) => { appear = fn },
+      useNavigationComponentDidDisappear: (_, fn) => { disappear = fn },
+    },
+    '@/store/common/hook': { useBgPic: () => pic },
+    './common/Image': { defaultHeaders: {} },
+    './player/usePlayerMotion': () => motion,
+  })
+  const render = () => Background({ componentId: 'page' })
+  const layers = element => element.type(element.props).props.children
+  const first = render()
+  layers(first)[0].props.onLoad()
+  layers(render())
+  const pause = effect()
+  assert.equal(runs[0].duration, 24000)
+  phase.value = 0.375
+  disappear()
+  pause()
+  const covered = render()
+  assert.equal(covered.type, first.type)
+  assert.equal(covered.key, first.key)
+  const [base, glow, shade] = layers(covered)
+  assert.equal(base.props.style[1].opacity, 1)
+  assert.equal(base.props.fadeDuration, 0)
+  assert.ok(glow && shade)
+  effect()
+  assert.equal(runs.length, 1)
+  appear()
+  layers(render())
+  const stop = effect()
+  assert.equal(runs[1].toValue, 1.375)
+  stop()
+  motion = false
+  assert.equal(layers(render())[1], false)
+  effect()
+  assert.equal(runs.length, 2)
+  pic = null
+  assert.equal(render(), null)
+})
+
+test('small ghost icons have no frame, while tabs and playback controls keep theirs', () => {
+  const { Button } = load('components/ui/button.tsx', {
+    'react/jsx-runtime': require('react/jsx-runtime'),
+    'class-variance-authority': require('class-variance-authority'),
+    'react-native': { Pressable: 'Pressable' },
+    './text': { TextContext: { Provider: 'Provider' } },
+    './utils': load('components/ui/utils.ts', { clsx: require('clsx'), 'tailwind-merge': require('tailwind-merge') }),
+  })
+  const button = (variant, size) => Button({ variant, size }).props.children.props
+  const action = button('ghost', 'icon')
+  assert.doesNotMatch(action.className, /\bborder\b|\bbg-/)
+  assert.equal(action.style({ pressed: true })[1].opacity, 0.72)
+  assert.match(button('ghost', 'sm').className, /border-ghost-line/)
+  assert.match(button('outline', 'icon').className, /border-border/)
 })

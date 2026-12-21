@@ -96,7 +96,7 @@ export default memo(({ componentId }: { componentId: string }) => {
               <View className="flex-1 flex-row pl-2" accessibilityRole="tablist">
                 {tabs.map(({ id, label }) => <HeaderItem id={id} label={label} key={id} isActive={activeId === id} onPress={toggleTab} />)}
               </View>
-              <Button variant="ghost" size={null} className="h-full w-9" accessibilityLabel={t('list_refresh')} onPress={refreshComment}>
+              <Button variant="ghost" size="icon" className="h-full w-9" accessibilityLabel={t('list_refresh')} onPress={refreshComment}>
                 <Icon name="available_updates" size={16} />
               </Button>
             </View>

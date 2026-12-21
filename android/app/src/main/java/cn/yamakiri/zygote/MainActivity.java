@@ -12,7 +12,17 @@ import androidx.annotation.Nullable;
 
 import com.reactnativenavigation.NavigationActivity;
 
+import kotlin.Unit;
+import kotlin.jvm.functions.Function0;
+
 public class MainActivity extends NavigationActivity {
+    // DevSettings.reload() 和开发者菜单不会经过 RNN 的双击 R 处理器。
+    // 在 ReactHost 重建前移除旧页面，避免它在 JS 异步注册完成前恢复旧 Surface。
+    private final Function0<Unit> beforeReactDestroy = () -> {
+        onReload();
+        return Unit.INSTANCE;
+    };
+
     private View insetsObserver;
     private Runnable insetsChangedListener;
     private final ViewTreeObserver.OnGlobalLayoutListener onGlobalLayout = this::scheduleInsetsCheck;
@@ -30,6 +40,9 @@ public class MainActivity extends NavigationActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (isFinishing()) return;
+        if (BuildConfig.DEBUG) {
+            ((MainApplication) getApplication()).getReactHost().addBeforeDestroyListener(beforeReactDestroy);
+        }
 
         ViewGroup content = findViewById(android.R.id.content);
         if (content == null) return;
@@ -75,6 +88,9 @@ public class MainActivity extends NavigationActivity {
 
     @Override
     protected void onDestroy() {
+        if (BuildConfig.DEBUG) {
+            ((MainApplication) getApplication()).getReactHost().removeBeforeDestroyListener(beforeReactDestroy);
+        }
         setInsetsChangedListener(null);
         insetsObserver = null;
         super.onDestroy();

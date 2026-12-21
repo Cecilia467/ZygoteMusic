@@ -7,35 +7,45 @@ const babel = require('@babel/core')
 const ts = require('typescript')
 
 // 使用项目安装的 RN 实现验证通知回调、日志索引和 Inspector 显隐，避免只测试模拟的 LogBox。
-const dataModule = 'react-native/Libraries/LogBox/Data/LogBoxData'
+const dataModule = 'zygote-logbox-data'
+const dataPath = require('../metro.config').resolver.extraNodeModules[dataModule]
 const compileRN = name => babel.transformFileSync(require.resolve(name), {
   babelrc: false,
   configFile: false,
   presets: ['module:@react-native/babel-preset'],
 }).code
-const dataCode = compileRN(dataModule)
+const dataCode = compileRN(dataPath)
 const logCode = compileRN('react-native/Libraries/LogBox/Data/LogBoxLog')
 const compile = name => ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/utils', name), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText
-const debuggerCode = compile('debugger.ts')
+// RN 的开发预设会给深层导入注入 console.warn，单用 tsc 转译无法复现启动警告。
+const debuggerCode = babel.transformFileSync(path.join(__dirname, '../src/utils/debugger.ts'), {
+  envName: 'development',
+}).code
 const loggerCode = compile('log.ts')
 
 function setup({ dev = true, metro = false, native = true, fail = false } = {}) {
   const events = []
+  const warnings = []
   const queue = []
   const flush = () => { while (queue.length) queue.shift()() }
   const global = { __FUSEBOX_HAS_FULL_CONSOLE_SUPPORT__: true }
   const modules = {
     LogBox: native ? { show: () => events.push('show'), hide: () => events.push('hide') } : null,
     SourceCode: { getConstants: () => ({ scriptURL: metro ? 'http://localhost:8081/index.bundle' : 'assets://index.android.bundle' }) },
-    DevSettings: { openDebugger() {
-      events.push('devtools')
-      if (fail) throw new Error('unavailable')
-    } },
+    DevSettings: {
+      toggleElementInspector: () => events.push('inspector'),
+      openDebugger() {
+        events.push('devtools')
+        if (fail) throw new Error('unavailable')
+      },
+    },
   }
   const mocks = {
     'react-native': {
+      DevMenu: { show: () => events.push('menu') },
+      DevSettings: { reload: () => events.push('reload') },
       TurboModuleRegistry: { get: name => modules[name] },
       Alert: { alert: (level, text) => events.push([level, text]) },
     },
@@ -53,7 +63,7 @@ function setup({ dev = true, metro = false, native = true, fail = false } = {}) 
   function run(code) {
     const exports = {}
     vm.runInNewContext(code, {
-      exports, global, __DEV__: dev,
+      exports, global, __DEV__: dev, console: { warn: (...args) => warnings.push(args) },
       setImmediate: fn => queue.push(fn), setTimeout: fn => queue.push(fn),
       require: name => {
         if (name.startsWith('@babel/runtime/')) return require(name)
@@ -67,7 +77,7 @@ function setup({ dev = true, metro = false, native = true, fail = false } = {}) 
     mocks['./LogBoxLog'] = run(logCode)
     mocks[dataModule] = run(dataCode)
   }
-  const { openDebugger } = run(debuggerCode)
+  const debuggerApi = run(debuggerCode)
   const data = mocks[dataModule]
   let state
   data?.observe(value => { state = value })
@@ -76,8 +86,33 @@ function setup({ dev = true, metro = false, native = true, fail = false } = {}) 
     flush()
     return Array.from(state.logs).at(-1)
   }
-  return { events, global, openDebugger, data, add, flush, selected: () => state.selectedLogIndex }
+  return { events, warnings, global, modules, ...debuggerApi, data, add, flush, selected: () => state.selectedLogIndex }
 }
+
+test('loading the debugger in a development bundle emits no startup warning', () => {
+  const app = setup()
+  app.flush()
+  assert.deepEqual(app.warnings, [])
+})
+
+test('bundled JS can show the menu, inspect elements and reload without requesting desktop DevTools', () => {
+  const app = setup()
+  assert.equal(app.isMetroBundle(), false)
+  assert.equal(app.runDebugAction('devtools'), false)
+  for (const action of ['menu', 'inspector', 'reload']) assert.equal(app.runDebugAction(action), true)
+  assert.deepEqual(app.events, ['menu', 'inspector', 'reload'])
+})
+
+test('debug actions tolerate missing native capabilities and unavailable bundle information', () => {
+  const app = setup({ metro: true })
+  assert.equal(app.isMetroBundle(), true)
+  assert.equal(app.runDebugAction('devtools'), true)
+  app.modules.SourceCode.getConstants = () => { throw new Error('not ready') }
+  assert.equal(app.runDebugAction('devtools'), false)
+  app.modules.DevSettings = null
+  assert.equal(app.runDebugAction('inspector'), false)
+  assert.deepEqual(app.events, ['devtools'])
+})
 
 test('offline warning opens its own stack, even when an error was added later', () => {
   const app = setup()
@@ -141,6 +176,8 @@ test('a stale selection cannot prevent the native window from reopening', () => 
 
 test('release does not load LogBox or change the console flag', () => {
   const app = setup({ dev: false, metro: true })
+  for (const action of ['menu', 'inspector', 'reload', 'devtools']) assert.equal(app.runDebugAction(action), false)
+  assert.equal(app.isMetroBundle(), false)
   assert.equal(app.openDebugger(), false)
   assert.equal(app.global.__FUSEBOX_HAS_FULL_CONSOLE_SUPPORT__, true)
   assert.deepEqual(app.events, [])
@@ -151,9 +188,10 @@ test('session view reads bounded, newest-first logs before the file is ready', (
   const console = { log() {}, info() {}, debug() {}, warn() {}, error() {} }
   vm.runInNewContext(loggerCode, { exports, console, require: () => ({ temporaryDirectoryPath: '/tmp' }) })
   for (let i = 0; i < 100; i++) console.log(i)
-  exports.log.warn('latest')
-  const lines = exports.getRecentLogs().split('\n')
+  exports.log.warn('latest\nsecond line')
+  const lines = exports.getRecentLogs()
   assert.equal(lines.length, 100)
-  assert.match(lines[0], /\[WARN\] latest$/)
+  assert.match(lines[0], /\[WARN\] latest\nsecond line$/)
   assert.match(lines.at(-1), /\[INFO\] 1$/)
+  assert.equal(lines.join('\n').split('\n').length, 101)
 })

@@ -1,4 +1,4 @@
-import { Alert, TurboModuleRegistry, type TurboModule } from 'react-native'
+import { Alert, DevMenu, DevSettings, TurboModuleRegistry, type TurboModule } from 'react-native'
 
 // RN 0.88 的公开 LogBox API 没有提供选中日志或监听通知点击的方法。
 interface Issue {
@@ -22,14 +22,47 @@ interface SourceCode extends TurboModule {
   getConstants: () => { scriptURL: string }
 }
 
-const openDevTools = () => {
+interface NativeDevSettings extends TurboModule {
+  openDebugger?: () => void
+  toggleElementInspector?: () => void
+}
+
+// 表示当前 JS 的加载来源，不代表 Metro 此刻仍然在线。
+export const isMetroBundle = () => {
+  if (!__DEV__) return false
   try {
-    // 内置 bundle 也会提供 DevSettings，但请求发给不存在的 Metro 只会再产生一条警告。
     const source = TurboModuleRegistry.get<SourceCode>('SourceCode')
-    if (!/^https?:\/\//.test(source?.getConstants().scriptURL ?? '')) return
-    TurboModuleRegistry.get<TurboModule & { openDebugger?: () => void }>('DevSettings')?.openDebugger?.()
+    return /^https?:\/\//.test(source?.getConstants().scriptURL ?? '')
   } catch {
-    // 原生调试接口不可用时仍可使用设备上的 LogBox。
+    return false
+  }
+}
+
+// 原生接口没有成功回调，true 只表示请求已发出。
+export const runDebugAction = (action: 'menu' | 'inspector' | 'reload' | 'devtools') => {
+  if (!__DEV__) return false
+  try {
+    switch (action) {
+      case 'menu':
+        DevMenu.show()
+        break
+      case 'reload':
+        DevSettings.reload()
+        break
+      case 'inspector':
+      case 'devtools': {
+        // 对内置 bundle 请求打开电脑端 DevTools 会再产生一条警告。
+        if (action === 'devtools' && !isMetroBundle()) return false
+        const settings = TurboModuleRegistry.get<NativeDevSettings>('DevSettings')
+        const method = action === 'inspector' ? 'toggleElementInspector' : 'openDebugger'
+        if (typeof settings?.[method] !== 'function') return false
+        settings[method]()
+        break
+      }
+    }
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -41,9 +74,9 @@ if (__DEV__) {
   // 点击只请求电脑端打开 DevTools。保留 LogBox 原始消息、堆栈和后续警告。
   const runtime = global as typeof global & { __FUSEBOX_HAS_FULL_CONSOLE_SUPPORT__?: boolean }
   runtime.__FUSEBOX_HAS_FULL_CONSOLE_SUPPORT__ = false
-  // 仅在开发包加载 RN 内部模块，避免将调试 UI 引入发布包。
+  // 由 Metro 解析到 RN 已加载的同一份日志数据，仅开发包使用。
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  logBox = require('react-native/Libraries/LogBox/Data/LogBoxData') as LogBoxData
+  logBox = require('zygote-logbox-data') as LogBoxData
   logBox.observe(state => {
     current = state
     for (const issue of state.logs) {
@@ -68,6 +101,6 @@ export const openDebugger = (issue?: Issue) => {
     if (current.selectedLogIndex >= 0) logBox.setSelectedLog(-1)
     logBox.setSelectedLog(index)
   }
-  openDevTools()
+  runDebugAction('devtools')
   return canInspect
 }

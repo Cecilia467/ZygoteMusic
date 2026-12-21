@@ -102,7 +102,7 @@ export default memo(function SongRowArtwork({ item, isPlaying, visibilityKey = i
   const url = savedUrl ?? (canLoad ? knownUrl : null)
   return (
     <View className="ml-3 shrink-0 overflow-hidden" pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      {canLoad || url ? <Image url={url} style={imageStyle} thumbnailSize={edge} /> : <View className="border border-border" style={imageStyle} />}
+      {canLoad || url ? <Image url={url} style={imageStyle} thumbnailSize={edge} /> : <View style={imageStyle} />}
       {isPlaying ? (
         <View className="absolute inset-0 items-center justify-center border border-foreground">
           <Icon name="play-outline" size={16} />

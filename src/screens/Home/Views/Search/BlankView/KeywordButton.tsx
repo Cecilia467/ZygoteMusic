@@ -8,7 +8,7 @@ export default function KeywordButton({ keyword, onSearch, onRemove }: {
 }) {
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="compact"
       className="min-w-8 max-w-full px-2 py-0.5"
       hitSlop={3}

@@ -27,7 +27,7 @@ const EmptyPic = memo(({ style, nativeID, thumbnailSize }: Pick<ImageProps, 'sty
   const size = (thumbnailSize ?? width) * 0.46
 
   return (
-    <View className="border border-border bg-muted" style={StyleSheet.compose(styles.emptyPic, style)} onLayout={thumbnailSize == null ? onLayout : undefined} nativeID={nativeID}>
+    <View className="bg-muted" style={StyleSheet.compose(styles.emptyPic, style)} onLayout={thumbnailSize == null ? onLayout : undefined} nativeID={nativeID}>
       {size > 0 ? <Icon name="album" rawSize={size} color={theme['c-font-label']} /> : null}
     </View>
   )

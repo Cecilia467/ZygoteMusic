@@ -72,11 +72,11 @@ test('artwork removes control fills but preserves page, outlines and foreground 
       assert.equal(color(role), 'transparent', role)
     }
     assert.equal(color('primary-foreground'), color('foreground'))
-    for (const role of ['border', 'ghost-line', 'primary-line', 'secondary-line', 'selected-line']) {
+    for (const role of ['border', 'primary-line', 'secondary-line', 'selected-line']) {
       assert.notEqual(color(role), 'transparent', role)
     }
     assert.notEqual(color('selected-line'), color('border'))
-    assert.notEqual(color('primary-line'), color('ghost-line'))
+    assert.notEqual(color('primary-line'), color('border'))
   }
 })
 
@@ -176,7 +176,7 @@ test('returning to home or player preserves the artwork layer and resumes the pa
   assert.equal(render(), null)
 })
 
-test('small ghost icons have no frame, while tabs and playback controls keep theirs', () => {
+test('secondary actions are unframed while primary actions, selected tabs and explicit outlines keep borders', () => {
   const { Button } = load('components/ui/button.tsx', {
     'react/jsx-runtime': require('react/jsx-runtime'),
     'class-variance-authority': require('class-variance-authority'),
@@ -188,6 +188,10 @@ test('small ghost icons have no frame, while tabs and playback controls keep the
   const action = button('ghost', 'icon')
   assert.doesNotMatch(action.className, /\bborder\b|\bbg-/)
   assert.equal(action.style({ pressed: true })[1].opacity, 0.72)
-  assert.match(button('ghost', 'sm').className, /border-ghost-line/)
+  for (const size of ['sm', 'compact', 'default', null]) {
+    assert.doesNotMatch(button('ghost', size).className, /\bborder\b|\bbg-/)
+  }
+  assert.match(button('secondary', 'default').className, /border-secondary-line/)
+  assert.match(button('default', 'icon').className, /border-primary-line/)
   assert.match(button('outline', 'icon').className, /border-border/)
 })

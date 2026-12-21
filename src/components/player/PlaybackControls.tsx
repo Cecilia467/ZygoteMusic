@@ -36,7 +36,7 @@ export default function PlaybackControls({ compact = false, showPrevious = true,
   return (
     <View className={compact ? 'flex-row items-center gap-1' : 'flex-row items-center justify-center gap-4'}>
       {showPrevious && (
-        <Button variant="outline" size="icon" style={secondaryStyle} accessibilityLabel={t('play_prev')} onPress={handlePrevious}>
+        <Button variant="ghost" size="icon" style={secondaryStyle} accessibilityLabel={t('play_prev')} onPress={handlePrevious}>
           <Icon name="prevMusic" rawSize={compact ? 18 : 22} />
         </Button>
       )}
@@ -45,7 +45,7 @@ export default function PlaybackControls({ compact = false, showPrevious = true,
           <Icon name={isPlaying ? 'pause' : 'play'} rawSize={compact ? 19 : 27} />
         </Button>
       </Animated.View>
-      <Button variant="outline" size="icon" style={secondaryStyle} accessibilityLabel={t('play_next')} onPress={handleNext}>
+      <Button variant="ghost" size="icon" style={secondaryStyle} accessibilityLabel={t('play_next')} onPress={handleNext}>
         <Icon name="nextMusic" rawSize={compact ? 18 : 22} />
       </Button>
     </View>

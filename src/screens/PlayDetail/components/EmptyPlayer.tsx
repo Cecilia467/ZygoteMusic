@@ -13,7 +13,7 @@ export default function EmptyPlayer({ compact = false }: { compact?: boolean }) 
   const theme = useTheme()
   return (
     <View className="min-w-0 flex-1 items-center justify-center gap-3 px-6">
-      <View className="items-center justify-center border border-border/40 p-4">
+      <View className="items-center justify-center p-4">
         <Icon name="album" rawSize={compact ? 36 : 56} color={theme['c-font-label']} />
       </View>
       <Text className="text-center font-semibold text-muted-foreground">{t('player_no_music')}</Text>

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { View } from 'react-native'
 import Image, { getSize } from '@/components/common/Image'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
@@ -42,9 +41,7 @@ export default ({ url, maxWidth }: { url: string, maxWidth: number }) => {
   return (
     wh.width ? (
       show ? (
-        <View className="border border-border" style={wh}>
-          <Image url={url} style={{ flex: 1 }} />
-        </View>
+        <Image url={url} style={wh} />
       ) : (
         <Button variant="outline" className="border-dashed p-0" style={wh} onPress={() => { setShow(true) }}>
           <Text size={13}>{global.i18n.t('comment_show_image')}</Text>

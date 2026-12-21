@@ -22,7 +22,7 @@ export default ({ name, list, onTagChange, activeId }: TagGroupProps) => {
             <Button
               key={item.id}
               size="sm"
-              variant={selected ? 'default' : 'outline'}
+              variant={selected ? 'default' : 'ghost'}
               accessibilityState={{ selected }}
               onPress={() => { if (!selected) onTagChange(item.name, item.id) }}
             >

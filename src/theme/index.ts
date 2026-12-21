@@ -23,7 +23,6 @@ function createPalette(artwork: boolean) {
     'c-primary-foreground': artwork ? foreground : page,
     'c-primary-border': foreground,
     'c-secondary-border': artwork ? foreground : surface,
-    'c-ghost-border': artwork ? normalLine : 'transparent',
     'c-selected': artwork ? 'transparent' : 'rgba(244, 244, 244, 0.10)',
     'c-selected-border': artwork ? foreground : 'transparent',
     'c-track': 'rgba(244, 244, 244, 0.35)',

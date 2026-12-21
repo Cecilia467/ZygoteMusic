@@ -37,7 +37,6 @@ export function Button({ variant = 'default', size = variant === 'plain' ? null 
         className={cn(
           !plain && 'flex-row items-center justify-center gap-2',
           buttonVariants({ variant, size }),
-          variant === 'ghost' && size !== 'icon' && 'border border-ghost-line',
           className,
         )}
         style={state => [typeof style === 'function' ? style(state) : style, props.disabled ? { opacity: 0.45 } : state.pressed && { opacity: 0.72 }]}

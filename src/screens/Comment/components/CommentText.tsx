@@ -38,7 +38,7 @@ export default memo(({ text }: { text: string }) => {
           show ? <Text size={14} selectable style={styles.text}>{text}</Text>
             : <Text size={14} selectable style={styles.text}>{text.substring(0, length)} <Text size={14} className="text-muted-foreground/70">……</Text></Text>
         }
-        <Button variant="outline" size="sm" className="mt-3 self-end" onPress={() => { setShow(!show) }}>
+        <Button variant="ghost" size="sm" className="mt-3 self-end" onPress={() => { setShow(!show) }}>
           {show ? global.i18n.t('comment_hide_text') : global.i18n.t('comment_show_text')}
         </Button>
 

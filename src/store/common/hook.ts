@@ -94,18 +94,12 @@ export const useNavActiveId = () => {
   return value
 }
 
-export const useBgPic = () => {
-  const [value, update] = useState(state.bgPic)
-
-  useEffect(() => {
-    global.state_event.on('bgPicUpdated', update)
-    return () => {
-      global.state_event.off('bgPicUpdated', update)
-    }
-  }, [])
-
-  return value
+const subscribeArtwork = (update: () => void) => {
+  global.state_event.on('bgPicUpdated', update)
+  return () => { global.state_event.off('bgPicUpdated', update) }
 }
+const getArtwork = () => state.bgPic
+export const useBgPic = () => useSyncExternalStore(subscribeArtwork, getArtwork)
 
 
 export const useSourceNames = () => {
@@ -120,4 +114,3 @@ export const useSourceNames = () => {
 
   return value
 }
-

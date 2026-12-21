@@ -69,12 +69,11 @@ export const updateSetting = (setting?: Partial<LX.AppSetting> | null, isInit: b
     originSetting = { ...defaultSetting }
   } else originSetting = settingState.setting
 
-  // Keep legacy appearance keys compatible with backups while enforcing the fixed appearance.
+  // 保留固定深色主题；动态背景由用户独立控制。
   const result = mergeSetting(originSetting, {
     ...setting,
     'common.isAutoTheme': false,
     'theme.id': 'black',
-    'theme.dynamicBg': false,
     'theme.fontShadow': false,
     'theme.fontFamily': 'system',
   })

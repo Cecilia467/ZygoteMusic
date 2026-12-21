@@ -118,6 +118,7 @@ async function setup() {
   return {
     appEvent, state, setting, lyric, player, frames,
     setLyricResult: fn => { lyricResult = fn },
+    setArtworkResult: fn => { imports['@/core/music'].getPicPath = fn },
     setPosition: fn => { position = fn },
     restore: (time, index = 0) => {
       globals.lx.restorePlayInfo = { time, maxTime: 120, listId: 'list', index }
@@ -140,6 +141,18 @@ test('cold restore publishes the paused line at the saved position without start
   app.appEvent.emit('setProgress', 25)
   assert.equal(app.line().text, 'Later line')
   assert.equal(app.frames.size, 0)
+})
+
+test('delayed artwork from a previous selection cannot replace the current background', async() => {
+  const app = await setup()
+  const old = deferred()
+  app.setArtworkResult(() => old.promise)
+  await app.restore(9)
+  app.setArtworkResult(async() => 'current.jpg')
+  await app.restore(0, 1)
+  old.resolve('previous.jpg')
+  await tick()
+  assert.equal(app.state.musicInfo.pic, 'current.jpg')
 })
 
 test('cold restore uses zero when saving playback position is disabled', async() => {

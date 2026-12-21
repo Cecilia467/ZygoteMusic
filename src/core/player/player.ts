@@ -204,6 +204,19 @@ const loadLyrics = (selection: typeof playerState.playMusicInfo) => {
   })
 }
 
+const loadArtwork = (selection: typeof playerState.playMusicInfo) => {
+  const { musicInfo, listId } = selection
+  if (!musicInfo) return
+  void getPicPath({ musicInfo, listId }).then(url => {
+    if (selection !== playerState.playMusicInfo || !url || playerState.musicInfo.pic === url || playerState.loadErrorPicUrl === url) return
+    setMusicInfo({ pic: url })
+    global.app_event.picUpdated()
+  }).catch(err => {
+    // 补图失败不应中断播放，也不要清除已有的可用封面。
+    if (selection === playerState.playMusicInfo) console.log('Artwork unavailable', err)
+  })
+}
+
 // 恢复上次播放的状态
 const handleRestorePlay = async(restorePlayInfo: LX.Player.SavedPlayInfo) => {
   const musicInfo = playerState.playMusicInfo.musicInfo
@@ -217,16 +230,7 @@ const handleRestorePlay = async(restorePlayInfo: LX.Player.SavedPlayInfo) => {
     console.warn('init track info failed', err)
   })
 
-  void getPicPath({ musicInfo, listId: playMusicInfo.listId }).then((url: string) => {
-    if (
-      musicInfo.id != playMusicInfo.musicInfo?.id ||
-      playerState.musicInfo.pic == url ||
-      playerState.loadErrorPicUrl == url
-    ) return
-    setMusicInfo({ pic: url })
-    global.app_event.picUpdated()
-  })
-
+  loadArtwork(playMusicInfo)
   loadLyrics(playMusicInfo)
 
   await initTrack
@@ -238,15 +242,7 @@ const debouncePlay = debounceBackgroundTimer((selection: typeof playerState.play
   if (!musicInfo || selection !== playerState.playMusicInfo) return
   void setMusicUrl(musicInfo)
 
-  void getPicPath({ musicInfo, listId: playerState.playMusicInfo.listId }).then((url: string) => {
-    if (
-      musicInfo.id != playerState.playMusicInfo.musicInfo?.id ||
-      playerState.musicInfo.pic == url ||
-      playerState.loadErrorPicUrl == url) return
-    setMusicInfo({ pic: url })
-    global.app_event.picUpdated()
-  })
-
+  loadArtwork(selection)
   loadLyrics(selection)
 }, 200)
 

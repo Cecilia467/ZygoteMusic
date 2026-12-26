@@ -198,7 +198,7 @@ shows the result. Optional fields are marked `?`.
 | --- | --- | --- |
 | `bridge.ping` | — | `{pong:true, time, host, protocol}` |
 | `debug.echo` | `{data}` | `{data, length}` |
-| `log.write` | `{level?, message}` | `true` (Debug output + `local:/zygote.log`) |
+| `log.write` | `{level?, message}` | `true` (Debug builds only: debug output + `local:/zygote.log`; Release no-op) |
 | `log.read` | `{maxLines?}` | `{lines? / text?}` (host-defined; optional) |
 
 ### App / lifecycle

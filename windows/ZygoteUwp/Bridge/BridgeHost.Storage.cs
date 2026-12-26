@@ -82,32 +82,44 @@ namespace ZygoteUwp
         private async Task<JToken> HandleStorageGetAsync(JObject p)
         {
             string key = RequireKey(p);
-            StorageFolder folder = await GetKvFolderAsync();
-            StorageFile file;
+            // Serialize reads with writes/deletes. The app saves several values concurrently
+            // (remove-then-set per key), so an unguarded read could lose the race between
+            // GetFileAsync and ReadTextAsync and surface a WinRT FileNotFoundException to JS.
+            await _storageGate.WaitAsync().ConfigureAwait(true);
             try
             {
-                file = await folder.GetFileAsync(KeyToFileName(key));
-            }
-            catch (Exception)
-            {
-                return new JObject { ["value"] = JValue.CreateNull() };
-            }
+                StorageFolder folder = await GetKvFolderAsync();
+                string raw;
+                try
+                {
+                    StorageFile file = await folder.GetFileAsync(KeyToFileName(key));
+                    raw = await FileIO.ReadTextAsync(file);
+                }
+                catch (Exception)
+                {
+                    // Missing key (or a concurrent clear) is a normal "no value" result.
+                    return new JObject { ["value"] = JValue.CreateNull() };
+                }
 
-            string raw = await FileIO.ReadTextAsync(file);
-            JObject entry;
-            try
-            {
-                entry = JObject.Parse(raw);
+                JObject entry;
+                try
+                {
+                    entry = JObject.Parse(raw);
+                }
+                catch
+                {
+                    return new JObject { ["value"] = JValue.CreateNull() };
+                }
+                if ((string)entry["key"] != key)
+                {
+                    return new JObject { ["value"] = JValue.CreateNull() };
+                }
+                return new JObject { ["value"] = entry["value"] ?? JValue.CreateNull() };
             }
-            catch
+            finally
             {
-                return new JObject { ["value"] = JValue.CreateNull() };
+                _storageGate.Release();
             }
-            if ((string)entry["key"] != key)
-            {
-                return new JObject { ["value"] = JValue.CreateNull() };
-            }
-            return new JObject { ["value"] = entry["value"] ?? JValue.CreateNull() };
         }
 
         private async Task<JToken> HandleStorageSetAsync(JObject p)
@@ -246,34 +258,42 @@ namespace ZygoteUwp
         private async Task<JToken> HandleSecureGetAsync(JObject p)
         {
             string key = RequireKey(p);
-            StorageFolder folder = await GetSecureFolderAsync();
-            StorageFile file;
+            await _secureGate.WaitAsync().ConfigureAwait(true);
             try
             {
-                file = await folder.GetFileAsync(KeyToFileName(key));
-            }
-            catch (Exception)
-            {
-                return new JObject { ["value"] = JValue.CreateNull() };
-            }
+                StorageFolder folder = await GetSecureFolderAsync();
+                byte[] cipher;
+                try
+                {
+                    StorageFile file = await folder.GetFileAsync(KeyToFileName(key));
+                    cipher = await ReadAllBytesAsync(file);
+                }
+                catch (Exception)
+                {
+                    return new JObject { ["value"] = JValue.CreateNull() };
+                }
 
-            byte[] cipher = await ReadAllBytesAsync(file);
-            string json;
-            try
-            {
-                byte[] plain = await UnprotectAsync(cipher);
-                json = Encoding.UTF8.GetString(plain);
+                string json;
+                try
+                {
+                    byte[] plain = await UnprotectAsync(cipher);
+                    json = Encoding.UTF8.GetString(plain);
+                }
+                catch (Exception ex)
+                {
+                    throw new BridgeException("ESECURE", "Unable to decrypt secure value: " + ex.Message);
+                }
+                JObject entry = JObject.Parse(json);
+                if ((string)entry["key"] != key)
+                {
+                    return new JObject { ["value"] = JValue.CreateNull() };
+                }
+                return new JObject { ["value"] = entry["value"] ?? JValue.CreateNull() };
             }
-            catch (Exception ex)
+            finally
             {
-                throw new BridgeException("ESECURE", "Unable to decrypt secure value: " + ex.Message);
+                _secureGate.Release();
             }
-            JObject entry = JObject.Parse(json);
-            if ((string)entry["key"] != key)
-            {
-                return new JObject { ["value"] = JValue.CreateNull() };
-            }
-            return new JObject { ["value"] = entry["value"] ?? JValue.CreateNull() };
         }
 
         private async Task<JToken> HandleSecureSetAsync(JObject p)

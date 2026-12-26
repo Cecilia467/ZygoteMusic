@@ -79,7 +79,7 @@ Windows 相关依赖已写入 `package.json`：`vite`、`react-native-web`、`re
 npm run web:build       # 输出 windows/web/dist：index.html、assets/app.js（单文件经典 IIFE）、assets/style.css
 npm run web:dev         # 本地开发服务器 http://127.0.0.1:5199
 npm run web:typecheck   # tsc -p windows/web/tsconfig.json --noEmit
-npm run web:test        # node --test windows/web/tests（约 214 项）
+npm run web:test        # node --test windows/web/tests（218 项）
 npm run web:e2e         # Playwright 端到端（真实 Edge + 测试音源）
 ```
 
@@ -109,7 +109,7 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
   # 或：powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/run.ps1
   ```
 
-  该脚本用 `Add-AppxPackage -Register` 注册 `bin\<arch>\<config>\AppxManifest.xml` 的松散布局，通过 `shell:AppsFolder` 启动，并打印 `%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_*\LocalState\zygote.log` 的尾部。
+  该脚本用 `Add-AppxPackage -Register` 注册 `bin\<arch>\<config>\AppxManifest.xml` 的松散布局，通过 `shell:AppsFolder` 启动。**Release 不写任何诊断日志文件**；Debug 构建才会把 `shell:`、`bridge:` RPC 与页面探针写入 `%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_*\LocalState\zygote.log`（`run.ps1` 仅在存在该文件时打印其尾部）。Release 启动时会清理旧版/Debug 留下的 `zygote.log`、`zygote.prev.log`、`zygote-crash.log`。
 
 - **安装签名包**：把 `windows/scripts/uwp/.signing/ZygoteUwp_TemporaryKey.cer` 导入「受信任的根证书颁发机构 / 受信任的人」，再 `Add-AppxPackage windows\package\ZygoteMusic_*.appx`。自签名证书需要用户确认信任；本机自动化环境无法完成该交互提示，因此自动化验证使用松散注册。
 
@@ -244,7 +244,7 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 
 1. **没有 Windows 10 Mobile 真机**：ARM 包可编译、清单/能力按 15063 编写，但未在 1703 手机上安装、启动、播放或触摸验收。EdgeHTML 15 的运行时兼容是通过 Chromium 强制 legacy 分支 + Edge-sim + 真实 EdgeHTML 18 桌面 UWP 推断的；真机上仍可能暴露未覆盖的 API/样式差异。
 2. **UWP 真实联网未在本机验收**：开发机通过 `127.0.0.1:7890` 代理上网，UWP 回环隔离使 WinRT HttpClient 无法访问该代理；真实 UWP 的在线搜索/下载/音源请求需在无代理环境或真机上验证。浏览器 E2E 已用真实在线搜索 + 本地测试音源验证业务逻辑；桥的 `http.fetch` 在 mock/自检中覆盖。
-3. **UWP 真实播放/交互未完整自动化**：真实 UWP 启动后已渲染 Home 与许可协议（日志可见完整界面文本、桥 40+ 次成功 RPC、设置/列表已落盘）；但本机桌面会话处于锁屏状态，无法用 CUA 点击/截图验收弹窗接受、搜索、播放。相关交互已在浏览器 E2E 与播放引擎测试中验证，UWP 侧主要验证了加载、桥、存储、文件与 CSS/运行时兼容。
+3. **UWP 真实播放/物理点击未完整自动化**：本机桌面会话在验证时处于锁屏状态，CUA 无法做物理鼠标/触摸点击或截图。为此 Debug 构建内置了一个仅开发期编译的 UI 自检（`LocalState\selftest.flag` 触发，见 `ZygoteUwp/README.md`），在真实 EdgeHTML 18 WebView 中向可见按钮派发与物理点击相同的 `mousedown → mouseup → click` 事件序列：已实测接受许可协议（5 次点击后 overlay 关闭、`common.isAgreePact=true` 落盘）、切换「我的 / 设置 / 通用」、切换「通透模式」复选框、打开「自定义源管理」对话框，全程无 JS 错误。**未**在本机 UWP 中实测：真实音频输出、真实键盘输入搜索、文件选择器、下载、剪贴板、分享、通知点击。相关业务逻辑在浏览器 E2E 与播放器/桥测试中验证。
 4. **音源脚本语法**：用户导入的 LX 脚本若使用可选链 `?.`、空值合并 `??`、对象展开等 EdgeHTML 15 不支持的语法，在手机上会解析失败（桌面 EdgeHTML 18 也不支持其中部分）；运行时不做转译。Android/现代 Chromium 可用。
 5. **音频格式/协议**：见 §5；FLAC 依系统编解码器；Ogg/Opus、HLS/DASH 不支持；无原生缓存（`isCached` 恒 false，缓存设置不生效）；本地大文件先读完整再播放（30 秒超时）。
 6. **本地元数据写回**：不修改音频文件标签（Android 的 jaudiotagger 写标签未移植）；元数据编辑器对本地文件只更新应用内数据；歌词写旁车 `.lrc`。
@@ -263,14 +263,15 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 | 原有 ESLint | `npm run lint` | 通过（`windows/**` 单独维护） |
 | Android/原有测试 | `node --test tests` | 68/68 通过 |
 | Windows TS 检查 | `npm run web:typecheck` | 通过 |
-| Windows 单元/集成测试 | `npm run web:test` | 217/217 通过（导航 30、播放器 94、桥 13、加密 13、用户音源 43+、EdgeHTML CSS/legacy 16、ResizeObserver、音乐 SDK 兼容 2 等） |
+| Windows 单元/集成测试 | `npm run web:test` | 218/218 通过（导航 30、播放器 94、桥 13、加密 13、用户音源 43+、EdgeHTML CSS/legacy 16、ResizeObserver、音乐 SDK 兼容 2、EdgeHTML 点击回归 1 等） |
 | 浏览器 E2E | `npm run web:e2e` | 88/88 通过（启动/许可协议、首页四个标签、九个设置分组、搜索、自定义源导入+启用+初始化、播放/暂停/恢复/切歌、播放详情/上一曲/下一曲/返回后列表保持、刷新后持久化）；30 张截图与报告在 `windows/web/.artifacts/e2e/` |
+| EdgeHTML 交互回归 | `node --test windows/web/tests/edgehtml-click.test.mjs` | 通过：删除 `Event.prototype.composedPath` 后真实鼠标点击接受许可协议、切换标签/设置、切换复选框均正常；启动后的运行时错误不再弹出红色调试遮罩 |
 | 播放器真实浏览器探针 | `node windows/web/tests/player-browser-smoke.mjs` | 通过（真实 HTMLAudioElement 播放/进度/自动下一曲/远程控制/本地 blob 解析） |
 | 导航真实浏览器探针 | `node windows/web/tests/navigation-browser.mjs` | 通过（36 项：转场、返回、弹窗、覆盖层、缩放） |
 | 用户音源真实浏览器探针 | `node windows/web/tests/user-api-browser.mjs` | 34/34（Worker/iframe 隔离、请求往返、token 校验） |
 | EdgeHTML 模拟测试 | `node windows/web/tests/legacy-browser.mjs` | 见 `windows/web/.artifacts/` 报告（modern / forced-legacy / edge-sim 三模式 computed-style 对比） |
 | UWP Mock 桥冒烟 | `node windows/web/tests/uwp-mock-smoke.mjs` | 通过（直接 notify 与 outbox 两种传输；存储、文件、HTTP 分块/二进制、媒体 URL 解析、退出） |
-| UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | 启动成功：Home + 许可协议渲染；桥 RPC 全成功；设置/列表落盘；`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/screenshots/`、`windows/package/evidence/`、`%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_*\LocalState\zygote.log` |
+| UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | Release 启动成功且**不产生日志文件**（旧的 `zygote.log` 被清理）；Debug 启动可见 Home + 许可协议渲染、桥 RPC 成功、设置/列表落盘、`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/evidence/`（含 `debug-ui-selftest.log`）、`windows/package/screenshots/` |
 
 最终打包产物（`windows/package/`，已 gitignore，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.0_x64_Release.appx`（已实际启动验证）、`ZygoteMusic_1.0.0.0_x86_Release.appx`、`ZygoteMusic_1.0.0.0_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.0_Release.appxbundle`（三架构合一）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
 

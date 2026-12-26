@@ -11,6 +11,24 @@ if (typeof w.ShadowRoot === 'undefined') {
   w.ShadowRoot = function ShadowRoot() {}
 }
 
+// EdgeHTML 15/18 has no Event.prototype.composedPath(). React Native Web's
+// responder system calls it for every mouse/touch event, so without this
+// polyfill every Pressable/button click throws "Object doesn't support
+// property or method 'composedPath'" before the app's onPress handler runs.
+if (typeof w.Event !== 'undefined' && typeof w.Event.prototype.composedPath !== 'function') {
+  w.Event.prototype.composedPath = function composedPath(this: any) {
+    const path: any[] = []
+    let node: any = this.target
+    while (node) {
+      path.push(node)
+      if (node === w || node === w.document) break
+      node = node.parentNode || node.host || null
+    }
+    if (this.currentTarget && path.indexOf(this.currentTarget) < 0) path.push(this.currentTarget)
+    return path
+  }
+}
+
 if (typeof w.globalThis === 'undefined') w.globalThis = w
 if (typeof w.global === 'undefined') w.global = w
 

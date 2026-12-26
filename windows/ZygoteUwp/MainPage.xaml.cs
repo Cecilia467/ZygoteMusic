@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.Graphics.Display;
+using Windows.Storage;
 using Windows.System;
 using Windows.UI.Core;
 using Windows.UI.ViewManagement;
@@ -54,6 +55,15 @@ namespace ZygoteUwp
             _started = true;
             try
             {
+#if DEBUG
+                // Development builds only: verbose zygote.log + page probes for troubleshooting.
+                BridgeHost.DebugLoggingEnabled = true;
+#else
+                // Release: no diagnostic log file, no page probes, no console mirror. Remove logs left by
+                // earlier debug builds so the app data folder stays clean.
+                BridgeHost.DebugLoggingEnabled = false;
+                BridgeHost.DeleteDiagnosticLogs();
+#endif
                 _uiDispatcher = Window.Current.CoreWindow.Dispatcher;
                 _appView = ApplicationView.GetForCurrentView();
                 _bridge = new BridgeHost(SendToWebAsync, msg => BridgeHost.AppendLog(msg));
@@ -225,9 +235,143 @@ namespace ZygoteUwp
         private async Task AfterPageReadyAsync()
         {
             await InjectHostMarkerAsync();
+#if DEBUG
+            await RunUiSelfTestIfRequestedAsync();
+#endif
+            if (!BridgeHost.DebugLoggingEnabled)
+            {
+                return;
+            }
             await LogPageStateAsync("navigation-completed");
             _ = RunBootDiagnosticsAsync();
         }
+
+#if DEBUG
+        // Development-only UI smoke test. Create LocalState\selftest.flag and launch a Debug build: after
+        // the page is ready the shell dispatches real mouse-event sequences to visible buttons, walks
+        // through the licence dialog, tabs and settings, and writes the resulting text/errors to zygote.log.
+        // This exercises the same DOM event path as a physical click in EdgeHTML (including the
+        // Event.composedPath polyfill). Never compiled into Release builds.
+        private async Task RunUiSelfTestIfRequestedAsync()
+        {
+            try
+            {
+                StorageFolder folder = ApplicationData.Current.LocalFolder;
+                StorageFile marker;
+                try
+                {
+                    marker = await folder.GetFileAsync("selftest.flag");
+                }
+                catch
+                {
+                    return;
+                }
+                await marker.DeleteAsync(StorageDeleteOption.PermanentDelete);
+                BridgeHost.AppendLog("selftest: begin");
+                await Task.Delay(1600);
+                await EvalAsync(
+                    "(function(){try{window.__SELFTEST_ERRORS__=[];window.__SELFTEST_TICKS__=0;window.__SELFTEST_RAF__=0;" +
+                    "setTimeout(function(){window.__SELFTEST_TICKS__++},120);requestAnimationFrame(function(){window.__SELFTEST_RAF__++});" +
+                    "if(!window.__SELFTEST_HOOKED__){window.__SELFTEST_HOOKED__=true;" +
+                    "window.addEventListener('error',function(e){try{window.__SELFTEST_ERRORS__.push(String((e&&(e.error&&(e.error.stack||e.error.message)||e.message))||'error'))}catch(x){}},true);}" +
+                    "if(!window.__SELFTEST_CONSOLE_HOOKED__){window.__SELFTEST_CONSOLE_HOOKED__=true;" +
+                    "var oe=console.error;console.error=function(){try{window.__SELFTEST_ERRORS__.push('console.error: '+Array.prototype.slice.call(arguments).map(function(a){return String(a&&a.stack||a)}).join(' ').slice(0,500))}catch(x){};try{return oe.apply(console,arguments)}catch(y){}};" +
+                    "window.addEventListener('unhandledrejection',function(e){try{window.__SELFTEST_ERRORS__.push('unhandledrejection: '+String(e&&e.reason&&(e.reason.stack||e.reason.message)||e.reason))}catch(x){}});}" +
+                    "return 'ok';}catch(e){return 'err:'+e.message;}})()");
+
+                string accept = "";
+                BridgeHost.AppendLog("selftest: pre-wait state=" + await EvalAsync(SelfTestProbeScript()));
+                await Task.Delay(2600);
+                BridgeHost.AppendLog("selftest: after-wait state=" + await EvalAsync(SelfTestProbeScript()));
+                for (int i = 0; i < 5; i++)
+                {
+                    accept = await EvalAsync(BuildClickScript("#zygote-nav-root button", "^(接受|Accept)"));
+                    await Task.Delay(220);
+                }
+                await Task.Delay(1400);
+                BridgeHost.AppendLog("selftest: accept=" + accept + " state=" + await EvalAsync(SelfTestProbeScript()));
+
+                string step = await EvalAsync(BuildClickScript("#zygote-nav-root [role=tab]", "^(我的|My)$"));
+                await Task.Delay(700);
+                BridgeHost.AppendLog("selftest: tab-my=" + step + " state=" + await EvalAsync(SelfTestProbeScript()));
+
+                step = await EvalAsync(BuildClickScript("#zygote-nav-root button", "^(设置|Settings)$"));
+                await Task.Delay(700);
+                BridgeHost.AppendLog("selftest: settings=" + step + " state=" + await EvalAsync(SelfTestProbeScript()));
+
+                step = await EvalAsync(BuildClickScript("#zygote-nav-root button", "^(基本设置|General)$"));
+                await Task.Delay(700);
+                BridgeHost.AppendLog("selftest: general=" + step + " state=" + await EvalAsync(SelfTestProbeScript()));
+
+                step = await EvalAsync(BuildClickScript("#zygote-nav-root [role=checkbox]", "^(通透模式|Translucent mode)$"));
+                await Task.Delay(900);
+                BridgeHost.AppendLog("selftest: toggle-translucent=" + step + " state=" + await EvalAsync(SelfTestProbeScript()));
+
+                BridgeHost.AppendLog("selftest: before tab-my-again");
+                step = await EvalAsync(BuildClickScript("#zygote-nav-root [role=tab]", "^(我的|My)$"));
+                await Task.Delay(700);
+                BridgeHost.AppendLog("selftest: tab-my-again=" + step + " state=" + await EvalAsync(SelfTestProbeScript()));
+                step = await EvalAsync(BuildClickScript("#zygote-nav-root button", "^(设置|Settings)$"));
+                await Task.Delay(700);
+                BridgeHost.AppendLog("selftest: back-to-settings=" + step + " state=" + await EvalAsync(SelfTestProbeScript()));
+
+                step = await EvalAsync(BuildClickScript("#zygote-nav-root button", "^(音源设置|Music Source)$"));
+                await Task.Delay(700);
+                BridgeHost.AppendLog("selftest: source=" + step + " state=" + await EvalAsync(SelfTestProbeScript()));
+
+                step = await EvalAsync(BuildClickScript("#zygote-nav-root button", "^(自定义源管理|Music API Management)$"));
+                await Task.Delay(1000);
+                BridgeHost.AppendLog("selftest: api-dialog=" + step + " state=" + await EvalAsync(SelfTestProbeScript()));
+
+                step = await EvalAsync(BuildClickScript("body button", "^(关闭|Close)$"));
+                await Task.Delay(800);
+                BridgeHost.AppendLog("selftest: close-dialog=" + step + " state=" + await EvalAsync(SelfTestProbeScript()));
+                BridgeHost.AppendLog("selftest: end");
+            }
+            catch (Exception ex)
+            {
+                BridgeHost.AppendLog("selftest: failed " + ex);
+            }
+        }
+
+        private async Task<string> EvalAsync(string script)
+        {
+            try
+            {
+                return await AppWebView.InvokeScriptAsync("eval", new[] { script });
+            }
+            catch (Exception ex)
+            {
+                return "ERR:" + ex.Message;
+            }
+        }
+
+        private static string BuildClickScript(string selector, string pattern)
+        {
+            string safePattern = pattern.Replace("\\", "\\\\").Replace("'", "\\'");
+            return "(function(){try{var re=new RegExp('" + safePattern + "');" +
+                "var els=Array.prototype.slice.call(document.querySelectorAll('" + selector + "'));" +
+                "for(var i=0;i<els.length;i++){var e=els[i];var txt=String(e.innerText||e.textContent||'').trim();" +
+                "if(!re.test(txt))continue;var r=e.getBoundingClientRect();if(r.width<=0||r.height<=0)continue;" +
+                "var x=r.left+r.width/2,y=r.top+r.height/2;" +
+                "function fire(t,buttons){var ev;try{ev=new MouseEvent(t,{bubbles:true,cancelable:true,view:window,clientX:x,clientY:y,screenX:x,screenY:y,button:0,buttons:buttons,detail:1});}catch(err){ev=document.createEvent('MouseEvents');ev.initMouseEvent(t,true,true,window,1,0,0,x,y,false,false,false,false,0,null);}e.dispatchEvent(ev);}" +
+                "fire('mousedown',1);fire('mouseup',0);try{e.click();}catch(err){}" +
+                "return 'clicked:'+txt.slice(0,48);}return 'notfound';}catch(err){return 'err:'+err.message;}})()";
+        }
+
+        private static string SelfTestProbeScript()
+        {
+            return "(function(){try{var root=document.getElementById('zygote-nav-root');var b=document.getElementById('boot-error');" +
+                "return JSON.stringify({ready:!!window.__ZYGOTE_READY__,text:((root&&root.innerText)||'').replace(/\\s+/g,' ').slice(0,180)," +
+                "body:((document.body&&document.body.innerText)||'').replace(/\\s+/g,' ').slice(0,240)," +
+                "checked:Array.prototype.slice.call(document.querySelectorAll('[role=checkbox]')).map(function(e){return String(e.getAttribute('aria-checked'))+'/'+String(e.innerText||'').replace(/\\s+/g,' ').slice(0,24)})," +
+                "timers:(window.__SELFTEST_TICKS__||0)+'/'+(window.__SELFTEST_RAF__||0)," +
+                "accepts:Array.prototype.slice.call(document.querySelectorAll('#zygote-nav-root button')).filter(function(e){return /^(接受|Accept)/.test(String(e.innerText||'').trim())}).map(function(e){return String(e.innerText||'').trim()+'#'+(e.__zygoteAcceptId||'?')}).join('|')," +
+                "nav:(window.__ZYGOTE_NAV__?JSON.stringify(window.__ZYGOTE_NAV__.getState().overlays):'none')," +
+                "bootError:b?(b.style.display+'|'+String(b.textContent||'').slice(0,100)):'none'," +
+                "errors:(window.__SELFTEST_ERRORS__||[]).slice(0,4)});}catch(e){return 'probeerr:'+e.message;}})()";
+        }
+#endif
 
         /// <summary>
         /// Desktop only: open at a comfortable size instead of the OS default. Uses DIPs so the window fits
@@ -285,6 +429,10 @@ namespace ZygoteUwp
 
         private async Task LogPageStateAsync(string stage)
         {
+            if (!BridgeHost.DebugLoggingEnabled)
+            {
+                return;
+            }
             try
             {
                 string script =
@@ -322,6 +470,10 @@ namespace ZygoteUwp
 
         private async Task RunBootDiagnosticsAsync()
         {
+            if (!BridgeHost.DebugLoggingEnabled)
+            {
+                return;
+            }
             int[] delays = { 900, 2600, 5200, 9500 };
             foreach (int delay in delays)
             {
@@ -686,7 +838,9 @@ namespace ZygoteUwp
             Debug.WriteLine("[ZygoteUwp] " + message);
             try
             {
-                ErrorText.Text = message + "\r\n\r\nDiagnostics are written to LocalState\\zygote.log inside the app package data folder.";
+                ErrorText.Text = BridgeHost.DebugLoggingEnabled
+                    ? message + "\r\n\r\nDiagnostics are written to LocalState\\zygote.log inside the app package data folder."
+                    : message;
                 ErrorOverlay.Visibility = Visibility.Visible;
             }
             catch

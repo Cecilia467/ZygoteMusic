@@ -51,5 +51,10 @@ const splashTimer = window.setInterval(() => {
       window.setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash) }, 200)
     }
     if (nav) (window as any).__ZYGOTE_READY__ = true
+    const bootError = document.getElementById('boot-error')
+    if (bootError) {
+      bootError.style.display = 'none'
+      bootError.textContent = ''
+    }
   }
 }, 60)

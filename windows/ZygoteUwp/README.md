@@ -36,7 +36,7 @@ windows/
     BRIDGE.md                     # full bridge protocol / method reference / security model / limits
   scripts/uwp/
     build.ps1                     # stage bundle + restore + build/package/sign x64/x86/ARM + bundle + checksums
-    run.ps1                       # register loose layout, launch, tail zygote.log (development)
+    run.ps1                       # register loose layout, launch, tail zygote.log when present (Debug only)
     generate-assets.py            # regenerate tile/splash icons from the iOS 1024px app icon (needs Pillow)
     .signing/                     # gitignored dev cert (PFX/CER/thumbprint) created on first build
   package/                        # build artifacts (gitignored), screenshots/ + README.md (kept)
@@ -204,11 +204,19 @@ request before `NavigationCompleted`).
 
 ### Diagnostics
 
-`%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_mqjpkjh1qkpxa\LocalState\zygote.log` — `shell:`, `bridge: request …`,
-`bridge: <method> -> ok/error`, `page[…]` probes (includes `bootErrors`, `hostErrors`, `appConsole` mirror,
-`rootChildren`, `text` excerpt, marker/capabilities, `outbox` depth), `http:` notes. Rotates at 512 KB to
-`zygote.prev.log`. `zygote-crash.log` holds unhandled XAML exceptions. `log.read`/`log.write` bridge methods expose
-the same log to the web app. See [BRIDGE.md](BRIDGE.md) §1.5.
+**Debug builds only** (`#if DEBUG`; `BridgeHost.DebugLoggingEnabled`): `%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_mqjpkjh1qkpxa\LocalState\zygote.log` —
+`shell:`, `bridge: request …`, `bridge: <method> -> ok/error`, `page[…]` probes (`bootErrors`, `rootChildren`,
+`text` excerpt, marker/capabilities, `outbox` depth) and `selftest:` lines. Rotates at 512 KB to
+`zygote.prev.log`; `zygote-crash.log` holds unhandled XAML exceptions (Debug only). `log.read`/`log.write`
+bridge methods return empty/no-op in Release. **Release builds write no diagnostic log files at all** and
+delete `zygote.log`, `zygote.prev.log` and `zygote-crash.log` on startup. The web side no longer mirrors
+`console` into `__ZYGOTE_CONSOLE__`/`__ZYGOTE_HOST_LOGS__`; runtime errors after boot no longer show the red
+`#boot-error` overlay (it is reserved for boot failures before navigation mounts).
+
+**UI selftest (Debug only):** create `LocalState\selftest.flag`, launch `run.ps1 -Configuration Debug`. Once
+the page is ready the shell dispatches `mousedown → mouseup → click` to visible buttons (licence accept ×5,
+My/Settings/General tabs, Translucent-mode checkbox, Music API Management dialog) and logs state/errors to
+`zygote.log`. It is compiled out of Release. See [BRIDGE.md](BRIDGE.md) §1.5.
 
 ---
 
@@ -220,15 +228,16 @@ Developer Mode on, non-admin user, no physical Windows 10 Mobile device.
 | Check | Result |
 | --- | --- |
 | NuGet restore (`MSBuild /t:Restore`) | OK — `Microsoft.NETCore.UniversalWindowsPlatform 6.2.14` (Newtonsoft removed) |
-| Debug x64 build + signed appx | OK — `ZygoteMusic_1.0.0.0_x64_Debug.appx` 8.13 MB (8,526,277 B), rebuilt 22:19 from the final dist |
-| Release x64/x86/ARM build + signed appx + `.appxbundle` | OK — x64 8.12 MB (`6299516f…`), x86 7.96 MB (`3fbc69dd…`), ARM 7.67 MB (`e3bfaa27…`), bundle 23.76 MB (`05d6b0da…`), all signed; see `windows\package\README.md` for full hashes/evidence |
+| Debug x64 build + signed appx | OK — `ZygoteMusic_1.0.0.0_x64_Debug.appx` 8.14 MB (8,530,801 B), hash `662255ae…`, built 2026-12-27 04:46:48 from the final dist |
+| Release x64/x86/ARM build + signed appx + `.appxbundle` | OK — x64 8.12 MB (`d43fa990…`), x86 7.96 MB (`cabe374f…`), ARM 7.67 MB (`3b79a8cf…`), bundle 23.76 MB (`c7af3a26…`), all signed, built 2026-12-27 04:50; see `windows\package\README.md` for full hashes/evidence |
 | Loose registration (`Add-AppxPackage -Register`) | OK |
 | Signed appx install (`Add-AppxPackage -Path`) | Blocked in this session: `0x800B0109` root trust (non-admin, no interactive cert prompt). See §3B. |
 | Bridge self-test (placeholder page) | 12–13 checks pass: ping, app.info, window.getInfo, device.info, locale.get, storage set/get/remove, secure set/get/remove (DPAPI), files utf8 write/read/stat/list/delete, base64 chunked write/read, notifications.show, window.getInfo after. Clipboard write returns `ECLIPBOARD` when the app is not foreground; http.fetch times out (environment network, see below). |
-| Real bundle in UWP WebView (**Release x64, final dist 22:11:14**, loose layout, 22:18) | **Boots**: `bootErrors: []`, `hostErrors: []`, `bootSplash` removed, `rootChildren: 1` in `#zygote-nav-root`; page text contains Home/Search/Charts/Playlists/My + the licence agreement modal; app console shows `All screens have been registered...`, `handle registerPlaybackService...`, `reg services...` (only a benign RNW `useNativeDriver` warning). Release layout staged `app.js` sha256 `aaf5b6bc5ef4cb81…` (2,149,820 B) and `style.css` sha256 `0c42578a6f91a81a…` (20,086 B), byte-identical to `windows\web\dist`; `index.html` references `app.js?v=aaf5b6bc5e` / `style.css?v=0c42578a6f`. |
-| Bridge traffic from the real bundle (final Release boot, 22:18) | **38 RPCs: 36 ok + 2 expected ENOENT** — `storage.get` ×18, `storage.remove` ×5, `storage.set` ×5, `files.write` ×3, `files.stat` ×3, `files.delete` ×2, `files.exists` ×2. `LocalState\bridge\kv\@setting_v1` (2820 B) and `@download_list` (37 B) persisted. Only `files.delete temp:/tempFile` returns `ENOENT` (the app ignores it and continues). Earlier Debug boot on dist 21:59:13: 44 RPCs ok, same result. |
-| Screenshot | `windows\package\screenshots\debug-x64-real-bundle-home.png` — real window (Debug boot 21:54, before the registerScreens fix), 506×539 px at the time, 73% dark / 10% light pixels: Home UI + licence overlay rendered. A final-dist Release screenshot came out black (window at 0,0 occluded by the host window); final-dist evidence is the log + page probes. |
-| Release loose launch | **Verified** on final dist — see `windows\package\README.md` and `windows\package\evidence\release-x64-boot-zygote.log`. |
+| Real bundle in UWP WebView (Debug x64, final dist 2026-12-27 04:46:40, loose layout) | **Boots and renders**: Home + licence overlay; `bootErrors: []`, `rootChildren: 1`, `bootSplash` removed. Final dist: `app.js` 2,149,656 B sha256 `f0bc046130d90fe6…`, `style.css` 20,086 B sha256 `0c42578a6f91a81a…`, byte-identical to `windows\web\dist` and the Release layout. `index.html` references `app.js?v=f0bc046130` / `style.css?v=0c42578a6f`. |
+| Real EdgeHTML 18 button interaction (Debug UI selftest, 04:51) | **PASS** — exactly one `lxm.PactModal` overlay; 5 `mousedown → mouseup → click` sequences on 接受 dismiss it (`nav=[]`, `accepts=""`) and persist `common.isAgreePact=true`; My/Settings/General tabs navigate; Translucent-mode checkbox toggles `aria-checked` false → true; Music API Management dialog opens (body text contains `Music API Management (EXPERIMENTAL)`); `errors=[]` throughout. Evidence: `windows\package\evidence\debug-ui-selftest.log`. |
+| Storage race (second launch) | Fixed: `storage.get`/`secure.get` are serialized with writes/deletes and return `null` for missing keys. Earlier `storage error[removeData]/[saveData] … HRESULT 0x80070002` no longer appears in the final Debug selftest run (`errors=[]`, no `storage.get failed` lines). |
+| Screenshot | `windows\package\screenshots\debug-x64-real-bundle-home.png` — real window from an earlier Debug boot (21:54, before the registerScreens fix): Home UI + licence overlay. The desktop session was locked during this fix session, so no new screenshot; final evidence is the logs/tests above. |
+| Release loose launch | **Verified** on final Release x64 build (04:49:51): process running, title `Zygote Music`, and **no diagnostic logs written** (`LocalState` empty; stale `zygote.log` removed on startup). Evidence: `windows\package\evidence\release-x64-silent-launch.txt`, `release-x64-loose-run.log`. |
 | Windows 10 Mobile 1703 (15063) on device | **Not run** — no device/emulator available. Compatibility: MinVersion 15063, all APIs compile against the 15063 contract; `StatusBar` via the 15063 Phone contract; no APIs newer than 15063 are used unguarded; the web bundle's legacy pipeline (classic IIFE script, flattened CSS without `@layer`/`:where`/`color-mix`, ShadowRoot/MediaQueryList/ResizeObserver/Promise polyfills) is staged. The outbox transport is the same one used on desktop EdgeHTML 18. Residual risk: EdgeHTML 15-specific JS/CSS gaps beyond the polyfilled ones and mobile memory limits. |
 
 ### Environment limitations (not app defects)

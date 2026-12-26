@@ -108,46 +108,6 @@ function installEdgeHtmlCompat(): void {
       }
     }
   } catch {}
-  // Diagnostics: mirror console output into window.__ZYGOTE_CONSOLE__ so the
-  // shell's page probe can read swallowed errors (app.ts catches init failures
-  // and shows a dialog; if that dialog cannot mount, the message is otherwise
-  // lost). The app's log.ts interceptor wraps these functions later.
-  try {
-    if (!w.__ZYGOTE_CONSOLE__) {
-      const buffer: string[] = []
-      w.__ZYGOTE_CONSOLE__ = buffer
-      const levels = ['log', 'info', 'warn', 'error', 'debug']
-      for (let i = 0; i < levels.length; i++) {
-        const level = levels[i]
-        const original = w.console && w.console[level]
-        if (typeof original !== 'function') continue
-        w.console[level] = (function (orig: any, lvl: string) {
-          return function (this: any) {
-            try {
-              if (buffer.length < 400) {
-                let line = ''
-                for (let a = 0; a < arguments.length; a++) {
-                  const arg = arguments[a]
-                  let text: string
-                  try {
-                    if (typeof arg === 'string') text = arg
-                    else if (arg && arg.stack) text = String(arg.stack)
-                    else if (arg instanceof Error) text = String(arg.message)
-                    else text = JSON.stringify(arg)
-                  } catch (e) { text = String(arg) }
-                  if (a) line += ' '
-                  line += text == null ? String(arg) : text
-                }
-                buffer.push('[' + lvl + '] ' + line.slice(0, 1200))
-              }
-            } catch (e) {}
-            return orig.apply(this, arguments)
-          }
-        })(original, level)
-      }
-    }
-  } catch {}
-
   // RNW's onLayout is driven entirely by ResizeObserver; polyfills.ts only
   // defines an inert stub, so replace it with a measuring/polling one.
   installResizeObserver()

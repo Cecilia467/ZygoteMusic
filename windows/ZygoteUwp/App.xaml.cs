@@ -80,6 +80,10 @@ namespace ZygoteUwp
 
         public static void Write(string message)
         {
+            if (!BridgeHost.DebugLoggingEnabled)
+            {
+                return;
+            }
             try
             {
                 System.Diagnostics.Debug.WriteLine("[ZygoteUwp] " + message);

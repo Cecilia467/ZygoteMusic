@@ -33,6 +33,12 @@ namespace ZygoteUwp
         public const int ProtocolVersion = 1;
         public const string HostName = "ZygoteUwp";
 
+        /// <summary>
+        /// Verbose shell diagnostics (zygote.log: every bridge RPC, page probes, console mirror) are a
+        /// development aid only. They are off by default in Release; MainPage enables them for Debug builds.
+        /// </summary>
+        public static bool DebugLoggingEnabled { get; set; }
+
         private const string ToastGroup = "zygote";
         private const string LogFileName = "zygote.log";
 
@@ -964,6 +970,10 @@ namespace ZygoteUwp
 
         private Task<JToken> HandleLogWrite(JObject p)
         {
+            if (!DebugLoggingEnabled)
+            {
+                return Task.FromResult<JToken>(true);
+            }
             string level = GetString(p, "level", "info") ?? "info";
             string message = GetString(p, "message", "") ?? "";
             if (message.Length > 8000)
@@ -976,6 +986,10 @@ namespace ZygoteUwp
 
         private async Task<JToken> HandleLogReadAsync(JObject p)
         {
+            if (!DebugLoggingEnabled)
+            {
+                return new JObject { ["text"] = "" };
+            }
             try
             {
                 StorageFile file = await ApplicationData.Current.LocalFolder.GetFileAsync(LogFileName);
@@ -992,6 +1006,10 @@ namespace ZygoteUwp
 
         public static void AppendLog(string line)
         {
+            if (!DebugLoggingEnabled)
+            {
+                return;
+            }
             string entry = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) + " " + line;
             System.Diagnostics.Debug.WriteLine("[ZygoteUwp] " + line);
             try
@@ -1014,6 +1032,32 @@ namespace ZygoteUwp
                         file = folder.CreateFileAsync(LogFileName, CreationCollisionOption.OpenIfExists).AsTask().GetAwaiter().GetResult();
                     }
                     FileIO.AppendTextAsync(file, entry + "\r\n").AsTask().GetAwaiter().GetResult();
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        /// <summary>
+        /// Remove diagnostic logs left behind by earlier Debug builds (or by a previous version that logged
+        /// unconditionally). Called on startup when verbose diagnostics are disabled.
+        /// </summary>
+        public static void DeleteDiagnosticLogs()
+        {
+            try
+            {
+                StorageFolder folder = ApplicationData.Current.LocalFolder;
+                foreach (string name in new[] { LogFileName, "zygote.prev.log", "zygote-crash.log" })
+                {
+                    try
+                    {
+                        StorageFile file = folder.GetFileAsync(name).AsTask().GetAwaiter().GetResult();
+                        file.DeleteAsync(StorageDeleteOption.PermanentDelete).AsTask().GetAwaiter().GetResult();
+                    }
+                    catch
+                    {
+                    }
                 }
             }
             catch

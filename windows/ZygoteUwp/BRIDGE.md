@@ -30,8 +30,8 @@ window.__ZYGOTE_UWP__ = {
 window.__ZYGOTE_UWP_HOST__ = { version: 1 }
 ```
 
-The script also mirrors `console.log/info/warn/error` into `window.__ZYGOTE_HOST_LOGS__` (last 160 entries) and
-records uncaught errors in `window.__ZYGOTE_HOST_ERRORS__`; the shell's page probes read these into `zygote.log`.
+The script only installs the host marker, the outbox drain stub and (when exposed during parse) the
+`window.external.notify` capture. It performs no console mirroring and keeps no debug error/log buffers.
 After the page loads, the shell refreshes the authoritative `isMobile/isDesktop/theme/capabilities` fields with
 `InvokeScriptAsync("eval", ...)`; a missing or stale marker therefore never blocks the bridge.
 
@@ -101,19 +101,28 @@ requests under ~600 KB (the largest outbound request is a `files.write` chunk: 3
 | `ECLIPBOARD` | Clipboard access denied (UWP requires the app to be in the foreground) |
 | `ESHARE` / `ENOTIFY` / `ESECURE` | Share UI / toast / DPAPI failure |
 | `ENOSUCHMETHOD` | Unknown bridge method |
-| `EINTERNAL` | Unexpected native exception (message included; full stack in `zygote.log`) |
+| `EINTERNAL` | Unexpected native exception (message included; full stack in `zygote.log` in Debug builds) |
 
 `http.fetch` never rejects on network failure: it resolves `{ok:false,status:0,body:"<message>",...}`.
 
-### 1.5 Diagnostics
+### 1.5 Diagnostics (Debug builds only)
 
-- `%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_mqjpkjh1qkpxa\LocalState\zygote.log` — rotating (512 KB) log:
+Verbose diagnostics are compiled/gated as development tooling and are **off in Release**:
+
+- Debug (`#if DEBUG`, `BridgeHost.DebugLoggingEnabled = true`):
+  `%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_mqjpkjh1qkpxa\LocalState\zygote.log` — rotating (512 KB) log:
   `shell:` lifecycle, `bridge: request <method> id=…`, `bridge: <method> -> ok (N chars)` / `-> error …`,
-  `page[…]` probes (page state, boot errors, host errors, console mirror), `http:` diagnostics.
-- `zygote-crash.log` — unhandled XAML exceptions.
-- `log.read` bridge method returns `zygote.log`; `log.write` appends.
-- Placeholder self-test: `build.ps1 -UsePlaceholder` stages `windows/ZygoteUwp/placeholder/index.html`, which runs
-  ~13 bridge checks and writes `selftest: PASS/FAIL …` and `PLACEHOLDER RESULT {…}` into `zygote.log`.
+  `page[…]` probes, `http:` diagnostics and `selftest:` lines. `zygote.prev.log` is the rotated file;
+  `zygote-crash.log` holds unhandled XAML exceptions (Debug only).
+- Release: **no log files are created**. `AppendLog`, page probes, RPC traces, crash log, `log.read` and
+  `log.write` are no-ops/empty. Startup removes `zygote.log`, `zygote.prev.log` and `zygote-crash.log`
+  left by earlier Debug/older builds. The web runtime no longer keeps a console mirror
+  (`__ZYGOTE_CONSOLE__`, `__ZYGOTE_HOST_LOGS__`, `__ZYGOTE_HOST_ERRORS__` were removed).
+- Debug UI selftest: create `LocalState\selftest.flag` and launch a Debug build. The shell dispatches
+  `mousedown → mouseup → click` to visible buttons (licence accept ×5, tabs, settings, checkbox, Music API
+  dialog) and writes state/errors as `selftest:` lines to `zygote.log`. Not compiled into Release.
+- Placeholder self-test: `build.ps1 -UsePlaceholder` stages `windows/ZygoteUwp/placeholder/index.html` and
+  works in Debug builds (writes `selftest: PASS/FAIL …` and `PLACEHOLDER RESULT {…}` into `zygote.log`).
 
 ---
 
@@ -128,8 +137,8 @@ parameters. "id" below always means the opaque `pick:<hex>` handle returned by p
 | --- | --- | --- |
 | `bridge.ping` | — | `{pong:true, time:<unix ms>, host:"ZygoteUwp", protocol:1}` |
 | `debug.echo` | `{data}` | `{data, length}` (diagnostic only; not in capabilities) |
-| `log.write` | `{level?, message}` | `true` — appends to `zygote.log` + debug output (message capped at 8 KB) |
-| `log.read` | — | `{text}` — entire `zygote.log` (may be large; diagnostic) |
+| `log.write` | `{level?, message}` | `true` — Debug only: appends to `zygote.log` + debug output (message capped at 8 KB); Release no-op |
+| `log.read` | — | `{text}` — Debug only: entire `zygote.log`; Release returns `{text:""}` |
 
 ### 2.2 App / lifecycle
 
@@ -289,7 +298,8 @@ Default `User-Agent`: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537
   tokens (hex-encoded into `pick:` paths). The app never receives broad library access; `musicLibrary` /
   `removableStorage` are declared only to let pickers and media discovery work naturally on Mobile.
 - **Secrets at rest.** `secure.*` uses Windows DPAPI (`LOCAL=user`); plaintext is never written to disk or logs.
-  `zygote.log` records method names, ids, sizes and error messages — never request bodies, tokens or file contents.
+  When Debug diagnostics are enabled, `zygote.log` records method names, ids, sizes and error messages — never
+  request bodies, tokens or file contents. Release writes no diagnostic log at all.
 - **Network.** `internetClient` only. No loopback server, no raw sockets; all HTTP(S) goes through WinRT HttpClient.
   Local-proxy loopback is deliberately not bypassed (impossible without an admin loopback exemption).
 

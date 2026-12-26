@@ -42,6 +42,10 @@
         window.__ZYGOTE_BOOT_ERRORS__ = [];
         function showBootError(message) {
           try {
+            // The red overlay is for boot failures only. Once the app is up,
+            // runtime errors are handled by the app (toast/dialog/error log)
+            // and must never cover the UI with a debug stack trace.
+            if (window.__ZYGOTE_READY__ === true) return;
             window.__ZYGOTE_BOOT_ERRORS__.push(String(message));
             var el = document.getElementById('boot-error');
             if (el) { el.style.display = 'block'; el.textContent += String(message) + '\n'; }

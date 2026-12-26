@@ -5,19 +5,14 @@ import CommentHot from './CommentHot'
 import CommentNew from './CommentNew'
 import { toast } from '@/utils/tools'
 import { ListEmpty } from '@/components/OnlineList/ListPresentation'
-import { Icon } from '@/components/ui/icon'
-import { Text } from '@/components/ui/text'
-import { Button } from '@/components/ui/button'
+import { HeaderIconButton, HeaderTab, SecondaryHeader } from '@/components/common/SecondaryHeader'
 import { useI18n } from '@/lang'
 import { COMPONENT_IDS } from '@/config/constant'
 import { setComponentId } from '@/core/common'
 import PageContent from '@/components/PageContent'
 import playerState from '@/store/player/state'
-import { scaleSizeH } from '@/utils/pixelRatio'
 
 type ActiveId = 'hot' | 'new'
-
-const BAR_HEIGHT = scaleSizeH(34)
 
 const HeaderItem = ({ id, label, isActive, onPress }: {
   id: ActiveId
@@ -25,16 +20,7 @@ const HeaderItem = ({ id, label, isActive, onPress }: {
   isActive: boolean
   onPress: (id: ActiveId) => void
 }) => (
-  <Button
-    variant="ghost"
-    size={null}
-    className="h-full px-2"
-    role="tab"
-    accessibilityState={{ selected: isActive }}
-    onPress={() => { onPress(id) }}
-  >
-    <Text className={isActive ? 'font-bold' : 'font-normal text-muted-foreground/75'} size={14}>{label}</Text>
-  </Button>
+  <HeaderTab label={label} selected={isActive} onPress={() => { onPress(id) }} />
 )
 
 const getMusicInfo = (musicInfo: LX.Player.PlayMusic | null) => {
@@ -92,14 +78,12 @@ export default memo(({ componentId }: { componentId: string }) => {
             <ListEmpty label={t('comment_not support')} />
           </View>
           : <View className="flex-1">
-            <View className="flex-row bg-panel pr-2.5" style={{ height: BAR_HEIGHT }}>
-              <View className="flex-1 flex-row pl-2" accessibilityRole="tablist">
+            <SecondaryHeader>
+              <View className="flex-1 flex-row" accessibilityRole="tablist">
                 {tabs.map(({ id, label }) => <HeaderItem id={id} label={label} key={id} isActive={activeId === id} onPress={toggleTab} />)}
               </View>
-              <Button variant="ghost" size="icon" className="h-full w-9" accessibilityLabel={t('list_refresh')} onPress={refreshComment}>
-                <Icon name="available_updates" size={16} />
-              </Button>
-            </View>
+              <HeaderIconButton icon="available_updates" label={t('list_refresh')} onPress={refreshComment} />
+            </SecondaryHeader>
             <View className="flex-1 overflow-hidden">
               <View
                 style={[StyleSheet.absoluteFill, !isHot && styles.hidden]}

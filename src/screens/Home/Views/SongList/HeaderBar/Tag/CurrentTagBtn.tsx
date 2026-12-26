@@ -1,7 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
 import { forwardRef, useImperativeHandle, useState } from 'react'
 
 
@@ -25,16 +24,8 @@ export default forwardRef<CurrentTagBtnType, CurrentTagBtnProps>(({ onShowList }
   }))
 
   return (
-    <Button variant="ghost" size={null} style={styles.btn} onPress={onShowList}>
+    <Button variant="ghost" size={null} className="h-11 px-2" style={{ maxWidth: '30%' }} onPress={onShowList}>
       <Text size={14} numberOfLines={1} className="shrink font-semibold">{name}</Text>
     </Button>
   )
-})
-
-
-const styles = createStyle({
-  btn: {
-    paddingHorizontal: 8,
-    maxWidth: '30%',
-  },
 })

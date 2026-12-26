@@ -1,4 +1,5 @@
-export const HEADER_HEIGHT = 42
+export const HEADER_HEIGHT = 48
+export const SECONDARY_HEADER_HEIGHT = HEADER_HEIGHT
 export const LIST_ITEM_HEIGHT = 44
 export const LIST_SCROLL_POSITION_KEY = '__LIST_SCROLL_POSITION_KEY__'
 

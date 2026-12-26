@@ -1,10 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Animated, StyleSheet, View } from 'react-native'
-import { Button } from '@/components/ui/button'
-import { Text } from '@/components/ui/text'
+import { HeaderTab, HeaderTextButton, SECONDARY_HEADER_HEIGHT } from '@/components/common/SecondaryHeader'
+import { cn } from '@/components/ui/utils'
 import { useI18n } from '@/lang'
-import { useTheme } from '@/store/theme/hook'
-import { scaleSizeH } from '@/utils/pixelRatio'
 
 export type SelectMode = 'single' | 'range'
 
@@ -24,7 +22,6 @@ export interface MultipleModeBarType {
 
 export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ placement = 'bottom', onSelectAll, onSwitchMode, onExitSelectMode }, ref) => {
   const t = useI18n()
-  const theme = useTheme()
   const [visible, setVisible] = useState(false)
   const [closing, setClosing] = useState(false)
   const [visibleBar, setVisibleBar] = useState(true)
@@ -71,32 +68,24 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ placemen
   return (
     <Animated.View
       pointerEvents={closing ? 'none' : 'auto'}
+      className={cn('flex-row items-center bg-panel px-2', atTop ? 'border-b border-border' : 'border-t border-border')}
       style={[
-        atTop ? StyleSheet.absoluteFill : { height: scaleSizeH(40), flexShrink: 0 },
-        {
-          flexDirection: 'row',
-          backgroundColor: theme['c-panel'],
-          borderColor: theme['c-border-background'],
-          borderTopWidth: atTop ? 0 : 1,
-          borderBottomWidth: atTop ? 1 : 0,
-          opacity: progress,
-          transform: [{ translateY }],
-        },
+        atTop ? StyleSheet.absoluteFill : { height: SECONDARY_HEADER_HEIGHT, flexShrink: 0 },
+        { opacity: progress, transform: [{ translateY }] },
       ]}
     >
       <View className="flex-1 flex-row">
         {(['single', 'range'] as const).map(mode => (
-          <Button key={mode} variant={selectMode === mode ? 'default' : 'ghost'} size="sm" className="h-full px-2" accessibilityState={{ selected: selectMode === mode }} onPress={() => { onSwitchMode(mode) }}>
-            <Text size={12}>{t(mode === 'single' ? 'list_select_single' : 'list_select_range')}</Text>
-          </Button>
+          <HeaderTab
+            key={mode}
+            label={t(mode === 'single' ? 'list_select_single' : 'list_select_range')}
+            selected={selectMode === mode}
+            onPress={() => { onSwitchMode(mode) }}
+          />
         ))}
       </View>
-      <Button variant="ghost" size="sm" className="h-full px-2" onPress={handleSelectAll}>
-        <Text size={12}>{t(isSelectAll ? 'list_select_unall' : 'list_select_all')}</Text>
-      </Button>
-      <Button variant="ghost" size="sm" className="h-full px-2" onPress={onExitSelectMode}>
-        <Text size={12}>{t('list_select_cancel')}</Text>
-      </Button>
+      <HeaderTextButton label={t(isSelectAll ? 'list_select_unall' : 'list_select_all')} onPress={handleSelectAll} />
+      <HeaderTextButton label={t('list_select_cancel')} onPress={onExitSelectMode} />
     </Animated.View>
   )
 })

@@ -14,7 +14,7 @@ export default function Header({ activeId }: { activeId: NAV_ID_Type }) {
   return (
     <View className="border-b border-border bg-panel">
       <StatusBar />
-      <View className="min-h-12 flex-row items-center px-4">
+      <View className="h-12 flex-row items-center px-4">
         <View className="shrink flex-row items-center gap-2">
           {parent ? (
             <Button variant="ghost" size="icon" className="size-11" accessibilityLabel={t(parent)} onPress={() => { setNavActiveId(parent) }}>

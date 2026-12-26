@@ -2,7 +2,7 @@ import { forwardRef, useImperativeHandle, useMemo, useRef, useState, type Compon
 import { ScrollView } from 'react-native'
 import songlistState, { type SortInfo, type Source } from '@/store/songlist/state'
 import { useI18n } from '@/lang'
-import { Button } from '@/components/ui/button'
+import { HeaderTab } from '@/components/common/SecondaryHeader'
 
 export interface SortTabProps {
   onSortChange: (id: string) => void
@@ -41,20 +41,18 @@ export default forwardRef<SortTabType, SortTabProps>(({ onSortChange }, ref) => 
       ref={scrollViewRef}
       overScrollMode="never"
       bounces={false}
-      className="min-w-0 flex-1"
+      className="h-11 min-w-0 flex-1"
       contentContainerClassName="items-center gap-1"
       keyboardShouldPersistTaps={'always'}
       horizontal
     >
       {sorts.map(s => (
-        <Button
+        <HeaderTab
           key={s.id}
-          variant={activeId === s.id ? 'default' : 'ghost'}
-          size="compact"
-          role="tab"
-          accessibilityState={{ selected: activeId === s.id }}
+          label={s.label}
+          selected={activeId === s.id}
           onPress={() => { handleSortChange(s.id) }}
-        >{s.label}</Button>
+        />
       ))}
     </ScrollView>
   )

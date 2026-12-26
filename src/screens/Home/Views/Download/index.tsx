@@ -2,16 +2,16 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { FlatList, ScrollView, View, type FlatListProps } from 'react-native'
 
 import ArtworkVisibility, { useArtworkVisibility } from '@/components/OnlineList/ArtworkVisibility'
-import { ListEmpty, ListRowAction } from '@/components/OnlineList/ListPresentation'
-import { Button, type ButtonRef } from '@/components/ui/button'
+import { ListEmpty } from '@/components/OnlineList/ListPresentation'
+import { type ButtonRef } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
-import { Row } from '@/components/ui/row'
+import { HeaderIconButton, HeaderTab, SecondaryHeader } from '@/components/common/SecondaryHeader'
 import { useI18n } from '@/lang'
 import { useDownloadList } from '@/store/download/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { createStyle, confirmDialog, toast } from '@/utils/tools'
-import { LIST_IDS, HEADER_HEIGHT, LIST_ITEM_HEIGHT } from '@/config/constant'
+import { LIST_IDS, LIST_ITEM_HEIGHT } from '@/config/constant'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { playList } from '@/core/player/player'
 import {
@@ -171,30 +171,30 @@ export default () => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Row className="flex-row items-center pl-4" style={{ height: scaleSizeH(HEADER_HEIGHT) }}>
-          <Icon name="download-2" size={16} />
-          <Text className="min-w-0 flex-1 px-2 font-semibold" size={12} numberOfLines={1}>
+        <SecondaryHeader>
+          <View className="pl-2">
+            <Icon name="download-2" rawSize={16} />
+          </View>
+          <Text className="min-w-0 flex-1 px-2 font-semibold" size={14} numberOfLines={1}>
             {t('download_task_total', { num: downloadList.length })}
             {runningCount ? ` · ${t('download_task_running_count', { num: runningCount })}` : ''}
           </Text>
-          <ListRowAction onPress={handleShowBatchMenu} ref={batchButtonRef} />
-        </Row>
+          <HeaderIconButton icon="dots-vertical" label={t('download_task_actions')} onPress={handleShowBatchMenu} ref={batchButtonRef} />
+        </SecondaryHeader>
         <ScrollView
           overScrollMode="never"
           bounces={false}
           horizontal
           showsHorizontalScrollIndicator={false}
-          className="grow-0 shrink-0 border-b border-border/20"
-          contentContainerClassName="items-center gap-1 px-3 py-1"
+          className="grow-0 shrink-0 border-b border-border bg-panel"
+          contentContainerClassName="items-center gap-1 px-2 py-1"
           keyboardShouldPersistTaps={'always'}
         >
           {
             FILTERS.map(item => {
               const active = filter == item
               return (
-                <Button key={item} variant={active ? 'default' : 'ghost'} size="sm" accessibilityState={{ selected: active }} onPress={() => { setFilter(item) }}>
-                  <Text size={12} numberOfLines={1}>{t(getFilterLabel(item))}</Text>
-                </Button>
+                <HeaderTab key={item} label={t(getFilterLabel(item))} selected={active} onPress={() => { setFilter(item) }} />
               )
             })
           }

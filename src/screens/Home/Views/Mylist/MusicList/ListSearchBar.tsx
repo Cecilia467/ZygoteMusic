@@ -1,10 +1,9 @@
 import { useState, useRef, useCallback, useMemo, forwardRef, useImperativeHandle } from 'react'
 import { Animated, View } from 'react-native'
 
-import { Button } from '@/components/ui/button'
+import { HeaderTextButton } from '@/components/common/SecondaryHeader'
 import { Input, type InputType } from '@/components/ui/input'
 
-import { Row } from '@/components/ui/row'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 
@@ -124,12 +123,12 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
   const component = useMemo(() => {
     return (
       <Animated.View style={animaStyle}>
-        <Row className="flex-1 flex-row pl-2.5">
+        <View className="flex-1 flex-row items-center border-b border-border bg-panel pl-2 pr-2">
           <View className="flex-1 flex-row">
             <SearchInput ref={searchInputRef} onSearch={onSearch} />
           </View>
-          <Button variant="ghost" size="sm" className="h-full px-3" onPress={onExitSearch}>{t('list_select_cancel')}</Button>
-        </Row>
+          <HeaderTextButton label={t('list_select_cancel')} onPress={onExitSearch} />
+        </View>
       </Animated.View>
     )
   }, [animaStyle, onSearch, onExitSearch, t])

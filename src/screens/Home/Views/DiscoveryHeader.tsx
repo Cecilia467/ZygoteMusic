@@ -1,10 +1,10 @@
 import { type ReactNode } from 'react'
-import { Row } from '@/components/ui/row'
+import { SecondaryHeader } from '@/components/common/SecondaryHeader'
 
 export default function DiscoveryHeader({ children }: { children: ReactNode }) {
   return (
-    <Row className="z-10 min-h-[38px] shrink-0 flex-row bg-panel">
+    <SecondaryHeader className="z-10">
       {children}
-    </Row>
+    </SecondaryHeader>
   )
 }

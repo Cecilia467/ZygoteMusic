@@ -1,5 +1,5 @@
 import { useRef, forwardRef, useImperativeHandle } from 'react'
-import { Button } from '@/components/ui/button'
+import { HeaderTextButton } from '@/components/common/SecondaryHeader'
 import Modal, { type ModalType } from './Modal'
 import { type Source } from '@/store/songlist/state'
 import { useI18n } from '@/lang'
@@ -45,9 +45,7 @@ export default forwardRef<OpenListType, {}>((props, ref) => {
 
   return (
     <>
-      <Button variant="ghost" size={null} className="px-2" onPress={() => modalRef.current?.show(songlistInfoRef.current.source)}>
-        {t('songlist_open')}
-      </Button>
+      <HeaderTextButton label={t('songlist_open')} onPress={() => modalRef.current?.show(songlistInfoRef.current.source)} />
       <Modal ref={modalRef} onOpenId={handleOpenSonglist} />
     </>
   )

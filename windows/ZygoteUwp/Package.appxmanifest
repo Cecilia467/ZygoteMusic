@@ -9,7 +9,7 @@
   <Identity
     Name="ZygoteMusic.UWP"
     Publisher="CN=Zygote Music Dev"
-    Version="1.0.0.0" />
+    Version="1.0.0.1" />
 
   <mp:PhoneIdentity PhoneProductId="2f4b8a6c-1e3d-4a7b-9c5e-6d8f0a1b2c3d" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 

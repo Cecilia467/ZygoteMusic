@@ -273,7 +273,7 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 | UWP Mock 桥冒烟 | `node windows/web/tests/uwp-mock-smoke.mjs` | 通过（直接 notify 与 outbox 两种传输；存储、文件、HTTP 分块/二进制、媒体 URL 解析、退出） |
 | UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | Release 启动成功且**不产生日志文件**（旧的 `zygote.log` 被清理）；Debug 启动可见 Home + 许可协议渲染、桥 RPC 成功、设置/列表落盘、`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/evidence/`（含 `debug-ui-selftest.log`）、`windows/package/screenshots/` |
 
-最终打包产物（`windows/package/`，已 gitignore，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.0_x64_Release.appx`（已实际启动验证）、`ZygoteMusic_1.0.0.0_x86_Release.appx`、`ZygoteMusic_1.0.0.0_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.0_Release.appxbundle`（三架构合一）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
+最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.1**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.1_x64_Release.appx`（已实际启动验证）、`ZygoteMusic_1.0.0.1_x86_Release.appx`、`ZygoteMusic_1.0.0.1_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.1_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.0）、`ZygoteMusic_1.0.0.1_x64_Debug.appx`（仅诊断用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
 
 > 测试脚本、截图与详细报告位于 `windows/web/tests/`、`windows/web/.artifacts/`、`windows/package/screenshots/`（构建产物与临时报告已 gitignore）。
 

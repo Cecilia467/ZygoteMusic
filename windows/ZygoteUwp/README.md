@@ -106,11 +106,11 @@ Outputs:
 
 | File | Notes |
 | --- | --- |
-| `windows\package\ZygoteMusic_1.0.0.0_x64_Release.appx` | desktop x64 (verified: runs) |
-| `windows\package\ZygoteMusic_1.0.0.0_x86_Release.appx` | desktop x86 |
-| `windows\package\ZygoteMusic_1.0.0.0_ARM_Release.appx` | Windows 10 Mobile (ARM) |
-| `windows\package\ZygoteMusic_1.0.0.0_Release.appxbundle` | x64 + x86 + ARM bundle |
-| `windows\package\ZygoteMusic_1.0.0.0_x64_Debug.appx` | Debug x64 build (rebuilt 22:19 from the final dist; earlier Debug builds were the ones launched during verification) |
+| `windows\package\ZygoteMusic_1.0.0.1_x64_Release.appx` | desktop x64 (verified: runs, silent) |
+| `windows\package\ZygoteMusic_1.0.0.1_x86_Release.appx` | desktop x86 |
+| `windows\package\ZygoteMusic_1.0.0.1_ARM_Release.appx` | Windows 10 Mobile (ARM) |
+| `windows\package\ZygoteMusic_1.0.0.1_Release.appxbundle` | x64 + x86 + ARM bundle (upgrades 1.0.0.0 in place) |
+| `windows\package\ZygoteMusic_1.0.0.1_x64_Debug.appx` | Debug x64 build (same final dist; writes diagnostics only in Debug) |
 | `windows\package\SHA256SUMS.txt` | SHA-256 of every artifact currently in the folder |
 
 MSBuild's intermediate `AppPackages\` and `bin\`/`obj\` folders stay under `windows\ZygoteUwp\` (gitignored).
@@ -139,7 +139,7 @@ The packages are signed with the self-signed dev certificate `CN=Zygote Music De
 (thumbprint `515C0CC2F68E5517FAA1E295D3C5D76E1DD82F67`, `windows\scripts\uwp\.signing\ZygoteUwp_TemporaryKey.cer`).
 Windows only installs a package whose signing root it trusts:
 
-- **This machine / current non-admin session:** `Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.0_x64_Debug.appx`
+- **This machine / current non-admin session:** `Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.1_x64_Debug.appx`
   fails with `0x800B0109` ("root certificate … not trusted"), because trusting a self-signed root in
   `CurrentUser\Root` needs an interactive consent prompt or admin rights, and `CurrentUser\TrustedPeople` alone was
   not sufficient for `Add-AppxPackage` on this Windows 10 19045 build. This is a signing-trust limitation, not a
@@ -148,7 +148,7 @@ Windows only installs a package whose signing root it trusts:
   ```powershell
   Import-Certificate -FilePath windows\scripts\uwp\.signing\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
   # (Trusted Root is also accepted; TrustedPeople is the least-privilege choice for sideloading)
-  Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.0_x64_Release.appx
+Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.1_x64_Release.appx
   ```
 
   or double-click the `.cer` → Install Certificate → Local Machine → **Trusted People** (or Trusted Root) → Finish.
@@ -228,16 +228,16 @@ Developer Mode on, non-admin user, no physical Windows 10 Mobile device.
 | Check | Result |
 | --- | --- |
 | NuGet restore (`MSBuild /t:Restore`) | OK — `Microsoft.NETCore.UniversalWindowsPlatform 6.2.14` (Newtonsoft removed) |
-| Debug x64 build + signed appx | OK — `ZygoteMusic_1.0.0.0_x64_Debug.appx` 8.14 MB (8,530,801 B), hash `662255ae…`, built 2026-12-27 04:46:48 from the final dist |
-| Release x64/x86/ARM build + signed appx + `.appxbundle` | OK — x64 8.12 MB (`d43fa990…`), x86 7.96 MB (`cabe374f…`), ARM 7.67 MB (`3b79a8cf…`), bundle 23.76 MB (`c7af3a26…`), all signed, built 2026-12-27 04:50; see `windows\package\README.md` for full hashes/evidence |
+| Debug x64 build + signed appx | OK — `ZygoteMusic_1.0.0.1_x64_Debug.appx` 8.14 MB (8,530,799 B), hash `52727072…`, built 2026-12-27 04:55:32 from the final dist |
+| Release x64/x86/ARM build + signed appx + `.appxbundle` | OK — v1.0.0.1: x64 8.12 MB (`6234e496…`), x86 7.96 MB (`6bc52ccd…`), ARM 7.67 MB (`06cfc6e5…`), bundle 23.76 MB (`604a120b…`), all signed, built 2026-12-27 04:54–04:55; see `windows\package\README.md` for full hashes/evidence |
 | Loose registration (`Add-AppxPackage -Register`) | OK |
 | Signed appx install (`Add-AppxPackage -Path`) | Blocked in this session: `0x800B0109` root trust (non-admin, no interactive cert prompt). See §3B. |
 | Bridge self-test (placeholder page) | 12–13 checks pass: ping, app.info, window.getInfo, device.info, locale.get, storage set/get/remove, secure set/get/remove (DPAPI), files utf8 write/read/stat/list/delete, base64 chunked write/read, notifications.show, window.getInfo after. Clipboard write returns `ECLIPBOARD` when the app is not foreground; http.fetch times out (environment network, see below). |
 | Real bundle in UWP WebView (Debug x64, final dist 2026-12-27 04:46:40, loose layout) | **Boots and renders**: Home + licence overlay; `bootErrors: []`, `rootChildren: 1`, `bootSplash` removed. Final dist: `app.js` 2,149,656 B sha256 `f0bc046130d90fe6…`, `style.css` 20,086 B sha256 `0c42578a6f91a81a…`, byte-identical to `windows\web\dist` and the Release layout. `index.html` references `app.js?v=f0bc046130` / `style.css?v=0c42578a6f`. |
-| Real EdgeHTML 18 button interaction (Debug UI selftest, 04:51) | **PASS** — exactly one `lxm.PactModal` overlay; 5 `mousedown → mouseup → click` sequences on 接受 dismiss it (`nav=[]`, `accepts=""`) and persist `common.isAgreePact=true`; My/Settings/General tabs navigate; Translucent-mode checkbox toggles `aria-checked` false → true; Music API Management dialog opens (body text contains `Music API Management (EXPERIMENTAL)`); `errors=[]` throughout. Evidence: `windows\package\evidence\debug-ui-selftest.log`. |
+| Real EdgeHTML 18 button interaction (Debug UI selftest, v1.0.0.1, 04:56) | **PASS** — exactly one `lxm.PactModal` overlay; 5 `mousedown → mouseup → click` sequences on 接受 dismiss it (`nav=[]`, `accepts=""`) and persist `common.isAgreePact=true`; My/Settings/General tabs navigate; Translucent-mode checkbox toggles; Music API Management dialog opens (body text contains `Music API Management (EXPERIMENTAL)`); `errors=[]` throughout. Evidence: `windows\package\evidence\debug-ui-selftest.log`. |
 | Storage race (second launch) | Fixed: `storage.get`/`secure.get` are serialized with writes/deletes and return `null` for missing keys. Earlier `storage error[removeData]/[saveData] … HRESULT 0x80070002` no longer appears in the final Debug selftest run (`errors=[]`, no `storage.get failed` lines). |
 | Screenshot | `windows\package\screenshots\debug-x64-real-bundle-home.png` — real window from an earlier Debug boot (21:54, before the registerScreens fix): Home UI + licence overlay. The desktop session was locked during this fix session, so no new screenshot; final evidence is the logs/tests above. |
-| Release loose launch | **Verified** on final Release x64 build (04:49:51): process running, title `Zygote Music`, and **no diagnostic logs written** (`LocalState` empty; stale `zygote.log` removed on startup). Evidence: `windows\package\evidence\release-x64-silent-launch.txt`, `release-x64-loose-run.log`. |
+| Release loose launch | **Verified** on final Release x64 v1.0.0.1 build (04:54:45): process running, title `Zygote Music`, and **no diagnostic logs written** (`LocalState` empty; stale `zygote.log` removed on startup). Evidence: `windows\package\evidence\release-x64-silent-launch.txt`, `release-x64-loose-run.log`. |
 | Windows 10 Mobile 1703 (15063) on device | **Not run** — no device/emulator available. Compatibility: MinVersion 15063, all APIs compile against the 15063 contract; `StatusBar` via the 15063 Phone contract; no APIs newer than 15063 are used unguarded; the web bundle's legacy pipeline (classic IIFE script, flattened CSS without `@layer`/`:where`/`color-mix`, ShadowRoot/MediaQueryList/ResizeObserver/Promise polyfills) is staged. The outbox transport is the same one used on desktop EdgeHTML 18. Residual risk: EdgeHTML 15-specific JS/CSS gaps beyond the polyfilled ones and mobile memory limits. |
 
 ### Environment limitations (not app defects)

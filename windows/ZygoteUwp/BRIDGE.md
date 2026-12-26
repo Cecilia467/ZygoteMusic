@@ -144,7 +144,7 @@ parameters. "id" below always means the opaque `pick:<hex>` handle returned by p
 
 | Method | Params | Result / notes |
 | --- | --- | --- |
-| `app.info` | — | `{name:"Zygote Music", version:"1.0.0.0", packageFamilyName, packageFullName, deviceFamily, isMobile, isDesktop, arch:"X64"\|"X86"\|"Arm", osVersion:"10.0.19045.7943", hostVersion, protocol:1, theme:"dark"\|"light", locale:{…}, launchArguments}` |
+| `app.info` | — | `{name:"Zygote Music", version:"1.0.0.1", packageFamilyName, packageFullName, deviceFamily, isMobile, isDesktop, arch:"X64"\|"X86"\|"Arm", osVersion:"10.0.19045.7943", hostVersion, protocol:1, theme:"dark"\|"light", locale:{…}, launchArguments}` |
 | `app.exit` | — | `true`; the shell replies first, then calls `Application.Current.Exit()` ~300 ms later. |
 | `app.setKeepAwake` | `{enabled:boolean}` | `{enabled}` — `DisplayRequest` keeps the screen on while a track plays. |
 | `app.setStatusBar` | `{visible?:boolean, color?:"#RRGGBB", foreground?:"#RRGGBB"}` | `{supported, visible, height}`. Mobile only (`Windows.Phone.PhoneContract` `StatusBar`); desktop returns `{supported:false, visible:false, height:0}`. `height` is derived from `ApplicationView.VisibleBounds.Top`. |

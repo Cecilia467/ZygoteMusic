@@ -88,6 +88,9 @@ namespace ZygoteUwp
                 return;
             }
             NavigateToApp();
+#if DEBUG
+            _ = DebugCommandLoopAsync();
+#endif
         }
 
         private void OnPageUnloaded(object sender, RoutedEventArgs e)
@@ -236,6 +239,7 @@ namespace ZygoteUwp
         {
             await InjectHostMarkerAsync();
 #if DEBUG
+            await RunDebugScenarioIfRequestedAsync();
             await RunUiSelfTestIfRequestedAsync();
 #endif
             if (!BridgeHost.DebugLoggingEnabled)
@@ -247,6 +251,91 @@ namespace ZygoteUwp
         }
 
 #if DEBUG
+        // Development-only scenario runner: write an async JavaScript function expression (or IIFE returning a
+        // Promise<string>) to LocalState\debug-scenario.js before launching a Debug build. It runs once the page
+        // is ready; its resolved string is written to zygote.log as "scenario: …". The file is consumed. This
+        // lets regression scenarios (clicks, downloads, lyric overlay, computed styles) execute within the
+        // short window a UWP app gets while the desktop session is locked. Never compiled into Release.
+        private async Task RunDebugScenarioIfRequestedAsync()
+        {
+            try
+            {
+                StorageFolder folder = ApplicationData.Current.LocalFolder;
+                StorageFile file;
+                try
+                {
+                    file = await folder.GetFileAsync("debug-scenario.js");
+                }
+                catch
+                {
+                    return;
+                }
+                string js = await FileIO.ReadTextAsync(file);
+                await file.DeleteAsync(StorageDeleteOption.PermanentDelete);
+                BridgeHost.AppendLog("scenario: begin");
+                string wrapped = "(function(){try{Promise.resolve(" + js + ").then(function(v){window.__DBG_SCENARIO_RESULT__=String(v)}).catch(function(e){window.__DBG_SCENARIO_RESULT__='ERR:'+String((e&&e.stack)||e)});}catch(e){window.__DBG_SCENARIO_RESULT__='ERR:'+String((e&&e.stack)||e)}return 'started'})()";
+                await EvalAsync(wrapped);
+                for (int i = 0; i < 110; i++)
+                {
+                    await Task.Delay(200);
+                    string r = await EvalAsync("window.__DBG_SCENARIO_RESULT__||''");
+                    if (!string.IsNullOrEmpty(r))
+                    {
+                        BridgeHost.AppendLog("scenario: result=" + r);
+                        return;
+                    }
+                }
+                BridgeHost.AppendLog("scenario: timeout waiting for result");
+            }
+            catch (Exception ex)
+            {
+                BridgeHost.AppendLog("scenario: failed " + ex);
+            }
+        }
+
+        // Development-only eval channel: while a Debug build is running, write JavaScript to
+        // LocalState\debug-cmd.js; the shell evaluates it in the live WebView and writes the string result
+        // to LocalState\debug-cmd-result.txt (the command file is consumed). Used to inspect computed styles,
+        // click through flows and drive regression checks on real EdgeHTML without rebuilding. Never
+        // compiled into Release.
+        private async Task DebugCommandLoopAsync()
+        {
+            while (true)
+            {
+                await Task.Delay(220);
+                try
+                {
+                    StorageFolder folder = ApplicationData.Current.LocalFolder;
+                    StorageFile cmd;
+                    try
+                    {
+                        cmd = await folder.GetFileAsync("debug-cmd.js");
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+                    string script = await FileIO.ReadTextAsync(cmd);
+                    await cmd.DeleteAsync(StorageDeleteOption.PermanentDelete);
+                    string result;
+                    try
+                    {
+                        result = await AppWebView.InvokeScriptAsync("eval", new[] { script });
+                    }
+                    catch (Exception ex)
+                    {
+                        result = "ERR:" + ex.Message;
+                    }
+                    StorageFile res = await folder.CreateFileAsync("debug-cmd-result.txt", CreationCollisionOption.ReplaceExisting);
+                    await FileIO.WriteTextAsync(res, result ?? "");
+                }
+                catch (Exception ex)
+                {
+                    BridgeHost.AppendLog("debugcmd: failed " + ex.Message);
+                }
+            }
+        }
+
         // Development-only UI smoke test. Create LocalState\selftest.flag and launch a Debug build: after
         // the page is ready the shell dispatches real mouse-event sequences to visible buttons, walks
         // through the licence dialog, tabs and settings, and writes the resulting text/errors to zygote.log.

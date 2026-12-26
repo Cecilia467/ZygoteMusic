@@ -7,7 +7,7 @@ import { Row } from '@/components/ui/row'
 
 import { useTheme } from '@/store/theme/hook'
 import { useActiveListId, useListFetching, useMyList } from '@/store/list/hook'
-import { createStyle } from '@/utils/tools'
+import { createStyle, getMenuPosition } from '@/utils/tools'
 import { LIST_SCROLL_POSITION_KEY } from '@/config/constant'
 import { getListPosition, saveListPosition } from '@/utils/data'
 import { setActiveList } from '@/core/list'
@@ -32,13 +32,8 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
 
   const active = activeId == item.id
 
-  const handleShowMenu = () => {
-    if (moreButtonRef.current?.measure) {
-      moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
-        // console.log(fx, fy, width, height, px, py)
-        onShowMenu(item, index, { x: Math.ceil(px), y: Math.ceil(py), w: Math.ceil(width), h: Math.ceil(height) })
-      })
-    }
+  const handleShowMenu = (event?: any) => {
+    onShowMenu(item, index, getMenuPosition(event, moreButtonRef))
   }
 
   const handlePress = () => {

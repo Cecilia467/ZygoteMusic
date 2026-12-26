@@ -3,6 +3,7 @@ import { useRef } from 'react'
 
 import Menu, { type MenuType, type MenuProps, type Menus } from './Menu'
 import { Button, type ButtonRef, type ButtonProps } from '@/components/ui/button'
+import { getMenuPosition } from '@/utils/tools'
 // import { useLayout } from '@/utils/hooks'
 
 export interface DorpDownMenuProps<T extends Menus> extends Omit<MenuProps<T>, 'width'> {
@@ -27,14 +28,9 @@ export default <T extends Menus>({
   const buttonRef = useRef<ButtonRef>(null)
   const menuRef = useRef<MenuType>(null)
 
-  const showMenu = () => {
-    buttonRef.current?.measure((fx, fy, width, height, px, py) => {
-      // console.log(fx, fy, width, height, px, py)
-      menuRef.current?.show({ x: Math.ceil(px), y: Math.ceil(py), w: Math.ceil(width), h: Math.ceil(height) }, {
-        width,
-        height,
-      })
-    })
+  const showMenu = (event?: any) => {
+    const pos = getMenuPosition(event, buttonRef)
+    menuRef.current?.show(pos, pos.w > 1 ? { width: pos.w, height: pos.h } : undefined)
   }
 
   return (

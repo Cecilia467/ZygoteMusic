@@ -29,6 +29,31 @@ if (typeof w.Event !== 'undefined' && typeof w.Event.prototype.composedPath !== 
   }
 }
 
+// EdgeHTML has no HTMLImageElement.prototype.decode(). react-native-web's
+// ImageLoader calls image.decode() inside onload; without this, every image
+// throws "Object doesn't support property or method 'decode'" and stays at
+// opacity 0 (covers, avatars and the translucent-mode artwork background never
+// appear). The image is already loaded when onload fires, so resolving is enough.
+if (typeof w.HTMLImageElement !== 'undefined' && typeof w.HTMLImageElement.prototype.decode !== 'function') {
+  w.HTMLImageElement.prototype.decode = function decode(this: HTMLImageElement) {
+    const img = this
+    return new Promise<void>((resolve, reject) => {
+      // At `onload` time EdgeHTML may still report complete=false, but
+      // naturalWidth is already set; treat a decoded bitmap as ready.
+      if (img.naturalWidth > 0) { resolve(); return }
+      if (img.complete) { reject(new Error('decode failed')); return }
+      const onLoad = () => { cleanup(); resolve() }
+      const onError = () => { cleanup(); reject(new Error('decode failed')) }
+      const cleanup = () => {
+        img.removeEventListener('load', onLoad)
+        img.removeEventListener('error', onError)
+      }
+      img.addEventListener('load', onLoad)
+      img.addEventListener('error', onError)
+    })
+  }
+}
+
 if (typeof w.globalThis === 'undefined') w.globalThis = w
 if (typeof w.global === 'undefined') w.global = w
 

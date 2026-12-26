@@ -10,6 +10,7 @@ import { type ComponentProps, memo, useCallback, useEffect, useMemo, useState } 
 import { View, type ViewProps, StyleSheet, Image as RNImage } from 'react-native'
 import { Icon } from '@/components/ui/icon'
 import { useLayout } from '@/utils/hooks'
+import { bridge } from '@web/bridge'
 
 // Uniwind adds `className` support to RNW's View at build time; the RN type
 // definitions used for editor IntelliSense do not know about it.
@@ -47,6 +48,72 @@ const toUri = (url: string | number | null | undefined) => {
   return url
 }
 
+// UWP WebView: direct <img src="http://…"> requests to third-party cover hosts are
+// unreliable (mixed-content / AppContainer network behaviour), while the native
+// HTTP bridge reaches them fine. Load remote images through the bridge, convert
+// to a data: URL and cache the result. Local files, data: and blob: URLs pass
+// through unchanged; plain browsers keep the original URL.
+const REMOTE_IMAGE_CACHE = new Map<string, string>()
+const PENDING_IMAGES = new Map<string, Promise<string>>()
+const REMOTE_IMAGE_LIMIT = 80
+const isRemoteImage = (uri: string) => /^https?:\/\//i.test(uri)
+
+const loadRemoteImage = (uri: string): Promise<string> => {
+  const cached = REMOTE_IMAGE_CACHE.get(uri)
+  if (cached) return Promise.resolve(cached)
+  const pending = PENDING_IMAGES.get(uri)
+  if (pending) return pending
+  const task = bridge.http.fetch({
+    url: uri,
+    responseType: 'base64',
+    timeoutMs: 20000,
+    headers: defaultHeaders,
+  }).then(res => {
+    if (!res || !res.ok || !res.body) throw new Error('image fetch failed')
+    const contentType = res.contentType || 'image/jpeg'
+    const dataUrl = `data:${contentType};base64,${res.body}`
+    REMOTE_IMAGE_CACHE.set(uri, dataUrl)
+    if (REMOTE_IMAGE_CACHE.size > REMOTE_IMAGE_LIMIT) {
+      const oldest = REMOTE_IMAGE_CACHE.keys().next().value
+      if (oldest !== undefined) REMOTE_IMAGE_CACHE.delete(oldest)
+    }
+    return dataUrl
+  }).finally(() => { PENDING_IMAGES.delete(uri) })
+  PENDING_IMAGES.set(uri, task)
+  return task
+}
+
+/**
+ * Resolve an image URL to something the WebView can render. In UWP remote images
+ * are fetched by the native bridge and returned as data: URLs; elsewhere this is
+ * the plain URL (with the same `/path → file://` rule as before).
+ */
+export const useImageUri = (url?: string | number | null): string | undefined => {
+  const uri = useMemo(() => toUri(url), [url])
+  const shouldBridge = !!uri && bridge.available && isRemoteImage(uri)
+  const [resolved, setResolved] = useState<string | undefined>(() => {
+    if (!uri) return undefined
+    if (!shouldBridge) return uri
+    return REMOTE_IMAGE_CACHE.get(uri)
+  })
+  useEffect(() => {
+    if (!uri) { setResolved(undefined); return }
+    if (!bridge.available || !isRemoteImage(uri)) { setResolved(uri); return }
+    const cached = REMOTE_IMAGE_CACHE.get(uri)
+    if (cached) { setResolved(cached); return }
+    let cancelled = false
+    setResolved(undefined)
+    loadRemoteImage(uri).then(dataUrl => {
+      if (!cancelled) setResolved(dataUrl)
+    }).catch(() => {
+      // Keep the placeholder; the caller shows its themed empty state.
+      if (!cancelled) setResolved(undefined)
+    })
+    return () => { cancelled = true }
+  }, [uri])
+  return resolved
+}
+
 const Image = memo(({ url, cache: _cache, resizeMode = 'cover', thumbnailSize, style, onError, nativeID }: ImageProps) => {
   const [isError, setError] = useState(false)
   const handleError = useCallback(() => {
@@ -56,7 +123,7 @@ const Image = memo(({ url, cache: _cache, resizeMode = 'cover', thumbnailSize, s
   useEffect(() => {
     setError(false)
   }, [url])
-  const uri = useMemo(() => toUri(url), [url])
+  const uri = useImageUri(url)
   const showDefault = useMemo(() => !uri || isError, [isError, uri])
   return (
     showDefault ? <EmptyPic style={style} nativeID={nativeID} thumbnailSize={thumbnailSize} />

@@ -57,6 +57,16 @@ function createLegacyOrderedSheet(sheet: any): any {
   return {
     getTextContent: () => original.getTextContent(),
     insert(cssText: string, groupValue: number) {
+      // EdgeHTML 15/18 does not understand the CSS logical values `start` / `end`
+      // for text-align. react-native-web's Text base style sets `text-align: start`,
+      // so the declaration is dropped and the text inherits `center` from any
+      // centred parent (selector labels, player-bar placeholders, list captions…).
+      // Rewrite them to the physical LTR equivalents; the app is LTR-only here.
+      if (typeof cssText === 'string' && /text-align\s*:\s*(?:start|end)\b/i.test(cssText)) {
+        cssText = cssText
+          .replace(/text-align\s*:\s*start\b/gi, 'text-align:left')
+          .replace(/text-align\s*:\s*end\b/gi, 'text-align:right')
+      }
       if (groupValue > 1 && typeof cssText === 'string' && /(?:^|[{;])\s*(?:gap|row-gap|column-gap)\s*:/.test(cssText)) {
         const selector = /^\.([A-Za-z0-9_-]+)\s*\{/.exec(cssText)
         if (selector) {

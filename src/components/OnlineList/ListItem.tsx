@@ -8,7 +8,7 @@ import { View } from 'react-native'
 import { useI18n } from '@/lang'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
-import { type RowInfo } from '@/utils/tools'
+import { getMenuPosition, type RowInfo } from '@/utils/tools'
 import SongRowArtwork from './SongRowArtwork'
 
 const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
@@ -43,13 +43,8 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
   const isSelected = selectedItems.has(item)
 
   const moreButtonRef = useRef<ButtonRef>(null)
-  const handleShowMenu = () => {
-    if (moreButtonRef.current?.measure) {
-      moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
-        // console.log(fx, fy, width, height, px, py)
-        onShowMenu(item, index, { x: Math.ceil(px), y: Math.ceil(py), w: Math.ceil(width), h: Math.ceil(height) })
-      })
-    }
+  const handleShowMenu = (event?: any) => {
+    onShowMenu(item, index, getMenuPosition(event, moreButtonRef))
   }
   const qualityTag = useQualityTag(item)
 

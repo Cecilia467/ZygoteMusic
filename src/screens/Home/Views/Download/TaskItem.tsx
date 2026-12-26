@@ -8,6 +8,7 @@ import { useRef } from 'react'
 import { View, type DimensionValue } from 'react-native'
 
 import { sizeFormate } from '@/utils/common'
+import { getMenuPosition } from '@/utils/tools'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import type { Position } from '@/components/common/Menu'
@@ -31,12 +32,8 @@ export default ({ item, isPlaying, onPlay, onShowMenu }: Props) => {
     : `${item.progress.toFixed(item.progress == 100 ? 0 : 2)}%`
 
   const moreButtonRef = useRef<ButtonRef>(null)
-  const handleShowMenu = () => {
-    if (moreButtonRef.current?.measure) {
-      moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
-        onShowMenu(item, { x: Math.ceil(px), y: Math.ceil(py), w: Math.ceil(width), h: Math.ceil(height) })
-      })
-    }
+  const handleShowMenu = (event?: any) => {
+    onShowMenu(item, getMenuPosition(event, moreButtonRef))
   }
 
   const contentClass = 'h-full min-w-0 flex-1 flex-row items-center gap-2 pr-2'

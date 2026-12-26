@@ -144,7 +144,7 @@ parameters. "id" below always means the opaque `pick:<hex>` handle returned by p
 
 | Method | Params | Result / notes |
 | --- | --- | --- |
-| `app.info` | — | `{name:"Zygote Music", version:"1.0.0.1", packageFamilyName, packageFullName, deviceFamily, isMobile, isDesktop, arch:"X64"\|"X86"\|"Arm", osVersion:"10.0.19045.7943", hostVersion, protocol:1, theme:"dark"\|"light", locale:{…}, launchArguments}` |
+| `app.info` | — | `{name:"Zygote Music", version:"1.0.0.2", packageFamilyName, packageFullName, deviceFamily, isMobile, isDesktop, arch:"X64"\|"X86"\|"Arm", osVersion:"10.0.19045.7943", hostVersion, protocol:1, theme:"dark"\|"light", locale:{…}, launchArguments}` |
 | `app.exit` | — | `true`; the shell replies first, then calls `Application.Current.Exit()` ~300 ms later. |
 | `app.setKeepAwake` | `{enabled:boolean}` | `{enabled}` — `DisplayRequest` keeps the screen on while a track plays. |
 | `app.setStatusBar` | `{visible?:boolean, color?:"#RRGGBB", foreground?:"#RRGGBB"}` | `{supported, visible, height}`. Mobile only (`Windows.Phone.PhoneContract` `StatusBar`); desktop returns `{supported:false, visible:false, height:0}`. `height` is derived from `ApplicationView.VisibleBounds.Top`. |
@@ -220,6 +220,7 @@ Windows user account; blobs copied to another user cannot be decrypted (ignored 
 | `local:/rel/path` (also `documents:/…`, `appdata:/documents/…`, `appdata:/local/…`) | `ApplicationData.Current.LocalFolder` — persistent app documents |
 | `temp:/rel/path` (also `appdata:/temp/…`) | `ApplicationData.Current.TemporaryFolder` — cache / scratch downloads |
 | `cache:/rel/path` (also `appdata:/cache/…`) | `ApplicationData.Current.LocalCacheFolder` |
+| `music:/rel/path` | `KnownFolders.MusicLibrary` (user's Music library; `musicLibrary` capability). Used as the default download destination `music:/ZygoteMusic` in 1.0.0.2. |
 | plain relative `foo/bar` | under `local:` (or under `folderId` when supplied) |
 | `pick:<hex>:/rel/path` | folder picked by the user (`StorageApplicationPermissions.FutureAccessList`, token hex-encoded); any depth under it works in mkdir/write/read/copy/list/stat/delete |
 | `pick:<hex>` | a picked/saved **file** handle (opaque id) — accepted wherever `path`/`id`/`from` is accepted |
@@ -227,7 +228,7 @@ Windows user account; blobs copied to another user cannot be decrypted (ignored 
 | `file:///C:/…` | accepted and converted to the absolute path above |
 
 Normalisation: backslashes → `/`; duplicate slashes collapse; `.` dropped; `..` pops (attempt to escape the root →
-`EINVAL`). Returned `path` values are canonical virtual paths (`local:/…`, `temp:/…`, `pick:<hex>:/…`,
+`EINVAL`). Returned `path` values are canonical virtual paths (`local:/…`, `temp:/…`, `music:/…`, `pick:<hex>:/…`,
 `pick:<hex>` for files) and can be passed back to any method.
 
 Pickers return `pick:` handles; `pickFile` also accepts `toPath` to copy the selection into the app sandbox.
@@ -300,8 +301,15 @@ Default `User-Agent`: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537
 - **Secrets at rest.** `secure.*` uses Windows DPAPI (`LOCAL=user`); plaintext is never written to disk or logs.
   When Debug diagnostics are enabled, `zygote.log` records method names, ids, sizes and error messages — never
   request bodies, tokens or file contents. Release writes no diagnostic log at all.
-- **Network.** `internetClient` only. No loopback server, no raw sockets; all HTTP(S) goes through WinRT HttpClient.
-  Local-proxy loopback is deliberately not bypassed (impossible without an admin loopback exemption).
+- **Network.** `internetClient` + `privateNetworkClientServer` (added 1.0.0.2 for LAN sources/proxies) + `musicLibrary`
+  + `removableStorage` + `backgroundMediaPlayback`. No loopback server, no raw sockets; all bridge HTTP(S) goes
+  through WinRT HttpClient. Local-proxy loopback is deliberately not bypassed (impossible without an admin
+  loopback exemption); the host firewall may still block LAN connections from the AppContainer.
+- **Remote images / desktop lyric (web layer, 1.0.0.2).** `Image` and `DynamicBackground` fetch remote http(s)
+  artwork through `http.fetch` (base64 → `data:` URL) because direct `<img src>` requests are unreliable in the
+  UWP WebView. `shims/player/desktop-lyric-overlay.mjs` installs `window.__ZYGOTE_DESKTOP_LYRIC__` (in-app
+  floating lyric layer; not an OS always-on-top window) implementing the same show/hide/setLyric/play/pause/
+  setColor/setAlpha/…/addListener contract described in `windows/web/shims/player/README.md`.
 
 ---
 

@@ -242,6 +242,12 @@ namespace ZygoteUwp
                 kind = "temp";
                 rest = value.Substring(5);
             }
+            else if (HasScheme(value, "music:"))
+            {
+                // User-visible Music library (musicLibrary capability): default download destination.
+                kind = "music";
+                rest = value.Substring(6);
+            }
             else if (HasScheme(value, "cache:"))
             {
                 kind = "cache";
@@ -301,6 +307,8 @@ namespace ZygoteUwp
                     return ApplicationData.Current.TemporaryFolder;
                 case "cache":
                     return ApplicationData.Current.LocalCacheFolder;
+                case "music":
+                    return KnownFolders.MusicLibrary;
                 default:
                     throw new BridgeException("EINVAL", "Unsupported path root.");
             }

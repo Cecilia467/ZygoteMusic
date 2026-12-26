@@ -51,7 +51,7 @@ test('dynamic background defaults off, survives settings updates and follows the
   assert.deepEqual(changes, ['/one.jpg', null, 'https://example.org/two.jpg', null])
 })
 
-test('artwork removes control fills but preserves page, outlines and foreground contrast', () => {
+test('artwork keeps readable local backings instead of fully transparent panels, and preserves outlines/foreground contrast', () => {
   const { colors, artworkColors, cssVariables } = load('theme/index.ts', {})
   const css = fs.readFileSync(path.join(__dirname, '../global.css'), 'utf8')
   const roles = new Map(Array.from(css.matchAll(/--color-([\w-]+): var\((--[\w-]+)\)/g), match => [match[1], match[2]]))
@@ -67,9 +67,17 @@ test('artwork removes control fills but preserves page, outlines and foreground 
       assert.equal(color('primary-foreground'), color('background'))
       continue
     }
-    assert.match(color('popover'), /^rgba\(20, 20, 20, 0\.9\d\)$/)
+    // Translucent mode: dialogs stay almost opaque; headers/cards keep a dark local
+    // backing so text is readable over the blurred artwork (no fully transparent fills).
+    assert.equal(color('popover'), 'rgba(20, 20, 20, 0.98)')
+    assert.equal(color('panel'), 'rgba(20, 20, 20, 0.78)')
+    for (const role of ['card', 'secondary', 'input', 'muted']) {
+      assert.equal(color(role), 'rgba(28, 28, 28, 0.88)', role)
+    }
+    assert.equal(color('primary'), 'rgba(244, 244, 244, 0.16)')
+    assert.equal(color('selected'), 'rgba(244, 244, 244, 0.14)')
     for (const role of ['panel', 'card', 'primary', 'secondary', 'input', 'muted', 'selected']) {
-      assert.equal(color(role), 'transparent', role)
+      assert.notEqual(color(role), 'transparent', role)
     }
     assert.equal(color('primary-foreground'), color('foreground'))
     for (const role of ['border', 'primary-line', 'secondary-line', 'selected-line']) {
@@ -84,6 +92,7 @@ test('theme provider switches native and Uniwind colors together without remount
   let pic = null
   const palette = load('theme/index.ts', {})
   const { default: Provider } = load('store/Provider/ThemeProvider.tsx', {
+    react: { useEffect: () => {} },
     'react/jsx-runtime': require('react/jsx-runtime'),
     uniwind: { ScopedVariables: 'ScopedVariables' },
     '@/theme': palette,
@@ -147,7 +156,7 @@ test('wallpaper pauses on covered pages and open overlays, then resumes the paus
       useMotionOverlayActive: () => overlayActive,
     },
     '@/store/common/hook': { useBgPic: () => pic },
-    './common/Image': { defaultHeaders: {} },
+    './common/Image': { defaultHeaders: {}, useImageUri: url => url },
     './player/usePlayerMotion': () => motion,
   })
   const render = () => Background({ componentId: 'page' })

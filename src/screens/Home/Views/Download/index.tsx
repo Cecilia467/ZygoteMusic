@@ -10,7 +10,7 @@ import { HeaderIconButton, HeaderTab, SecondaryHeader } from '@/components/commo
 import { useI18n } from '@/lang'
 import { useDownloadList } from '@/store/download/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
-import { createStyle, confirmDialog, toast } from '@/utils/tools'
+import { createStyle, confirmDialog, getMenuPosition, toast } from '@/utils/tools'
 import { LIST_IDS, LIST_ITEM_HEIGHT } from '@/config/constant'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { playList } from '@/core/player/player'
@@ -150,12 +150,8 @@ export default () => {
     taskMenuRef.current?.show(item, position)
   }, [])
 
-  const handleShowBatchMenu = useCallback(() => {
-    if (batchButtonRef.current?.measure) {
-      batchButtonRef.current.measure((fx, fy, width, height, px, py) => {
-        batchMenuRef.current?.show({ x: Math.ceil(px), y: Math.ceil(py), w: Math.ceil(width), h: Math.ceil(height) })
-      })
-    }
+  const handleShowBatchMenu = useCallback((event?: any) => {
+    batchMenuRef.current?.show(getMenuPosition(event, batchButtonRef))
   }, [])
 
   const renderItem: TaskListProps['renderItem'] = ({ item }) => (

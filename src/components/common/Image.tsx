@@ -21,6 +21,19 @@ export const defaultHeaders = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
 }
 
+/**
+ * Resolve an image URL for the current platform. On Android this is the plain
+ * URL (with the `/path → file://` rule); the web/UWP shim overrides this module
+ * and routes remote images through the native HTTP bridge.
+ */
+export const useImageUri = (url?: string | number | null): string | undefined => {
+  return useMemo(() => {
+    if (typeof url == 'number') return FastImage.resolveAssetSource(url)?.uri
+    if (!url) return undefined
+    return url.startsWith('/') ? 'file://' + url : url
+  }, [url])
+}
+
 const EmptyPic = memo(({ style, nativeID, thumbnailSize }: Pick<ImageProps, 'style' | 'nativeID' | 'thumbnailSize'>) => {
   const theme = useTheme()
   const { onLayout, width } = useLayout()

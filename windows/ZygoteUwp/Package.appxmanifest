@@ -9,7 +9,7 @@
   <Identity
     Name="ZygoteMusic.UWP"
     Publisher="CN=Zygote Music Dev"
-    Version="1.0.0.1" />
+    Version="1.0.0.2" />
 
   <mp:PhoneIdentity PhoneProductId="2f4b8a6c-1e3d-4a7b-9c5e-6d8f0a1b2c3d" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
@@ -45,6 +45,7 @@
 
   <Capabilities>
     <Capability Name="internetClient" />
+    <Capability Name="privateNetworkClientServer" />
     <uap:Capability Name="musicLibrary" />
     <uap:Capability Name="removableStorage" />
     <uap3:Capability Name="backgroundMediaPlayback" />

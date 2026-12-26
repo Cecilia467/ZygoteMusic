@@ -466,6 +466,37 @@ export const getRowInfo = (type: RowInfoType = 'full'): RowInfo => {
 
 export const toMD5 = stringMd5
 
+/**
+ * Position for a popup menu anchored to a button.
+ *
+ * Uses the button's DOM rect when available. Some WebViews (EdgeHTML) do not
+ * deliver react-native-web's async `measure()` callback reliably, which made
+ * every "more" / dropdown menu silently fail to open; the press event
+ * coordinates are a safe fallback so the menu always appears.
+ */
+export const getMenuPosition = (event?: any, ref?: any): { x: number, y: number, w: number, h: number } => {
+  const node = ref?.current ?? ref
+  let rect: { left: number, top: number, width: number, height: number } | null = null
+  try {
+    if (node && typeof node.getBoundingClientRect === 'function') rect = node.getBoundingClientRect()
+  } catch {}
+  if (rect && (rect.width > 0 || rect.height > 0)) {
+    return { x: Math.ceil(rect.left), y: Math.ceil(rect.top), w: Math.ceil(rect.width), h: Math.ceil(rect.height) }
+  }
+  const native = event?.nativeEvent ?? event
+  let px = Number(native?.pageX)
+  let py = Number(native?.pageY)
+  if (!Number.isFinite(px) || !Number.isFinite(py)) {
+    px = Number(native?.clientX)
+    py = Number(native?.clientY)
+  }
+  if (!Number.isFinite(px) || !Number.isFinite(py)) {
+    px = 0
+    py = 0
+  }
+  return { x: Math.ceil(px), y: Math.ceil(py), w: 1, h: 1 }
+}
+
 export const remoteLyricTip = async() => {
   const isRead = await getData<boolean>(storageDataPrefix.remoteLyricTip)
   if (isRead) return

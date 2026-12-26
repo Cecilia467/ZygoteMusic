@@ -75,6 +75,9 @@ function installMediaUrlResolver(): void {
   w.__ZYGOTE_RESOLVE_MEDIA_URL__ = resolvePlayableUrl
   w.__ZYGOTE_RELEASE_MEDIA_URL__ = releasePlayableUrl
   w.__ZYGOTE_NEEDS_MEDIA_URL_RESOLUTION__ = needsPlayableResolution
+  // Low-level bridge handle (used by diagnostics/regression scenarios; the page
+  // is local trusted app code, user source scripts run in an isolated sandbox).
+  w.__ZYGOTE_BRIDGE__ = bridge
 }
 
 /**

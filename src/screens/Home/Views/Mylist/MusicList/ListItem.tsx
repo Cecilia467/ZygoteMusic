@@ -7,7 +7,7 @@ import SongRowArtwork from '@/components/OnlineList/SongRowArtwork'
 import { memo, useRef } from 'react'
 import { View } from 'react-native'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
-import { type RowInfo } from '@/utils/tools'
+import { getMenuPosition, type RowInfo } from '@/utils/tools'
 import { useAssertApiSupport } from '@/store/common/hook'
 import { scaleSizeH } from '@/utils/pixelRatio'
 
@@ -29,13 +29,8 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
   const isSelected = selectedItems.has(item)
   const isSupported = useAssertApiSupport(item.source)
   const moreButtonRef = useRef<ButtonRef>(null)
-  const handleShowMenu = () => {
-    if (moreButtonRef.current?.measure) {
-      moreButtonRef.current.measure((fx, fy, width, height, px, py) => {
-        // console.log(fx, fy, width, height, px, py)
-        onShowMenu(item, index, { x: Math.ceil(px), y: Math.ceil(py), w: Math.ceil(width), h: Math.ceil(height) })
-      })
-    }
+  const handleShowMenu = (event?: any) => {
+    onShowMenu(item, index, getMenuPosition(event, moreButtonRef))
   }
   const active = activeIndex == index
 

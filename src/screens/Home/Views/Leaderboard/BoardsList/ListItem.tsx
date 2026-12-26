@@ -3,6 +3,7 @@ import { Text } from '@/components/ui/text'
 import { Row } from '@/components/ui/row'
 import { Button, type ButtonRef } from '@/components/ui/button'
 import { scaleSizeH } from '@/utils/pixelRatio'
+import { getMenuPosition } from '@/utils/tools'
 import { type BoardItem } from '@/store/leaderboard/state'
 
 // index={index}
@@ -23,13 +24,8 @@ export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMe
   const itemHeight = scaleSizeH(44)
   const buttonRef = useRef<ButtonRef>(null)
 
-  const setPosition = useCallback(() => {
-    if (buttonRef.current?.measure) {
-      buttonRef.current.measure((fx, fy, width, height, px, py) => {
-        // console.log(fx, fy, width, height, px, py)
-        onShowMenu(item.id, item.name, index, { x: Math.ceil(px), y: Math.ceil(py), w: Math.ceil(width), h: Math.ceil(height) })
-      })
-    }
+  const setPosition = useCallback((event?: any) => {
+    onShowMenu(item.id, item.name, index, getMenuPosition(event, buttonRef))
   }, [index, item, onShowMenu])
 
   const active = activeId == item.id

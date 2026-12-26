@@ -243,12 +243,12 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 ## 8. 已知限制与未验证项（请务必阅读）
 
 1. **没有 Windows 10 Mobile 真机**：ARM 包可编译、清单/能力按 15063 编写，但未在 1703 手机上安装、启动、播放或触摸验收。EdgeHTML 15 的运行时兼容是通过 Chromium 强制 legacy 分支 + Edge-sim + 真实 EdgeHTML 18 桌面 UWP 推断的；真机上仍可能暴露未覆盖的 API/样式差异。
-2. **UWP 真实联网未在本机验收**：开发机通过 `127.0.0.1:7890` 代理上网，UWP 回环隔离使 WinRT HttpClient 无法访问该代理；真实 UWP 的在线搜索/下载/音源请求需在无代理环境或真机上验证。浏览器 E2E 已用真实在线搜索 + 本地测试音源验证业务逻辑；桥的 `http.fetch` 在 mock/自检中覆盖。
-3. **UWP 真实播放/物理点击未完整自动化**：本机桌面会话在验证时处于锁屏状态，CUA 无法做物理鼠标/触摸点击或截图。为此 Debug 构建内置了一个仅开发期编译的 UI 自检（`LocalState\selftest.flag` 触发，见 `ZygoteUwp/README.md`），在真实 EdgeHTML 18 WebView 中向可见按钮派发与物理点击相同的 `mousedown → mouseup → click` 事件序列：已实测接受许可协议（5 次点击后 overlay 关闭、`common.isAgreePact=true` 落盘）、切换「我的 / 设置 / 通用」、切换「通透模式」复选框、打开「自定义源管理」对话框，全程无 JS 错误。**未**在本机 UWP 中实测：真实音频输出、真实键盘输入搜索、文件选择器、下载、剪贴板、分享、通知点击。相关业务逻辑在浏览器 E2E 与播放器/桥测试中验证。
+2. **UWP 联网边界**：开发机通过 `127.0.0.1:7890` 代理访问 GitHub 等站点；UWP 回环隔离使 WinRT HttpClient 无法使用该代理，需在无代理环境或真机访问被墙站点。酷我/QQ/网易等音乐接口在本机 UWP 中可直连：已实测真实 UWP 加载在线歌单列表、歌单详情与歌曲列表。UWP 到局域网测试服务器的连接还受主机防火墙影响（已声明 `privateNetworkClientServer`），真实下载验收改用可达外网 URL 完成。
+3. **UWP 真实播放/物理点击未完整自动化**：本机桌面会话在验证时处于锁屏状态，CUA 无法做物理鼠标/触摸点击或截图。Debug 构建内置仅开发期编译的 `LocalState\debug-scenario.js` 场景通道（以及 `selftest.flag` UI 自检），在真实 EdgeHTML 18 WebView 中运行脚本并派发 `mousedown → mouseup → click` 事件：已实测自定义源初始化（`window.lx.apis=["kw"]`）、许可协议、标签/设置/复选框、对话框/菜单、歌单详情、下载全流程（行菜单 → 下载 → 品质 → 文件写入 `Music\ZygoteMusic`）、桌面歌词开关/锁定/隐藏、透明背景与文字对齐。**未**在本机 UWP 中实测：真实音频输出（脚本合成的点击不被 EdgeHTML 视为可信手势，`audio.play()` 停在 Buffering）、真实键盘输入搜索、系统文件选择器、剪贴板、分享、通知点击；这些依赖真实手势/前台会话或真机。相关业务逻辑在浏览器 E2E 与播放器/桥测试中验证。
 4. **音源脚本语法**：用户导入的 LX 脚本若使用可选链 `?.`、空值合并 `??`、对象展开等 EdgeHTML 15 不支持的语法，在手机上会解析失败（桌面 EdgeHTML 18 也不支持其中部分）；运行时不做转译。Android/现代 Chromium 可用。
 5. **音频格式/协议**：见 §5；FLAC 依系统编解码器；Ogg/Opus、HLS/DASH 不支持；无原生缓存（`isCached` 恒 false，缓存设置不生效）；本地大文件先读完整再播放（30 秒超时）。
 6. **本地元数据写回**：不修改音频文件标签（Android 的 jaudiotagger 写标签未移植）；元数据编辑器对本地文件只更新应用内数据；歌词写旁车 `.lrc`。
-7. **桌面歌词/系统媒体通知/后台播放/蓝牙按键**：未实现，见 §6。
+7. **桌面歌词是应用内悬浮层，不是独立置顶窗口**：1.0.0.2 起实现了应用内可拖动的悬浮歌词层（支持拖动并记忆位置、锁定穿透、颜色、透明度、字号、宽度、最大行数、单行、翻译/罗马音、播放/暂停/倍速/进度同步，设置开关与 PlayDetail 按钮均可用）。UWP 15063 没有跨设备的“始终置顶”窗口 API，因此它显示在应用窗口最上层，不会悬浮在其他应用之上；系统媒体通知、后台/锁屏播放保证、蓝牙按键仍未实现。
 8. **签名**：当前用仓库脚本生成的本地自签名证书；正式分发需替换证书与发布者身份并重新打包。本机自动化无法完成「信任根证书」的交互提示，故签名 appx 的 `Add-AppxPackage` 未在自动化中验证，使用松散注册验证运行。
 9. **ARM/Release**：需在最终打包后确认产物；若未安装 .NET Native，Release 为 IL 构建，体积/启动性能不如原生编译。
 10. **浏览器开发模式**：`npm run web:dev` 下没有 UWP 桥，使用 localStorage/内存 VFS；在线搜索受浏览器 CORS 限制（测试用 `--disable-web-security`）；这不是 UWP 的运行方式。
@@ -273,7 +273,7 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 | UWP Mock 桥冒烟 | `node windows/web/tests/uwp-mock-smoke.mjs` | 通过（直接 notify 与 outbox 两种传输；存储、文件、HTTP 分块/二进制、媒体 URL 解析、退出） |
 | UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | Release 启动成功且**不产生日志文件**（旧的 `zygote.log` 被清理）；Debug 启动可见 Home + 许可协议渲染、桥 RPC 成功、设置/列表落盘、`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/evidence/`（含 `debug-ui-selftest.log`）、`windows/package/screenshots/` |
 
-最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.1**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.1_x64_Release.appx`（已实际启动验证）、`ZygoteMusic_1.0.0.1_x86_Release.appx`、`ZygoteMusic_1.0.0.1_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.1_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.0）、`ZygoteMusic_1.0.0.1_x64_Debug.appx`（仅诊断用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
+最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.2**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.2_x64_Release.appx`（已实际启动验证）、`ZygoteMusic_1.0.0.2_x86_Release.appx`、`ZygoteMusic_1.0.0.2_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.2_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.2_x64_Debug.appx`（仅诊断用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
 
 > 测试脚本、截图与详细报告位于 `windows/web/tests/`、`windows/web/.artifacts/`、`windows/package/screenshots/`（构建产物与临时报告已 gitignore）。
 
@@ -287,3 +287,15 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - 下载/备份恢复的真机大文件与权限路径回归；
 - 用真实社区 LX 音源（EdgeHTML 兼容语法）做兼容性矩阵；
 - 商店上架（正式证书、隐私声明、第三方许可复核）。
+
+---
+
+## 11. 1.0.0.2 修复记录（2026-12-27）
+
+- **通透模式与部分对话框太透明**：根因有两个——(1) react-native-web 的 `Modal` 把 Dialog/Alert/Menu/Popup 传送到 `<body>`，不在每屏 `ScopedVariables` 子树内，导致 `--c-popover` 等变量为空，弹窗卡片实际 `background-color: transparent`、文字颜色也丢失；(2) 通透模式的 artwork 调色板把 panel/surface/primary/selected 全部设为 `transparent`。现在 `ThemeProvider` 会把当前调色板同步到 `<html>`（传送门继承），artwork 调色板改为：popover `rgba(20,20,20,0.98)`、panel `rgba(20,20,20,0.78)`、surface/card/input/muted `rgba(28,28,28,0.88)`、primary `rgba(244,244,244,0.16)`、selected `rgba(244,244,244,0.14)`。真实 UWP 实测弹窗背景 `rgb(20,20,20)`、标题色 `rgb(244,244,244)`；通透模式面板/弹窗使用上述半透明深色底。
+- **封面/背景图不显示**：UWP WebView 直接 `<img src="http://…">` 不可靠；现在远程图片经原生 `http.fetch`（base64）转 `data:` URL 并缓存，`Image` 与 `DynamicBackground` 共用 `useImageUri`。同时补 `HTMLImageElement.prototype.decode` polyfill（EdgeHTML 无此方法，RNW 的 `ImageLoader` 在每个图片 onload 里调用它，否则抛错且图片永远停在隐藏状态）。真实 UWP 实测 25 张封面/背景成功加载，`data:image` 背景元素 `opacity:1`。
+- **下载**：所有列表行的“操作”菜单与下拉菜单改为用按钮 DOM rect / 点击坐标定位（不再依赖 RNW 异步 `measure()` 回调）；首次下载默认保存到用户「音乐」库 `music:/ZygoteMusic`（`musicLibrary` 能力，`BridgeHost.Files.cs` 新增 `music:` 路径；失败回退 `local:/Music`），不再强制弹出文件夹选择器；设置中仍可选择自定义目录。清单新增 `privateNetworkClientServer`。真实 UWP 实测完整流程（歌单→行操作→下载→普通音质 128K）成功：`C:\Users\StarSalt\Music\ZygoteMusic\我偏要 - 张碧晨.mp3` 124,647 字节。**播放/下载仍需要先在「设置 → 音源设置」导入可用的自定义源**（与 Android 版一致，本机无内置音乐 URL 接口）；下载缓存到期的旧 URL 时会自动刷新重试。
+- **桌面歌词**：`shims/player/desktop-lyric-overlay.mjs` 实现 `window.__ZYGOTE_DESKTOP_LYRIC__` 宿主桥（应用内悬浮歌词层）：LRC/翻译/罗马音解析、播放/暂停/倍速/进度同步、拖动并回写位置、锁定（`pointer-events:none` 穿透）、颜色/透明度/字号/宽度/最大行数/单行/对齐；真实 UWP 实测通过设置开关启用后显示真实歌词、锁定后 `pointer-events:none`、再次关闭即移除；Chromium 中另测拖动 `set-position` 事件、翻译与字号。限制见 §8 第 7 条（应用内悬浮，不是独立置顶窗口）。
+- **歌单**：行操作/排序/源切换等菜单恢复正常（菜单定位修复）；弹窗与下拉菜单背景/文字恢复；歌单封面经桥加载；收藏歌单与「我的列表」抽屉实测正常（收藏「高铁5小时，适合听的华语歌」后出现在抽屉中）；歌单详情与歌曲列表加载正常。歌曲播放依赖自定义源提供 URL。
+- **文字没有居左**：EdgeHTML 不支持 `text-align: start/end`，RNW `Text` 默认 `text-align:start` 被丢弃后继承父级 `center`。`legacy/createOrderedCSSStyleSheet.ts` 在 EdgeHTML 分支把 `text-align:start/end` 改写为 `left/right`。真实 UWP 实测除底部导航等显式 `.text-center` 外，可见文本均为 `left`。
+- 回归：`node --test tests` 68/68（更新 `tests/dynamic-background.test.cjs` 以匹配新的可读性调色板/Provider mock）、`node --test windows/web/tests` 218/218、`web:e2e` 88/88；根 `tsc`/`lint`、Web `tsc` 通过。证据汇总见 `windows/package/evidence/fix-verification-0606.md`。

@@ -1,5 +1,11 @@
 // Web/UWP replacement for src/utils/nativeModules/lyricDesktop.ts.
 //
+// The UWP/web build ships an in-app floating lyric overlay (see
+// ./desktop-lyric-overlay.mjs) and installs it as the host bridge below, so the
+// existing desktop-lyric settings and PlayDetail button work without a native
+// always-on-top window. A real native bridge (if a host provides one before this
+// module loads) is left untouched.
+//
 // The original module talks to the Android `LyricModule` native module, which
 // renders a separate always-on-top lyric window and emits `set-position` /
 // `lyric-line-play` events. A web page cannot create that window by itself.
@@ -29,6 +35,12 @@
 // also accepted. Any missing method is treated as unavailable. All bridge
 // calls are guarded so a misbehaving shell can never break playback or the
 // in-app lyric view.
+
+import { installDesktopLyricOverlay } from './desktop-lyric-overlay.mjs'
+
+try {
+  installDesktopLyricOverlay()
+} catch (err) {}
 
 function getGlobalObject() {
   if (typeof globalThis !== 'undefined') return globalThis

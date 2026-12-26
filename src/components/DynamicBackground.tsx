@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { useBgPic } from '@/store/common/hook'
-import { defaultHeaders } from './common/Image'
+import { defaultHeaders, useImageUri } from './common/Image'
 import usePlayerMotion from './player/usePlayerMotion'
 import { useForegroundScreen, useMotionOverlayActive } from '@/utils/motionVisibility'
 
@@ -73,10 +73,13 @@ const ArtworkLight = memo(({ pic, active }: { pic: string, active: boolean }) =>
 
 export default memo(function DynamicBackground({ componentId }: { componentId: string }) {
   const pic = useBgPic()
+  // Web/UWP: remote artwork is fetched through the native bridge and resolved to
+  // a data: URL; wait for it before mounting the blurred artwork layers.
+  const resolvedPic = useImageUri(pic)
   const foreground = useForegroundScreen()
   const overlayActive = useMotionOverlayActive()
   // 覆盖的栈内页面保留静态壁纸但暂停旋转和流光；返回该页面时恢复当前角度。
-  return pic ? <ArtworkLight key={pic} pic={pic} active={foreground == componentId && !overlayActive} /> : null
+  return resolvedPic ? <ArtworkLight key={pic} pic={resolvedPic} active={foreground == componentId && !overlayActive} /> : null
 })
 
 const styles = StyleSheet.create({

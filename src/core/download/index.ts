@@ -1,4 +1,5 @@
 import { getLyricInfo, getMusicUrl, getPicUrl } from '@/core/music/online'
+import { Platform } from 'react-native'
 import { getPlayQuality } from '@/core/music/utils'
 import { updateSetting } from '@/core/common'
 import * as downloadActions from '@/store/download/action'
@@ -9,6 +10,7 @@ import {
   copyFile,
   downloadFile,
   mkdir,
+  privateStorageDirectoryPath,
   selectManagedFolder,
   stat,
   stopDownload,
@@ -122,7 +124,24 @@ const setProgress = (task: LX.Download.ListItem, downloaded: number, total: numb
  * 获取下载目录，没有授权目录时弹出系统目录选择
  */
 const getDownloadFolder = async() => {
-  const folder = settingState.setting['download.savePath'] || await getSelectedManagedFolder()
+  let folder = settingState.setting['download.savePath'] || await getSelectedManagedFolder()
+  if (!folder && Platform.OS === 'web') {
+    // Web/UWP has no Android SAF tree picker: default to a visible folder in the
+    // user's Music library (musicLibrary capability). If the library is not
+    // available fall back to the app-local Music folder; the user can still
+    // pick another folder from Download settings.
+    try {
+      const dir = await mkdir('music:/ZygoteMusic')
+      folder = dir?.path || 'music:/ZygoteMusic'
+    } catch {
+      try {
+        const dir = await mkdir(`${privateStorageDirectoryPath}/Music`)
+        folder = dir?.path || ''
+      } catch {
+        folder = ''
+      }
+    }
+  }
   if (folder) {
     try {
       const info = await stat(folder)

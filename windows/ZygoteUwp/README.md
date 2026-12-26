@@ -94,7 +94,11 @@ It sets `MSBUILDDISABLENODEREUSE=1` and `/nr:false` so no MSBuild worker process
 4. **Sign** each `.appx` with `signtool sign /fd SHA256 /f .signing\ZygoteUwp_TemporaryKey.pfx` (no timestamp server;
    the dev cert is not trusted by a public root).
 5. **Bundle** — `makeappx bundle` packs the x64/x86/ARM `.appx` files into `ZygoteMusic_<version>_<Configuration>.appxbundle`
-   (signed the same way) when all three architectures are built.
+   (signed the same way) when all three architectures are built. The bundle is built in a private `%TEMP%` workspace
+   with `makeappx` stdout/stderr redirected to files and a 180 s timeout (no `/v`, no PowerShell pipe — piping verbose
+   makeappx output can hang in background-hosted runs), signed there under its real `.appxbundle` name, then copied
+   over the package in `windows\package\`. Note: `makeappx` rewrites embedded package signatures, so embedded appx
+   hashes differ from the standalone signed appx files while their contents are identical.
 6. **Copy** artifacts to `windows\package\ZygoteMusic_<version>_<arch>_<Configuration>.appx`, write
    `windows\package\SHA256SUMS.txt`, print a summary.
 
@@ -106,7 +110,7 @@ Outputs:
 | `windows\package\ZygoteMusic_1.0.0.0_x86_Release.appx` | desktop x86 |
 | `windows\package\ZygoteMusic_1.0.0.0_ARM_Release.appx` | Windows 10 Mobile (ARM) |
 | `windows\package\ZygoteMusic_1.0.0.0_Release.appxbundle` | x64 + x86 + ARM bundle |
-| `windows\package\ZygoteMusic_1.0.0.0_x64_Debug.appx` | last Debug x64 build (also verified) |
+| `windows\package\ZygoteMusic_1.0.0.0_x64_Debug.appx` | Debug x64 build (rebuilt 22:19 from the final dist; earlier Debug builds were the ones launched during verification) |
 | `windows\package\SHA256SUMS.txt` | SHA-256 of every artifact currently in the folder |
 
 MSBuild's intermediate `AppPackages\` and `bin\`/`obj\` folders stay under `windows\ZygoteUwp\` (gitignored).
@@ -216,15 +220,15 @@ Developer Mode on, non-admin user, no physical Windows 10 Mobile device.
 | Check | Result |
 | --- | --- |
 | NuGet restore (`MSBuild /t:Restore`) | OK — `Microsoft.NETCore.UniversalWindowsPlatform 6.2.14` (Newtonsoft removed) |
-| Debug x64 build + signed appx | OK — `ZygoteMusic_1.0.0.0_x64_Debug.appx` (~8.1 MB) |
-| Release x64/x86/ARM build + signed appx + `.appxbundle` | see `windows\package\README.md` for the final artifact list/checksums |
+| Debug x64 build + signed appx | OK — `ZygoteMusic_1.0.0.0_x64_Debug.appx` 8.13 MB (8,526,277 B), rebuilt 22:19 from the final dist |
+| Release x64/x86/ARM build + signed appx + `.appxbundle` | OK — x64 8.12 MB (`6299516f…`), x86 7.96 MB (`3fbc69dd…`), ARM 7.67 MB (`e3bfaa27…`), bundle 23.76 MB (`05d6b0da…`), all signed; see `windows\package\README.md` for full hashes/evidence |
 | Loose registration (`Add-AppxPackage -Register`) | OK |
 | Signed appx install (`Add-AppxPackage -Path`) | Blocked in this session: `0x800B0109` root trust (non-admin, no interactive cert prompt). See §3B. |
 | Bridge self-test (placeholder page) | 12–13 checks pass: ping, app.info, window.getInfo, device.info, locale.get, storage set/get/remove, secure set/get/remove (DPAPI), files utf8 write/read/stat/list/delete, base64 chunked write/read, notifications.show, window.getInfo after. Clipboard write returns `ECLIPBOARD` when the app is not foreground; http.fetch times out (environment network, see below). |
-| Real bundle in UWP WebView (Debug x64, dist 21:59:13, cache-busted) | **Boots**: `bootErrors: []`, `hostErrors: []`, `bootSplash` removed, `rootChildren: 1` in `#zygote-nav-root`; page text contains Home/Search/Charts/Playlists/My + the licence agreement modal; app console shows `All screens have been registered...`, `handle registerPlaybackService...`, `reg services...` (only a benign RNW `useNativeDriver` warning). |
-| Bridge traffic from the real bundle | 44+ RPCs answered ok in the verified boot: `storage.get` ×22, `storage.set` ×4, `storage.remove` ×4, `files.write` ×5, `files.stat` ×3, `files.exists` ×2, `files.delete` ×2, `locale.get` ×2. `LocalState\bridge\kv\@setting_v1` (2820 B) and `@download_list` (37 B) persisted. Only `files.delete temp:/tempFile` returns `ENOENT` (the app ignores it and continues). |
-| Screenshot | `windows\package\screenshots\real-launch-home.png` — real window, 506×539 px at the time (before preferred-size change), 73% dark / 10% light pixels: Home UI + licence overlay rendered. |
-| Release loose launch | see `windows\package\README.md` / `screenshots\` for the final result |
+| Real bundle in UWP WebView (**Release x64, final dist 22:11:14**, loose layout, 22:18) | **Boots**: `bootErrors: []`, `hostErrors: []`, `bootSplash` removed, `rootChildren: 1` in `#zygote-nav-root`; page text contains Home/Search/Charts/Playlists/My + the licence agreement modal; app console shows `All screens have been registered...`, `handle registerPlaybackService...`, `reg services...` (only a benign RNW `useNativeDriver` warning). Release layout staged `app.js` sha256 `aaf5b6bc5ef4cb81…` (2,149,820 B) and `style.css` sha256 `0c42578a6f91a81a…` (20,086 B), byte-identical to `windows\web\dist`; `index.html` references `app.js?v=aaf5b6bc5e` / `style.css?v=0c42578a6f`. |
+| Bridge traffic from the real bundle (final Release boot, 22:18) | **38 RPCs: 36 ok + 2 expected ENOENT** — `storage.get` ×18, `storage.remove` ×5, `storage.set` ×5, `files.write` ×3, `files.stat` ×3, `files.delete` ×2, `files.exists` ×2. `LocalState\bridge\kv\@setting_v1` (2820 B) and `@download_list` (37 B) persisted. Only `files.delete temp:/tempFile` returns `ENOENT` (the app ignores it and continues). Earlier Debug boot on dist 21:59:13: 44 RPCs ok, same result. |
+| Screenshot | `windows\package\screenshots\debug-x64-real-bundle-home.png` — real window (Debug boot 21:54, before the registerScreens fix), 506×539 px at the time, 73% dark / 10% light pixels: Home UI + licence overlay rendered. A final-dist Release screenshot came out black (window at 0,0 occluded by the host window); final-dist evidence is the log + page probes. |
+| Release loose launch | **Verified** on final dist — see `windows\package\README.md` and `windows\package\evidence\release-x64-boot-zygote.log`. |
 | Windows 10 Mobile 1703 (15063) on device | **Not run** — no device/emulator available. Compatibility: MinVersion 15063, all APIs compile against the 15063 contract; `StatusBar` via the 15063 Phone contract; no APIs newer than 15063 are used unguarded; the web bundle's legacy pipeline (classic IIFE script, flattened CSS without `@layer`/`:where`/`color-mix`, ShadowRoot/MediaQueryList/ResizeObserver/Promise polyfills) is staged. The outbox transport is the same one used on desktop EdgeHTML 18. Residual risk: EdgeHTML 15-specific JS/CSS gaps beyond the polyfilled ones and mobile memory limits. |
 
 ### Environment limitations (not app defects)

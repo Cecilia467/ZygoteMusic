@@ -317,27 +317,50 @@ foreach ($arch in $Architectures) {
 $bundlePath = $null
 if (-not $SkipBundle -and $Architectures.Count -ge 2 -and $built.Count -eq $Architectures.Count) {
     Write-Step "Creating appxbundle"
-    $bundleStage = Join-Path $packageDir '.bundle-staging'
-    if (Test-Path $bundleStage) { Remove-Item -Recurse -Force $bundleStage }
+    # Build the bundle in a private temp workspace and launch makeappx with redirected stdout/stderr and a
+    # hard timeout. Piping makeappx output (or using /v) through PowerShell can hang when the script itself
+    # runs under a redirected/background host; this form is reliable in both interactive and background runs.
+    $bundleWork = Join-Path $env:TEMP ("zygote-bundle-" + [guid]::NewGuid().ToString('N'))
+    $bundleStage = Join-Path $bundleWork 'payload'
     New-Item -ItemType Directory -Force -Path $bundleStage | Out-Null
     foreach ($b in $built) {
         Copy-Item -Path $b.Path -Destination (Join-Path $bundleStage $b.Name) -Force
     }
     $bundleName = "ZygoteMusic_${packageVersion}_${Configuration}.appxbundle"
+    $tmpBundle = Join-Path $bundleWork $bundleName
     $bundlePath = Join-Path $packageDir $bundleName
-    & $makeappx bundle /d $bundleStage /p $bundlePath /v | Out-Host
-    if ($LASTEXITCODE -ne 0) {
-        Remove-Item -Recurse -Force $bundleStage -ErrorAction SilentlyContinue
-        throw "makeappx bundle failed (exit code $LASTEXITCODE)."
+    $makeOut = Join-Path $bundleWork 'makeappx.out.log'
+    $makeErr = Join-Path $bundleWork 'makeappx.err.log'
+    $makeProc = Start-Process -FilePath $makeappx -ArgumentList @('bundle', '/d', "`"$bundleStage`"", '/p', "`"$tmpBundle`"", '/o') -PassThru -WindowStyle Hidden -RedirectStandardOutput $makeOut -RedirectStandardError $makeErr
+    $makeDone = $false
+    try {
+        Wait-Process -Id $makeProc.Id -Timeout 180 -ErrorAction Stop
+        $makeDone = $true
+    } catch {
+        try { Stop-Process -Id $makeProc.Id -Force -ErrorAction SilentlyContinue } catch { }
     }
-    Remove-Item -Recurse -Force $bundleStage -ErrorAction SilentlyContinue
+    if (-not $makeDone -or -not (Test-Path $tmpBundle)) {
+        Get-Content $makeOut, $makeErr -ErrorAction SilentlyContinue | Select-Object -Last 20 | Out-Host
+        Remove-Item -Recurse -Force $bundleWork -ErrorAction SilentlyContinue
+        throw "makeappx bundle failed or timed out (finished=$makeDone, output exists=$(Test-Path $tmpBundle))."
+    }
+    Get-Content $makeOut -ErrorAction SilentlyContinue | Select-Object -Last 3 | Out-Host
     if (-not $NoSign) {
-        & $signtool sign /fd SHA256 /f $pfxPath $bundlePath | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "signtool failed for $bundlePath" }
+        # Sign under the real .appxbundle name in the temp workspace; signtool rejects odd double extensions.
+        & $signtool sign /fd SHA256 /f $pfxPath $tmpBundle | Out-Host
+        if ($LASTEXITCODE -ne 0) {
+            Remove-Item -Recurse -Force $bundleWork -ErrorAction SilentlyContinue
+            throw "signtool failed for $tmpBundle"
+        }
     }
+    Copy-Item -Path $tmpBundle -Destination $bundlePath -Force
+    Remove-Item -Recurse -Force $bundleWork -ErrorAction SilentlyContinue
     $sizeMB = [math]::Round((Get-Item $bundlePath).Length / 1MB, 2)
     Write-Host "  -> $bundlePath ($sizeMB MB, signed=$(-not $NoSign))"
 }
+# Clean any staging folder left by older versions of this script.
+$legacyStage = Join-Path $packageDir '.bundle-staging'
+if (Test-Path $legacyStage) { Remove-Item -Recurse -Force $legacyStage -ErrorAction SilentlyContinue }
 
 # Checksums for everything currently in windows\package (top level only).
 $artifacts = @(Get-ChildItem -Path $packageDir -File -ErrorAction SilentlyContinue |

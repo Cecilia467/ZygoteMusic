@@ -1,7 +1,6 @@
 import { memo } from 'react'
 import { View } from 'react-native'
 
-import { Separator } from '@/components/ui/separator'
 import { Text } from '@/components/ui/text'
 
 export default memo(({ title, children }: {
@@ -10,7 +9,7 @@ export default memo(({ title, children }: {
 }) => (
   <View className="py-3">
     <Text variant="h4" className="text-sm">{title}</Text>
-    <Separator className="my-2" />
+    <View className="my-2 h-px" />
     {children}
   </View>
 ))

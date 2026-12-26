@@ -1,0 +1,288 @@
+# Zygote Music · Windows / UWP 移植
+
+将 Zygote Music 的 React Native 界面与业务逻辑移植为 **UWP 应用**，目标系统：
+
+- **Windows 10 Mobile 1703（10.0.15063）及之后的手机版 Windows**（ARM 包）
+- **Windows 10 1703 及之后的桌面 Windows 10 / 11**（x64 / x86 包；桌面 UWP 的 WebView 同样是 EdgeHTML）
+
+桌面与手机共用同一个 UWP 工程、同一份 Web 资源包和同一个 JS 桥接层。
+
+> 这是一次**真实可运行**的移植：Home、榜单、歌单、我的、设置、搜索、自定义源导入/初始化、播放控制、歌词、歌单/设置持久化等都由原 `src/` 的同一套代码驱动，样式仍由 Uniwind/Tailwind + 主题变量生成。Windows 平台无法直接复用的 Android 原生能力（播放器、文件、存储、QuickJS、导航等）在 `windows/web/` 中以兼容层实现；C#/XAML 壳负责 WebView 宿主与原生桥接。**没有**把 Android 的 APK 或 Android 运行时打包进来。
+
+---
+
+## 1. 目录结构
+
+```
+windows/
+├─ web/                         # 与平台无关的 Web 资源包（Vite + react-native-web + uniwind）
+│  ├─ index.html / main.tsx     # Web 入口；经典 IIFE 脚本，无 ES module 依赖
+│  ├─ vite.config.ts            # 别名、经典脚本、RNW 样式层修复、EdgeHTML CSS 管线
+│  ├─ polyfills.ts              # 基础 polyfill（ShadowRoot、TextEncoder、AbortController…）
+│  ├─ legacy/                   # EdgeHTML 15/18 兼容：CSS 扁平化/降级、运行时 polyfill
+│  ├─ bridge/                   # JS ↔ UWP 桥：传输、协议、类型化 facade、fetch 代理
+│  ├─ runtime/user-api/         # LX 自定义音源运行时（替代 Android QuickJS）
+│  ├─ shims/                    # 被 Vite 别名替换的原生/第三方模块
+│  │  ├─ navigation/            # 浏览器版 react-native-navigation（栈/弹窗/覆盖层/返回）
+│  │  ├─ player/                # 基于 HTMLAudioElement 的 TrackPlayer 引擎
+│  │  ├─ native/                # 存储、文件、元数据、加密、剪贴板、UWP 模块、兼容 shim
+│  │  ├─ ui/                    # SVG、Slider、PagerView、Image 等 RNW 组件
+│  │  └─ rn-extras.ts           # ToastAndroid 等 RNW 未导出的符号
+│  └─ tests/                    # 单元/集成/E2E 测试（Node + Playwright）
+├─ ZygoteUwp/                   # C#/XAML UWP 工程
+│  ├─ App.xaml(.cs)             # 应用入口
+│  ├─ MainPage.xaml(.cs)        # WebView 宿主、宿主脚本注入、outbox 轮询、诊断
+│  ├─ Bridge/                   # 原生桥：分发、文件、HTTP/下载、存储、迷你 JSON
+│  ├─ host/zygote-uwp-host.js   # 注入到页面头部的宿主标记/兼容脚本
+│  ├─ Assets/                   # 磁贴、启动图、应用图标；Assets/www 由构建脚本暂存
+│  └─ Package.appxmanifest      # 身份、15063 最低版本、能力声明
+├─ scripts/uwp/                 # build.ps1（暂存资源+MSBuild+签名+打包）、run.ps1（开发运行）
+└─ package/                     # 构建产物（.appx/.appxbundle、截图；已 gitignore）
+```
+
+原有 `src/`（Android）仍是业务与 UI 的唯一来源；本移植只对 3 个文件做了平台兼容性修复（见 §7），并新增了 Windows 依赖/脚本。
+
+---
+
+## 2. 为什么是「WebView + JS 桥」而不是 React Native Windows 原生控件
+
+- React Native Windows 只支持桌面 Windows，**不支持 Windows 10 Mobile / 15063**；且当前 RNW 版本与项目的 RN 0.88.2 不匹配。
+- 现有界面/样式（Uniwind `className`、`Animated`、`react-native-svg`、`Modal`、`PagerView` 等）在 `react-native-web` 下可以高度复用，Windows 10 Mobile 1703 的 EdgeHTML 15 与桌面 UWP 的 EdgeHTML 18 都能运行同一份经典脚本。
+- 代价是原生能力需要自己实现。项目已经有一套完整的 Android 原生模块（Utils、Cache、Crypto、Lyric、UserApi、文件、播放器），因此这里为它们逐个提供 Web/UWP 实现，而不是重写页面。
+
+更详细的设计取舍见 [WINDOWS-DESKTOP-PORT.local.md](../WINDOWS-DESKTOP-PORT.local.md)（本地评估笔记，未入库）。
+
+---
+
+## 3. 构建与运行
+
+### 前置条件
+
+- Node.js ≥ 22.11、npm ≥ 10
+- Windows 10/11 x64 开发机
+- Visual Studio 2017（含 C# UWP 工作负载）或等效 MSBuild；Windows SDK **10.0.15063.0**（XAML 编译器与 UWP 参考）+ 10.0.19041.0（构建工具）
+- 本机 Edge（`msedge.exe`，用于 `web:e2e` / 浏览器测试）
+- 打包签名会在 `windows/scripts/uwp/.signing/` 生成本地自签名证书；不需要管理员权限
+- 本机未安装 .NET Native 工具链，因此 Release 也以 IL 方式构建（`UseDotNetNativeToolchain=false`）；如需上架商店，请安装对应工具链后打开
+
+### 安装依赖
+
+```bash
+npm install --ignore-scripts   # 或正常 npm install（postinstall 会执行 Android 依赖补丁）
+```
+
+Windows 相关依赖已写入 `package.json`：`vite`、`react-native-web`、`react-dom`、`vite-plugin-rnw`、`@tailwindcss/vite`、`playwright-core`、`esbuild`、`big-integer`、`crypto-js` 等。
+
+### 构建 Web 资源包
+
+```bash
+npm run web:build       # 输出 windows/web/dist：index.html、assets/app.js（单文件经典 IIFE）、assets/style.css
+npm run web:dev         # 本地开发服务器 http://127.0.0.1:5199
+npm run web:typecheck   # tsc -p windows/web/tsconfig.json --noEmit
+npm run web:test        # node --test windows/web/tests（约 214 项）
+npm run web:e2e         # Playwright 端到端（真实 Edge + 测试音源）
+```
+
+> `vite.config.ts` 使用仓库根目录作为 Tailwind/Uniwind 的 CSS 扫描基准，请从**仓库根目录**执行 `web:build`（npm 脚本已保证）。
+
+### 构建 UWP
+
+```bash
+npm run uwp:build:debug                  # x64 Debug（快速验证）
+npm run uwp:build                        # Release，x64 + x86 + ARM，签名并尝试生成 appxbundle
+powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configuration Debug -Architectures x64
+```
+
+`build.ps1` 会：
+
+1. 把 `windows/web/dist` 暂存到 `windows/ZygoteUwp/Assets/www`（缺失时可用 `-UsePlaceholder` 使用桥接自检页）；
+2. 注入 `zygote-uwp-host.js`（宿主标记 + 兼容脚本）；
+3. 调用 VS2017 MSBuild 编译（`TargetPlatformVersion=10.0.15063.0`，`TargetPlatformMinVersion=10.0.15063.0`）；
+4. 用本地自签名证书签名并打包到 `windows/package/`；三架构齐全时生成 `.appxbundle`。
+
+### 安装 / 运行
+
+- **开发（免安装证书信任）**：开启 Windows 开发者模式后：
+
+  ```bash
+  npm run uwp:run
+  # 或：powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/run.ps1
+  ```
+
+  该脚本用 `Add-AppxPackage -Register` 注册 `bin\<arch>\<config>\AppxManifest.xml` 的松散布局，通过 `shell:AppsFolder` 启动，并打印 `%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_*\LocalState\zygote.log` 的尾部。
+
+- **安装签名包**：把 `windows/scripts/uwp/.signing/ZygoteUwp_TemporaryKey.cer` 导入「受信任的根证书颁发机构 / 受信任的人」，再 `Add-AppxPackage windows\package\ZygoteMusic_*.appx`。自签名证书需要用户确认信任；本机自动化环境无法完成该交互提示，因此自动化验证使用松散注册。
+
+- **真机（Windows 10 Mobile 1703）**：在手机开启开发者模式，将 ARM 包与证书拷贝到手机后使用 `Add-AppxPackage` 或设备门户安装；需要先信任证书。若使用应用商店/企业分发，请替换为正式证书并更新清单身份。
+
+---
+
+## 4. 运行时架构
+
+```
+┌──────────────────────────── UWP App (ZygoteUwp.exe) ────────────────────────────┐
+│  MainPage.xaml: WebView (EdgeHTML)                                               │
+│    └─ ms-appx-web://zygotemusic.uwp/Assets/www/index.html                       │
+│         ├─ zygote-uwp-host.js   （宿主标记/兼容）                                │
+│         ├─ assets/style.css     （经 legacyEdgeHtmlCss 处理的样式）              │
+│         └─ assets/app.js        （经典 IIFE，全部 JS）                           │
+│                                                                                  │
+│  JS  ── 出站队列/notify ──▶  C# BridgeHost（storage/files/http/download/...）    │
+│  JS  ◀── __ZYGOTE_UWP_DISPATCH__（分块重组 >480KB）──  C# BridgeHost             │
+└──────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 4.1 传输
+
+- **JS → 原生**：优先 `window.external.notify(JSON)`；实测桌面 EdgeHTML WebView 中 `window.external.notify` 在延迟脚本阶段不可用（只在解析早期暴露）。桥自动降级为 **outbox 轮询**：消息进入 `window.__ZYGOTE_UWP_OUTBOX__`，C# 每 30ms 调 `window.__ZYGOTE_DRAIN_OUTBOX__()` 取一条（一次一条，避免 `InvokeScriptAsync` 大小限制），逐条交给 `BridgeHost.HandleNotifyAsync`。`window.external.notify` 可用时直接发送，outbox 为空。
+- **原生 → JS**：`window.__ZYGOTE_UWP_DISPATCH__(json)`；大于 480KB 的消息由 C# 拆成 `{__zygoteChunk:{transfer,seq,total,data}}` 分块，JS `bridge/transport.ts` 重组后分发。
+- 请求/响应带数字 `id`；事件为 `{event,payload}`。完整契约见 [`windows/web/bridge/PROTOCOL.md`](web/bridge/PROTOCOL.md)。
+
+### 4.2 原生能力（C# `Bridge/`）
+
+| 分组 | 方法 |
+| --- | --- |
+| app | `app.info`、`app.exit`、`app.setKeepAwake`、`app.setStatusBar` |
+| window | `window.getInfo`、`window.setFullscreen`、`window.setSize`、`window.setTitle` |
+| device/locale | `device.info`、`locale.get` |
+| clipboard/share | `clipboard.getText`、`clipboard.setText`、`share.text` |
+| notifications | `notifications.show/cancel/clear/schedule/cancelScheduled` |
+| storage/secure | `storage.get/set/remove/keys/clear`、`secure.get/set/remove/keys/clear` |
+| files | `files.pickFile`、`pickFolder`、`saveFile`、`read`、`write`、`download`、`cancelDownload`、`stat`、`list`、`delete`、`mkdir`、`exists`、`move`、`copy` |
+| http | `http.fetch`（绕过 CORS/UA 限制、支持请求头/表单/二进制/超时/取消）、`http.abort` |
+| system/log | `system.openUrl`、`log.write`、`bridge.ping` |
+
+路径约定：`local:/…` → `ApplicationData.LocalFolder`（持久化）；`temp:/…` → `ApplicationData.TemporaryFolder`（缓存/临时）；`pick:<token>:/…` → 用户通过文件/文件夹选择器授权的 `FutureAccessList` 位置；普通相对路径按 `local:` 处理；拒绝越出根目录的 `..`。绝对 Windows 路径仅在应用已有权限时尽力而为。**不**支持 `file://` URI。
+
+安全边界：WebView 只加载包内 `ms-appx-web:///Assets/www/`；外部导航一律取消并交给系统浏览器；`ScriptNotify` 仅接受本地包来源；用户自定义音源在隔离的 Web Worker（Blob URL）中执行，Worker 不可用时退化为 `sandbox="allow-scripts"` 的 opaque-origin iframe，无 DOM/存储/网络/桥接全局；每个沙箱实例使用随机 token 校验消息，`eval`/`Function`/原型链逃逸被阻断。详见 [`windows/web/runtime/user-api/README.md`](web/runtime/user-api/README.md)。
+
+### 4.3 Web 端兼容层
+
+| 原 Android 模块/依赖 | Windows/Web 实现 |
+| --- | --- |
+| `react-native-navigation` | `shims/navigation/**`：纯状态机 `core.ts` + React DOM 渲染器，保留栈、覆盖层（PactModal/AlertDialog）、Modal、转场、`componentDidAppear` 等事件、返回处理；`window.__ZYGOTE_NAV__.goBack()` 供壳调用 |
+| `react-native-track-player` | `shims/player/**`：基于 `HTMLAudioElement` 的引擎，复刻 fork 的队列/占位曲/自动下一曲/RepeatMode/事件（`playback-track-changed` 等）；`getState()` 等 getter 返回 Promise；支持 `window.__ZYGOTE_PLAYER__` 远程控制钩子、Media Session（桌面 Chromium 有则启用） |
+| `react-native-background-timer` | 基于 `setTimeout/setInterval` 的 drift 校正实现（`shims/player/background-timer.mjs`） |
+| 桌面歌词 `LyricModule` | 应用内歌词完整保留；浮动桌面歌词窗口未实现。`lyricDesktop.ts` 在无宿主钩子时对 `showDesktopLyricView` 拒绝 `desktop_lyric_unavailable`，应用自动关闭对应设置；预留 `window.__ZYGOTE_DESKTOP_LYRIC__` 钩子 |
+| QuickJS 用户音源 | `runtime/user-api/**`：复用 Android 的 `user-api-preload.js`（字节一致，仅做 3 处 ES2017→ES5 兼容改写），在 Worker/iframe 沙箱中运行；纯 JS MD5/Base64/AES/RSA/SHA1；与 `UserApiModule` 事件形状一致 |
+| AsyncStorage | `shims/native/async-storage.ts`：UWP 经桥写入 `ApplicationData`；浏览器退回 `localStorage`/内存 |
+| 文件/FS | `shims/native/react-native-file-system.ts`、`react-native-fs.ts`：UWP 经桥（分块读写、gzip 由 pako 完成）；浏览器内存 VFS；选择器/下载/取消/进度 |
+| 本地媒体元数据 | `shims/native/react-native-local-media-metadata.ts`：JS 解析 ID3v2.3/2.4、ID3v1、FLAC Vorbis/PICTURE、Ogg Vorbis 注释；封面返回 data URL；写标签不改音频文件（歌词写同名 `.lrc` 旁车） |
+| 加密 | `shims/native/crypto/**`：纯 JS MD5/SHA1/AES-CBC/ECB/RSA(NoPadding/OAEP-SHA1)，与 Android/Node 向量交叉验证；供用户音源与音乐 SDK 使用 |
+| Utils/Cache/Lyric 等 | `shims/native/*`：窗口尺寸、设备信息、区域设置、剪贴板、分享、屏幕常亮、通知可用性、缓存清理等 |
+| UI 依赖 | `shims/ui/**`：`react-native-svg`（真实 SVG DOM，lucide 图标）、自定义 Slider、PagerView、Image；RNW 的 `Modal/Animated/Pressable/FlatList/ScrollView` 等直接复用 |
+| 其它 | `big-integer` 重写咪咕 MRC 解密（去除 BigInt 字面量，EdgeHTML 15 可运行）；酷我 `objStr2JSON` 去除正则 lookbehind；`fetch` 的 `cache` 参数归一化；`ShadowRoot`/`CSS.escape`/`MediaQueryList.addEventListener`/`AbortSignal`/`Promise.finally`/`Array.at` 等 polyfill；`ResizeObserver` 轮询实现使 RNW `onLayout` 在 EdgeHTML 生效 |
+
+---
+
+## 5. EdgeHTML 15（Windows 10 Mobile 1703）兼容
+
+Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 10 的 UWP WebView 是 EdgeHTML 18（同样没有 Chromium 的现代特性）。移植做了以下针对性处理：
+
+1. **脚本格式**：Vite 输出单个经典 IIFE（`format: 'iife'`、`inlineDynamicImports: true`），HTML 中把 `<script type="module">` 改写为 `<script defer>`；esbuild `target: 'es2015'` 降级语法（可选链、空值合并、对象展开、async 等）。
+2. **CSS**：`windows/web/legacy/edgehtml-css.mjs` 在 `generateBundle` 阶段处理 `style.css`：
+   - 展开 `@layer`（EdgeHTML 不支持级联层）、丢弃 `@property`、展开 `@supports`；
+   - 改写/降级 `:where()/:is()/:host/::backdrop`、`color-mix()`（提供 rgba 回退 + 运行时变量）、逻辑属性、`#RGBA`、range 媒体查询、`translate/scale/rotate`、`env()` 等；
+   - 为 flex `gap` 生成子元素 margin 回退（在支持 `color-mix` 的现代浏览器中禁用，避免重复间距）；
+   - RNW 0.22 的 `createOrderedCSSStyleSheet` 在 EdgeHTML 分支不插入 `@layer rnw`，改用原生无序样式表（`shims/native/createOrderedCSSStyleSheet.ts`）；现代 Chromium 仍走 uniwind 的层叠路径。
+3. **运行时 polyfill**：`polyfills.ts` + `legacy/polyfills-legacy.ts` + `shims/native/index.ts` 的 `installEdgeHtmlCompat()`：`ShadowRoot`、`CSS.escape`、`MediaQueryList.addEventListener`、`AbortSignal`、`Promise.finally/allSettled`、`Array/String.at`、`Object.hasOwn`、`ResizeObserver` 轮询、`display:contents` 主题包裹层回退、`TextEncoder/Decoder`、`AbortController`、`structuredClone`、`requestIdleCallback`、`setImmediate` 等。
+4. **验证方式**：本机没有 Windows 10 Mobile 真机/EdgeHTML 15 引擎。验证组合为：
+   - Chromium 中强制 legacy 分支（`CSSLayerBlockRule` 置空）并加载扁平 CSS；
+   - Edge-sim（去掉 `gap` 等 EdgeHTML 不支持声明的模拟样式）与 modern 的 computed-style 对比；
+   - **真实 EdgeHTML 18**：桌面 Windows 10 19045 的 UWP WebView 实际启动并渲染；
+   - 真机 ARM 包可编译，但未在 1703 手机上运行验收。
+
+已知的 EdgeHTML 视觉/功能差异（详见 `legacy/README.md` 与测试报告）：
+
+- `color-mix()` 半透明颜色在 EdgeHTML 使用实色回退（例如部分遮罩更不透明）；
+- flex `gap` 由 margin 回退近似，个别嵌套/换行布局的间距可能与现代浏览器有 1–2px 差异；
+- 不支持 `backdrop-filter` 等装饰效果；`@container`、部分逻辑属性被丢弃；
+- EdgeHTML 15 的媒体能力：MP3/AAC/M4A/WAV 可播；FLAC 取决于系统编解码器（尽力而为）；**Ogg/Opus、HLS/DASH 不支持**；Web Audio/Media Session 不可用或未启用（桌面 Chromium 下 Media Session 可用）。
+
+---
+
+## 6. 功能对照
+
+| 功能 | 状态 | 说明 |
+| --- | --- | --- |
+| 全部页面与主题样式 | ✅ 保留 | 同一套 `src/screens`、`components`、`theme`；Uniwind 样式经 RNW + legacy CSS 还原；中/繁/英界面与字号、动态背景、自定义主题色保留 |
+| 底部导航 / 返回 / 页面转场 | ✅ | 导航 shim 复刻 RNN 栈与转场；Android 返回键语义映射到 `goBack()`（UWP 返回由壳转发，实际返回键/标题栏返回需真机验证） |
+| 设置、我的列表、收藏、下载列表 | ✅ | 经 AsyncStorage → 桥存储持久化；UWP 实测写入 `LocalState\bridge\kv`（设置、列表键） |
+| 在线搜索（kw/kg/tx/wy/mg） | ✅（浏览器验证；UWP 需真机/网络验证） | 浏览器（关闭 CORS）实测聚合搜索、多源结果；UWP 走 `http.fetch` 原生代理，本机因代理回环隔离未完成真实联网验收，桥逻辑经 mock/自检 |
+| 榜单 / 歌单 / 评论 / 歌词 | ✅ 代码路径保留 | 依赖对应平台 API 可用性；歌词显示、翻译/罗马音切换、滚动等由原逻辑驱动；在线接口可能随上游变化 |
+| LX 自定义音源 | ✅ | 导入（本地文件/在线链接）、启用、初始化、musicUrl/lyric/pic 请求、更新提示、日志、销毁；浏览器 E2E 已用测试源实测播放；真实社区源脚本需为 EdgeHTML 15 可解析语法（见 §8） |
+| 播放 / 暂停 / 切歌 / 进度 / 音量 / 倍速 / 播放模式 | ✅ | 自研 HTMLAudio 引擎；浏览器真实播放测试源 WAV/MP3 成功，状态/进度/自动下一曲/队列事件通过 94 项测试；UWP 真实音频输出待真机/本机交互验证（见 §8） |
+| 歌单详情 / 播放详情（竖屏 Pager、横屏布局） | ✅ | PlayDetail push/pop 动画、Pager 手势、封面、歌词、控制栏、设置弹窗；E2E 已打开播放详情并返回 |
+| 本地音乐导入 | ⚠️ 部分 | 目录选择（`pickFolder`/FutureAccessList）、目录扫描、ID3v1/v2、FLAC/Ogg 标签、内嵌封面可读；**不写回音频标签**（元数据编辑仅改界面/列表数据；歌词写旁车 `.lrc`）；`readMetadata` 不计算时长/码率（显示 00:00，播放时由音频元素给出真实时长） |
+| 下载 | ⚠️ 代码完成，未真机验收 | 桥 `files.download` 支持进度/取消/重定向/超时，测试通过；浏览器回退为 fetch 写 VFS；下载目录用系统文件夹选择器；真实 UWP 联网下载受本机代理回环限制未实测 |
+| 备份与恢复 | ✅ 逻辑保留 | GZip 用 pako 在 JS 完成，经桥读写文件；系统文件选择器保存/打开；未做真机大文件验收 |
+| 桌面歌词悬浮窗 | ❌ 未实现 | 应用内歌词保留；设置中的桌面歌词选项在无宿主钩子时会自动关闭；预留 `window.__ZYGOTE_DESKTOP_LYRIC__` 供后续原生悬浮窗接入 |
+| 系统通知 / 锁屏媒体控制 | ❌ 未接入 | 桥有通知方法；当前播放不发送系统媒体通知；桌面 Chromium 的 Media Session 可选启用，EdgeHTML 无此 API |
+| 后台/锁屏播放 | ⚠️ 未保证 | HTMLAudio 在桌面最小化时通常继续；Windows 10 Mobile 挂起/锁屏后可能暂停；已声明 `backgroundMediaPlayback`，真正后台播放需原生 MediaPlayer/BackgroundMediaPlayback 宿主，未实现 |
+| 蓝牙/耳机按键、音频焦点 | ❌ 未实现 | Android 原生能力；HTMLAudio 仅响应系统/页面控制 |
+| 桌面歌词/本地音乐扫描的权限细节 | ⚠️ | UWP 文件系统隔离：任意 `C:\` 路径不可直接读写；必须经选择器授权或应用数据目录；`musicLibrary`/`removableStorage` 能力已声明但未做库枚举 |
+| 自动更新 / 安装 APK | — | 不适用于 UWP；APK 更新逻辑保留但不调用 |
+
+图例：✅ 已实现并验证（至少浏览器/单元测试；UWP 真机项另注）；⚠️ 部分实现/有限验证；❌ 未实现或平台不适用。
+
+---
+
+## 7. 对原有代码的最小改动
+
+为让 Android 与 Windows 共用同一份 `src/`，只修改了 3 个业务文件（均为跨平台正确性修复，Android 行为不变）：
+
+1. `src/utils/musicSdk/mg/utils/mrc.js`：用 `big-integer` 实现同样的有符号 64 位 TEA 解密，去掉 BigInt 字面量（EdgeHTML 15 无 BigInt，也无法被 esbuild 降级）；200 组随机向量与原实现输出逐字符一致。
+2. `src/utils/musicSdk/kw/util.js`：`objStr2JSON` 去掉正则 lookbehind（EdgeHTML 15 解析该正则会抛 SyntaxError），改为等价的前向扫描。
+3. `src/navigation/registerScreens.tsx`：把 `EnhancedComponent` 从 `inject` 内部移到外层，保持每个已注册页面的组件身份稳定。原实现每次屏幕宿主重渲染（例如 push 新页面）都会生成新的组件类型，导致 React 卸载并重挂整个下层页面；修复后下层页面真正保持挂载，搜索列表、滚动位置等状态在返回时保留（对 Android 同样是正确性改进）。
+4. 依赖与配置：`package.json`/`package-lock.json` 增加 Windows 构建依赖与脚本；`tsconfig.json` 将 `windows/` 排除出 RN 根工程（Windows 端由 `windows/web/tsconfig.json` 独立检查）；`.eslintrc.cjs` 忽略 `windows/**`（该目录有自己的类型与测试）；`.gitignore` 增加 Windows 构建产物。
+
+`src/` 的其余文件未改；Android 原有测试 68/68 通过。
+
+---
+
+## 8. 已知限制与未验证项（请务必阅读）
+
+1. **没有 Windows 10 Mobile 真机**：ARM 包可编译、清单/能力按 15063 编写，但未在 1703 手机上安装、启动、播放或触摸验收。EdgeHTML 15 的运行时兼容是通过 Chromium 强制 legacy 分支 + Edge-sim + 真实 EdgeHTML 18 桌面 UWP 推断的；真机上仍可能暴露未覆盖的 API/样式差异。
+2. **UWP 真实联网未在本机验收**：开发机通过 `127.0.0.1:7890` 代理上网，UWP 回环隔离使 WinRT HttpClient 无法访问该代理；真实 UWP 的在线搜索/下载/音源请求需在无代理环境或真机上验证。浏览器 E2E 已用真实在线搜索 + 本地测试音源验证业务逻辑；桥的 `http.fetch` 在 mock/自检中覆盖。
+3. **UWP 真实播放/交互未完整自动化**：真实 UWP 启动后已渲染 Home 与许可协议（日志可见完整界面文本、桥 40+ 次成功 RPC、设置/列表已落盘）；但本机桌面会话处于锁屏状态，无法用 CUA 点击/截图验收弹窗接受、搜索、播放。相关交互已在浏览器 E2E 与播放引擎测试中验证，UWP 侧主要验证了加载、桥、存储、文件与 CSS/运行时兼容。
+4. **音源脚本语法**：用户导入的 LX 脚本若使用可选链 `?.`、空值合并 `??`、对象展开等 EdgeHTML 15 不支持的语法，在手机上会解析失败（桌面 EdgeHTML 18 也不支持其中部分）；运行时不做转译。Android/现代 Chromium 可用。
+5. **音频格式/协议**：见 §5；FLAC 依系统编解码器；Ogg/Opus、HLS/DASH 不支持；无原生缓存（`isCached` 恒 false，缓存设置不生效）；本地大文件先读完整再播放（30 秒超时）。
+6. **本地元数据写回**：不修改音频文件标签（Android 的 jaudiotagger 写标签未移植）；元数据编辑器对本地文件只更新应用内数据；歌词写旁车 `.lrc`。
+7. **桌面歌词/系统媒体通知/后台播放/蓝牙按键**：未实现，见 §6。
+8. **签名**：当前用仓库脚本生成的本地自签名证书；正式分发需替换证书与发布者身份并重新打包。本机自动化无法完成「信任根证书」的交互提示，故签名 appx 的 `Add-AppxPackage` 未在自动化中验证，使用松散注册验证运行。
+9. **ARM/Release**：需在最终打包后确认产物；若未安装 .NET Native，Release 为 IL 构建，体积/启动性能不如原生编译。
+10. **浏览器开发模式**：`npm run web:dev` 下没有 UWP 桥，使用 localStorage/内存 VFS；在线搜索受浏览器 CORS 限制（测试用 `--disable-web-security`）；这不是 UWP 的运行方式。
+
+---
+
+## 9. 测试与验证
+
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| 原有 RN 类型检查 | `npx tsc --noEmit` | 通过（`windows/` 由独立 tsconfig 检查） |
+| 原有 ESLint | `npm run lint` | 通过（`windows/**` 单独维护） |
+| Android/原有测试 | `node --test tests` | 68/68 通过 |
+| Windows TS 检查 | `npm run web:typecheck` | 通过 |
+| Windows 单元/集成测试 | `npm run web:test` | 217/217 通过（导航 30、播放器 94、桥 13、加密 13、用户音源 43+、EdgeHTML CSS/legacy 16、ResizeObserver、音乐 SDK 兼容 2 等） |
+| 浏览器 E2E | `npm run web:e2e` | 88/88 通过（启动/许可协议、首页四个标签、九个设置分组、搜索、自定义源导入+启用+初始化、播放/暂停/恢复/切歌、播放详情/上一曲/下一曲/返回后列表保持、刷新后持久化）；30 张截图与报告在 `windows/web/.artifacts/e2e/` |
+| 播放器真实浏览器探针 | `node windows/web/tests/player-browser-smoke.mjs` | 通过（真实 HTMLAudioElement 播放/进度/自动下一曲/远程控制/本地 blob 解析） |
+| 导航真实浏览器探针 | `node windows/web/tests/navigation-browser.mjs` | 通过（36 项：转场、返回、弹窗、覆盖层、缩放） |
+| 用户音源真实浏览器探针 | `node windows/web/tests/user-api-browser.mjs` | 34/34（Worker/iframe 隔离、请求往返、token 校验） |
+| EdgeHTML 模拟测试 | `node windows/web/tests/legacy-browser.mjs` | 见 `windows/web/.artifacts/` 报告（modern / forced-legacy / edge-sim 三模式 computed-style 对比） |
+| UWP Mock 桥冒烟 | `node windows/web/tests/uwp-mock-smoke.mjs` | 通过（直接 notify 与 outbox 两种传输；存储、文件、HTTP 分块/二进制、媒体 URL 解析、退出） |
+| UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | 启动成功：Home + 许可协议渲染；桥 RPC 全成功；设置/列表落盘；`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/screenshots/`、`windows/package/evidence/`、`%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_*\LocalState\zygote.log` |
+
+最终打包产物（`windows/package/`，已 gitignore，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.0_x64_Release.appx`（已实际启动验证）、`ZygoteMusic_1.0.0.0_x86_Release.appx`、`ZygoteMusic_1.0.0.0_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.0_Release.appxbundle`（三架构合一）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
+
+> 测试脚本、截图与详细报告位于 `windows/web/tests/`、`windows/web/.artifacts/`、`windows/package/screenshots/`（构建产物与临时报告已 gitignore）。
+
+---
+
+## 10. 后续可做
+
+- 在 Windows 10 Mobile 1703 真机与干净 Win10 1703/22H2、Win11 上做安装/播放/联网验收；
+- 原生悬浮桌面歌词窗口（UWP 多视图/置顶）、SMTC 媒体控制与后台 MediaPlayer；
+- 本地音频标签写回与时长/码率解析、系统媒体库枚举；
+- 下载/备份恢复的真机大文件与权限路径回归；
+- 用真实社区 LX 音源（EdgeHTML 兼容语法）做兼容性矩阵；
+- 商店上架（正式证书、隐私声明、第三方许可复核）。

@@ -31,7 +31,43 @@ export { default as decodeLyric } from './decodeLyric'
 // }
 
 export const objStr2JSON = str => {
-  return JSON.parse(str.replace(/('(?=(,\s*')))|('(?=:))|((?<=([:,]\s*))')|((?<={)')|('(?=}))/g, '"'))
+  // Kuwo returns JS-object-like text with single-quoted keys/values. Replace
+  // the structural single quotes with double quotes using a forward-only
+  // scanner: regex lookbehind is a SyntaxError in EdgeHTML 15 (Windows 10
+  // Mobile 1703) and old Safari, and would make this whole module unloadable.
+  let out = ''
+  let lastNonSpace = ''
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i]
+    if (ch === "'") {
+      const immediate = str[i + 1]
+      let j = i + 1
+      while (j < str.length && /\s/.test(str[j])) j++
+      const nextNonSpace = str[j]
+      let nextAfterComma = ''
+      if (immediate === ',') {
+        let k = i + 2
+        while (k < str.length && /\s/.test(str[k])) k++
+        nextAfterComma = str[k]
+      }
+      if (
+        immediate === ':' ||
+        immediate === '}' ||
+        nextAfterComma === "'" ||
+        lastNonSpace === ':' ||
+        lastNonSpace === ',' ||
+        lastNonSpace === '{' ||
+        nextNonSpace === '}'
+      ) {
+        out += '"'
+        lastNonSpace = '"'
+        continue
+      }
+    }
+    out += ch
+    if (!/\s/.test(ch)) lastNonSpace = ch
+  }
+  return JSON.parse(out)
 }
 
 

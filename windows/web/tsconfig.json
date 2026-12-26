@@ -1,0 +1,34 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "strict": false,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "paths": {
+      "@web/*": ["./*"]
+    },
+    "types": ["node"]
+  },
+  "include": [
+    "main.tsx",
+    "polyfills.ts",
+    "vite.config.ts",
+    "bridge/**/*.ts",
+    "legacy/**/*.ts",
+    "runtime/user-api/**/*.ts",
+    "shims/**/*.ts",
+    "shims/**/*.tsx",
+    "types/**/*.d.ts"
+  ],
+  "exclude": ["node_modules", "dist", "runtime/user-api/generated/**"]
+}

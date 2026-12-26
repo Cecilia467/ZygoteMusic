@@ -1,67 +1,87 @@
+import bigInt from 'big-integer'
+
+// Migu's MRC lyric payload is encrypted with a 64-bit TEA variant. The
+// original implementation used BigInt literals, which are not available in
+// EdgeHTML 15 (Windows 10 Mobile 1703) and cannot be transpiled to ES2015.
+// This version performs the same signed 64-bit arithmetic with big-integer so
+// it runs on Android/Hermes, desktop browsers and the UWP WebView alike.
+const b = bigInt
+const DELTA = b(2654435769)
+const MIN_LENGTH = 32
+const TWO64 = b(1).shiftLeft(64)
+const SIGN_BIT = b(1).shiftLeft(63)
+const MAX = b('9223372036854775807')
+const MIN = b('-9223372036854775808')
 
 // const key = 'karakal@123Qcomyidongtiantianhaoting'
-const DELTA = 2654435769n
-const MIN_LENGTH = 32
-// const SPECIAL_CHAR = '0'
 const keyArr = [
-  27303562373562475n,
-  18014862372307051n,
-  22799692160172081n,
-  34058940340699235n,
-  30962724186095721n,
-  27303523720101991n,
-  27303523720101998n,
-  31244139033526382n,
-  28992395054481524n,
-]
+  '27303562373562475',
+  '18014862372307051',
+  '22799692160172081',
+  '34058940340699235',
+  '30962724186095721',
+  '27303523720101991',
+  '27303523720101998',
+  '31244139033526382',
+  '28992395054481524',
+].map(value => b(value))
 
+const wrap64 = (num) => {
+  let n = num.mod(TWO64)
+  if (n.isNegative()) n = n.plus(TWO64)
+  if (n.geq(SIGN_BIT)) n = n.minus(TWO64)
+  return n
+}
+
+const toLong = (value) => {
+  if (typeof value === 'string') return wrap64(b(value, 16))
+  return wrap64(value)
+}
 
 const teaDecrypt = (data, key) => {
   const length = data.length
-  const lengthBitint = BigInt(length)
   if (length >= 1) {
-    // let j = data[data.length - 1];
     let j2 = data[0]
-    let j3 = toLong((6n + (52n / lengthBitint)) * DELTA)
+    let j3 = toLong(b(6).add(b(52).divide(b(length))).multiply(DELTA))
     while (true) {
       let j4 = j3
-      if (j4 == 0n) break
-      let j5 = toLong(3n & toLong(j4 >> 2n))
-      let j6 = lengthBitint
+      if (j4.equals(0)) break
+      let j5 = toLong(b(3).and(toLong(j4.shiftRight(2))))
+      let j6 = length
       while (true) {
         j6--
-        if (j6 > 0n) {
-          let j7 = data[(j6 - 1n)]
+        if (j6 > 0) {
+          let j7 = data[j6 - 1]
           let i = j6
-          j2 = toLong(data[i] - (toLong(toLong(j2 ^ j4) + toLong(j7 ^ key[toLong(toLong(3n & j6) ^ j5)])) ^ toLong(toLong(toLong(j7 >> 5n) ^ toLong(j2 << 2n)) + toLong(toLong(j2 >> 3n) ^ toLong(j7 << 4n)))))
+          j2 = toLong(data[i].minus(toLong(toLong(j2.xor(j4)).add(toLong(j7.xor(key[toLong(toLong(b(3).and(b(j6))).xor(j5)).toJSNumber()]))).xor(toLong(toLong(toLong(j7.shiftRight(5)).xor(toLong(j2.shiftLeft(2)))).add(toLong(toLong(j2.shiftRight(3)).xor(toLong(j7.shiftLeft(4))))))))))
           data[i] = j2
         } else break
       }
-      let j8 = data[lengthBitint - 1n]
-      j2 = toLong(data[0n] - toLong(toLong(toLong(key[toLong(toLong(j6 & 3n) ^ j5)] ^ j8) + toLong(j2 ^ j4)) ^ toLong(toLong(toLong(j8 >> 5n) ^ toLong(j2 << 2n)) + toLong(toLong(j2 >> 3n) ^ toLong(j8 << 4n)))))
+      let j8 = data[length - 1]
+      j2 = toLong(data[0].minus(toLong(toLong(toLong(key[toLong(toLong(b(j6).and(b(3))).xor(j5)).toJSNumber()].xor(j8)).add(toLong(j2.xor(j4)))).xor(toLong(toLong(toLong(j8.shiftRight(5)).xor(toLong(j2.shiftLeft(2)))).add(toLong(toLong(j2.shiftRight(3)).xor(toLong(j8.shiftLeft(4))))))))))
       data[0] = j2
-      j3 = toLong(j4 - DELTA)
+      j3 = toLong(j4.minus(DELTA))
     }
   }
   return data
 }
 
-const longArrToString = (data) => {
-  const arrayList = []
-  for (const j of data) arrayList.push(longToBytes(j).toString('utf16le'))
-  return arrayList.join('')
-}
-
-// https://stackoverflow.com/a/29132118
-const longToBytes = (l) => {
-  const result = Buffer.alloc(8)
-  for (let i = 0; i < 8; i++) {
-    result[i] = parseInt(l & 0xFFn)
-    l >>= 8n
+// Equivalent to Buffer.alloc(8) + writing each byte + toString('utf16le').
+const longToString = (value) => {
+  let l = value
+  let result = ''
+  for (let i = 0; i < 4; i++) {
+    result += String.fromCharCode(l.and(0xFFFF).toJSNumber())
+    l = l.shiftRight(16)
   }
   return result
 }
 
+const longArrToString = (data) => {
+  const arrayList = []
+  for (const j of data) arrayList.push(longToString(j))
+  return arrayList.join('')
+}
 
 const toBigintArray = (data) => {
   const length = Math.floor(data.length / 16)
@@ -72,33 +92,10 @@ const toBigintArray = (data) => {
   return jArr
 }
 
-// https://github.com/lyswhut/lx-music-desktop/issues/445#issuecomment-1139338682
-const MAX = 9223372036854775807n
-const MIN = -9223372036854775808n
-const toLong = str => {
-  const num = typeof str == 'string' ? BigInt('0x' + str) : str
-  if (num > MAX) return toLong(num - (1n << 64n))
-  else if (num < MIN) return toLong(num + (1n << 64n))
-  return num
-}
-
 export const decrypt = (data) => {
-  // console.log(data.length)
-  // -3551594764563790630
-  // console.log(toLongArrayFromArr(Buffer.from(key)))
-  // console.log(teaDecrypt(toBigintArray(data), keyArr))
-  // console.log(longArrToString(teaDecrypt(toBigintArray(data), keyArr)))
-  // console.log(toByteArray(teaDecrypt(toBigintArray(data), keyArr)))
   return (data == null || data.length < MIN_LENGTH)
     ? data
     : longArrToString(teaDecrypt(toBigintArray(data), keyArr))
 }
 
-// console.log(14895149309145760986n - )
-// console.log(toLong('14895149309145760986'))
-// console.log(decrypt(str))
-// console.log(decrypt(str))
-// console.log(toByteArray([6048138644744000495n]))
-// console.log(toByteArray([16325999628386395n]))
-// console.log(toLong(90994076459972177136n))
-
+export { MAX, MIN }

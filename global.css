@@ -1,6 +1,19 @@
 @import 'tailwindcss';
 @import 'uniwind';
 
+/*
+ * Tailwind v4 content sources. The Vite root is windows/web (not the repo
+ * root), so automatic source detection only sees windows/web/**. The app's
+ * className utilities live in the repo-root src/ tree and in the web shims.
+ * (Before /windows/web/dist and /windows/web/.artifacts were added to
+ * .gitignore these were only picked up indirectly by scanning the built
+ * app.js/artifacts; declare the real sources explicitly so the emitted CSS is
+ * complete and stable.) Paths are relative to this file (repo root).
+ */
+@source './src';
+@source './windows/web/shims';
+@source './windows/web/index.html';
+
 /* ThemeProvider supplies the same semantic tokens used by native props. */
 @theme inline {
   --color-background: var(--c-content-background);

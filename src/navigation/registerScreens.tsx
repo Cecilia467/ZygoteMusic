@@ -32,20 +32,25 @@ const handleTouchStart = (e: GestureResponderEvent) => {
 }
 
 function WrappedComponent(Component: any) {
-  return function inject(props: Record<string, any>) {
-    const EnhancedComponent = () => (
-      <Provider>
-        <ErrorBoundary>
-          <View style={{ flex: 1 }} onStartShouldSetResponderCapture={handleTouchStart}>
-            <Component
-              {...props}
-            />
-          </View>
-        </ErrorBoundary>
-      </Provider>
-    )
+  // Keep one component identity for the lifetime of a registered screen.
+  // Creating the wrapper inside `inject` would make React unmount and remount
+  // the whole screen subtree whenever RNN re-renders the screen host (for
+  // example when another screen is pushed over it). Besides losing scroll and
+  // list state, that breaks the "covered screens stay mounted" contract.
+  const EnhancedComponent = (props: Record<string, any>) => (
+    <Provider>
+      <ErrorBoundary>
+        <View style={{ flex: 1 }} onStartShouldSetResponderCapture={handleTouchStart}>
+          <Component
+            {...props}
+          />
+        </View>
+      </ErrorBoundary>
+    </Provider>
+  )
 
-    return <EnhancedComponent />
+  return function inject(props: Record<string, any>) {
+    return <EnhancedComponent {...props} />
   }
 }
 

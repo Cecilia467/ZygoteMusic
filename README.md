@@ -73,10 +73,27 @@ npm run dev        # 安装并运行到已连接设备
 | 播放 | react-native-track-player（lyswhut fork）、QuickJS 自定义源运行时 |
 | 构建 | Gradle 9.4.1 / AGP 9.1 / Kotlin 2.2.20 |
 
+## Windows（UWP）
+
+同一套 React Native 界面、主题与业务逻辑已移植为 UWP 应用，目标为 **Windows 10 Mobile 1703（10.0.15063）及之后的桌面 Windows 10/11**。桌面端与移动端共用同一个 UWP 工程、同一份 Web 资源包和同一个 JS 桥接层。
+
+架构、构建步骤、功能对照与已知限制见 [windows/README.md](./windows/README.md)。常用命令：
+
+```bash
+npm run web:build       # 构建 Windows Web 资源包（含 EdgeHTML 15 兼容处理）
+npm run web:typecheck   # 检查 Windows 端 TypeScript
+npm run web:test        # Windows 端单元/集成测试
+npm run web:e2e         # 浏览器端到端测试（需本机 Edge）
+npm run uwp:build:debug # 构建 x64 Debug UWP 包
+npm run uwp:run         # 注册并启动本机 UWP 应用（开发模式）
+```
+
+产物位于 `windows/package/`（`.appx` / `.appxbundle`）。
+
 ## 说明
 
 - 本地构建未配置发布证书时使用开发签名；正式分发前应配置自己的签名证书。
 - 依赖补丁会检查源码上下文；安装失败时应先解决补丁错误，再进行构建。
 - 项目源代码使用 [Apache License 2.0](LICENSE)。上游归属和第三方声明见 [NOTICE](NOTICE)，组件依各自许可证授权。
 - Android 本地媒体元数据模块内含带 LGPL 声明的 jaudiotagger 代码及带 Oracle 版权声明的文件。对外分发前需核对对应源码的授权、随包许可文本与适用的源码交付和替换要求。
-- 目前仅验证 Android；iOS 工程暂无条件测试。
+- Android 为主要验证平台；Windows UWP 端的验证范围与限制见 [windows/README.md](./windows/README.md)。iOS 工程暂无条件测试。

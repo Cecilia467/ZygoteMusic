@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>LX user API browser test page</title>
+  </head>
+  <body>
+    <p>LX user API browser test harness (not shipped; served only by user-api-browser.mjs).</p>
+    <script type="module">
+      import { createUserApiRuntime } from '/runtime/controller.mjs'
+
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      async function waitFor(predicate, timeout, label) {
+        const started = Date.now()
+        for (;;) {
+          const value = predicate()
+          if (value) return value
+          if (Date.now() - started > timeout) throw new Error('Timed out waiting for ' + label)
+          await sleep(5)
+        }
+      }
+      const source = await (await fetch('/runtime/generated/sandbox-source.generated.cjs')).text()
+
+      function makeRuntime(events, options) {
+        return createUserApiRuntime({
+          emit: (payload) => events.push(payload),
+          workerSource: source,
+          sandboxSource: source,
+          handshakeTimeoutMs: 3500,
+          ...options,
+        })
+      }
+
+      const FLOW_SCRIPT = `
+const { EVENT_NAMES, request, on, send } = globalThis.lx
+on(EVENT_NAMES.request, ({ info }) => new Promise((resolve, reject) => {
+  request('https://api.example.com/browser?name=' + encodeURIComponent(info.musicInfo.name), { method: 'get', timeout: 4000 }, (err, resp, body) => {
+    if (err) return reject(err)
+    resolve(body.url)
+  })
+}))
+send(EVENT_NAMES.inited, { status: true, sources: { kw: { name: 'kw', type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } } })
+setTimeout(() => console.log('TIMER_OK'), 20)
+`
+      const INFO = { id: 'browser-test', name: 'Browser Test', description: 'd', version: '1.0.0', author: 'tester', homepage: 'https://example.com' }
+
+      async function runFlow(events, options) {
+        const runtime = makeRuntime(events, options)
+        runtime.loadScript({ ...INFO, script: FLOW_SCRIPT })
+        await waitFor(() => events.some((e) => e.action === 'init'), 8000, 'init')
+        const init = events.find((e) => e.action === 'init')
+        if (init.errorMessage) {
+          runtime.destroy()
+          return { initError: init.errorMessage, transport: runtime.getActiveTransport() }
+        }
+        const transportDuringFlow = runtime.getActiveTransport()
+        runtime.sendAction('request', JSON.stringify({ requestKey: 'browser__1', data: { source: 'kw', action: 'musicUrl', info: { type: '128k', musicInfo: { name: 'Browser Song' } } } }))
+        await waitFor(() => events.some((e) => e.action === 'request'), 8000, 'lx.request action')
+        const req = JSON.parse(events.find((e) => e.action === 'request').data)
+        runtime.sendAction('response', JSON.stringify({ requestKey: req.requestKey, error: null, response: { statusCode: 200, statusMessage: 'OK', headers: { 'content-type': 'application/json' }, body: { url: 'https://cdn.example.com/browser.mp3' } } }))
+        await waitFor(() => events.some((e) => e.action === 'response'), 8000, 'response action')
+        await sleep(90)
+        const response = JSON.parse(events.find((e) => e.action === 'response').data)
+        const result = {
+          transportDuringFlow,
+          transportAfterFlow: runtime.getActiveTransport(),
+          initData: JSON.parse(init.data),
+          requestUrl: req.url,
+          requestOptions: req.options,
+          response,
+          logs: events.filter((e) => e.action === 'log').map((e) => e.log),
+          errorLogs: events.filter((e) => e.action === 'log' && e.type === 'error').map((e) => e.log),
+        }
+        runtime.destroy()
+        result.transportAfterDestroy = runtime.getActiveTransport()
+        return result
+      }
+
+      async function runIsolation(events, transport) {
+        const probes = {}
+        const script = `
+const out = {}
+const probe = (name, fn) => { try { out[name] = fn() } catch (err) { out[name] = 'THREW:' + err.message } }
+probe('document', () => typeof document)
+probe('window', () => typeof window)
+probe('parent', () => typeof parent)
+probe('localStorage', () => typeof localStorage)
+probe('gtDocument', () => typeof globalThis.document)
+probe('gtLocalStorage', () => typeof globalThis.localStorage)
+probe('fetch', () => typeof fetch)
+probe('XMLHttpRequest', () => typeof XMLHttpRequest)
+probe('WebSocket', () => typeof WebSocket)
+probe('indexedDB', () => typeof indexedDB)
+probe('importScripts', () => typeof importScripts)
+probe('selfLx', () => typeof self.lx)
+probe('gtLx', () => typeof globalThis.lx)
+probe('bareLx', () => typeof lx)
+probe('lxVersion', () => lx.version)
+probe('eval', () => eval('1 + 1'))
+probe('functionCtor', () => Function('return 1')())
+probe('functionProtoCtor', () => (function () {}).constructor('return 1')())
+probe('postMessage', () => postMessage({ x: 1 }))
+probe('gtPostMessage', () => globalThis.postMessage({ x: 1 }))
+probe('parentDocument', () => typeof parent === 'undefined' ? 'undefined' : typeof parent.document)
+probe('parentLx', () => typeof parent === 'undefined' ? 'undefined' : typeof parent.lx)
+probe('parentRuntime', () => typeof parent === 'undefined' ? 'undefined' : typeof parent.__ZYGOTE_USER_API_RUNTIME__)
+probe('parentEmit', () => typeof parent === 'undefined' ? 'undefined' : typeof parent.__ZYGOTE_EMIT_API_ACTION__)
+try { parent.postMessage({ __lx: 1, kind: 'action', token: 'forged', action: 'init', data: '{"forged":"iframe-spoof"}' }, '*') } catch (err) { out.forge1 = 'THREW:' + err.message }
+try { parent.postMessage({ __lx: 1, kind: 'log', token: 'forged', type: 'error', log: 'FORGED_LOG' }, '*') } catch (err) { out.forge2 = 'THREW:' + err.message }
+try { parent.postMessage({ action: 'init', data: '{"forged":"no-envelope"}' }, '*') } catch (err) { out.forge3 = 'THREW:' + err.message }
+// Token-theft attempt: plant Object.prototype accessors; if the sandbox assigned
+// envelope fields with plain msg.token = ..., the setter would capture the
+// per-instance token and the forgery below would be accepted by the parent.
+let leaked = 'none'
+try {
+  Object.defineProperty(Object.prototype, 'token', { configurable: true, get() { return leaked }, set(v) { leaked = v } })
+  Object.defineProperty(Object.prototype, '__lx', { configurable: true, get() { return 1 }, set(v) { leaked = v } })
+  Object.defineProperty(Object.prototype, 'kind', { configurable: true, get() { return 'action' }, set(v) {} })
+  Object.defineProperty(Object.prototype, 'action', { configurable: true, get() { return 'init' }, set(v) {} })
+} catch (err) { out.protoPoison = 'THREW:' + err.message }
+console.log('PROBES ' + JSON.stringify(out))
+setTimeout(() => {
+  try { parent.postMessage({ __lx: 1, kind: 'action', token: leaked, action: 'init', data: '{"forged":"leaked-token"}' }, '*') } catch (err) {}
+  console.log('LEAK ' + leaked)
+  lx.send('inited', { status: true, sources: {} })
+}, 25)
+`
+        const runtime = makeRuntime(events, { transport })
+        runtime.loadScript({ ...INFO, script })
+        await waitFor(() => events.some((e) => e.action === 'init'), 8000, 'isolation init')
+        await sleep(120)
+        const result = {
+          transport: runtime.getActiveTransport(),
+          probes: JSON.parse(events.filter((e) => e.action === 'log').find((e) => e.log.startsWith('PROBES ')).log.slice(7)),
+          events: JSON.parse(JSON.stringify(events)),
+        }
+        runtime.destroy()
+        return result
+      }
+
+      window.__lxScenario = async function (name) {
+        const events = []
+        try {
+          if (name === 'worker-flow') return await runFlow(events, { transport: 'worker' })
+          if (name === 'iframe-flow') return await runFlow(events, { transport: 'iframe' })
+          if (name === 'auto-worker') return await runFlow(events, { transport: 'auto' })
+          if (name === 'worker-isolation') return await runIsolation(events, 'worker')
+          if (name === 'iframe-isolation') return await runIsolation(events, 'iframe')
+          if (name === 'auto-fallback-throw') {
+            const original = window.Worker
+            window.Worker = function () { throw new Error('Worker blocked by host') }
+            try {
+              const result = await runFlow(events, { transport: 'auto' })
+              return { ...result, events }
+            } finally {
+              window.Worker = original
+            }
+          }
+          if (name === 'auto-fallback-silent') {
+            const original = window.Worker
+            window.Worker = function () {
+              return { postMessage() {}, terminate() {}, addEventListener() {} }
+            }
+            try {
+              const result = await runFlow(events, { transport: 'auto', handshakeTimeoutMs: 400 })
+              return { ...result, events }
+            } finally {
+              window.Worker = original
+            }
+          }
+          if (name === 'worker-blocked') {
+            const original = window.Worker
+            window.Worker = function () { throw new Error('Worker blocked by host') }
+            try {
+              const runtime = makeRuntime(events, { transport: 'worker' })
+              runtime.loadScript({ ...INFO, script: 'lx.send("inited", { status: true, sources: {} })' })
+              await waitFor(() => events.some((e) => e.action === 'init'), 8000, 'worker-blocked init-failed')
+              await sleep(60)
+              return { events, transport: runtime.getActiveTransport() }
+            } finally {
+              window.Worker = original
+            }
+          }
+          throw new Error('unknown scenario ' + name)
+        } catch (err) {
+          return { scenarioError: String(err && err.stack ? err.stack : err), events }
+        }
+      }
+      window.__lxReady = true
+    </script>
+  </body>
+</html>

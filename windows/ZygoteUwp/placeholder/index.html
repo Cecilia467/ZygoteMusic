@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Zygote Music - UWP shell self-test</title>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin: 0; height: 100%; background: #0b0b0f; color: #f2f2f5; font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+    .wrap { padding: 28px 24px 40px; max-width: 880px; margin: 0 auto; box-sizing: border-box; }
+    h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: .3px; }
+    .sub { color: #9a9aa8; font-size: 14px; margin-bottom: 20px; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; margin-left: 8px; vertical-align: middle; }
+    .ok { background: #123d2a; color: #62e6a1; }
+    .bad { background: #4a1717; color: #ff8b8b; }
+    .pending { background: #3a3313; color: #ffd76a; }
+    .card { background: #15151c; border: 1px solid #262632; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+    .card h2 { font-size: 14px; margin: 0 0 8px; color: #c9c9d6; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
+    pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.5 Consolas, "Cascadia Mono", monospace; color: #d8d8e2; }
+    button { background: #6d5dfc; color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; font-size: 14px; font-weight: 600; margin: 0 8px 8px 0; }
+    button.ghost { background: #262632; }
+    #banner { font-size: 15px; font-weight: 600; padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; }
+    #banner.ok { background: #123d2a; color: #7df0b5; }
+    #banner.bad { background: #4a1717; color: #ffb0b0; }
+    #banner.pending { background: #3a3313; color: #ffd76a; }
+    .log { max-height: 240px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Zygote Music <span class="badge pending" id="hostBadge">UWP shell</span></h1>
+    <div class="sub">Shell self-test. The real web bundle replaces this page at <code>Assets/www/index.html</code> when <code>windows/web/dist</code> exists at build time.</div>
+    <div id="banner" class="pending">Running bridge diagnostics…</div>
+    <div class="card"><h2>Host</h2><pre id="host">waiting…</pre></div>
+    <div class="card"><h2>Bridge checks</h2><pre id="checks">waiting…</pre></div>
+    <div class="card"><h2>Actions</h2>
+      <button id="btnToast" class="ghost">Show toast</button>
+      <button id="btnClip" class="ghost">Clipboard round-trip</button>
+      <button id="btnShare" class="ghost">Share text</button>
+      <button id="btnResize" class="ghost">Toggle fullscreen</button>
+      <button id="btnHttp" class="ghost">HTTP proxy test</button>
+      <button id="btnExit" class="ghost">Exit app</button>
+    </div>
+    <div class="card"><h2>Event log</h2><pre id="events" class="log">waiting…</pre></div>
+  </div>
+  <script>
+    (function () {
+      var pending = {}, seq = 0, events = [];
+      var checksEl = document.getElementById('checks');
+      var banner = document.getElementById('banner');
+      var lines = [];
+      function render() { checksEl.textContent = lines.join('\n'); }
+      function log(msg) { lines.push(msg); render(); }
+      function ev(name, data) { events.push(new Date().toISOString().slice(11, 19) + ' ' + name + ' ' + JSON.stringify(data)); if (events.length > 40) events.shift(); document.getElementById('events').textContent = events.join('\n'); }
+      window.__ZYGOTE_UWP_DISPATCH__ = function (json) {
+        var msg = typeof json === 'string' ? JSON.parse(json) : json;
+        if (msg && msg.event) { ev(msg.event, msg.payload); return; }
+        if (msg && msg.id != null && pending[msg.id]) {
+          var p = pending[msg.id]; delete pending[msg.id];
+          if (msg.ok) p.resolve(msg.result); else p.reject(msg.error || { message: 'unknown error' });
+        }
+      };
+      function call(method, params) {
+        return new Promise(function (resolve, reject) {
+          var id = 'st-' + (++seq);
+          pending[id] = { resolve: resolve, reject: reject };
+          try { window.external.notify(JSON.stringify({ id: id, method: method, params: params || {} })); }
+          catch (e) { delete pending[id]; reject(e); }
+        });
+      }
+      window.__ZYGOTE_SELFTEST_CALL__ = call;
+
+      function b64encode(text) { return btoa(unescape(encodeURIComponent(text))); }
+      function b64decode(b64) { return decodeURIComponent(escape(atob(b64))); }
+      var bridge = window.__ZYGOTE_UWP__ || null;
+      document.getElementById('host').textContent = JSON.stringify({
+        href: location.href, origin: location.origin, protocol: location.protocol,
+        userAgent: navigator.userAgent, hasExternalNotify: !!(window.external && window.external.notify),
+        hasHostMarker: !!bridge, hostMarker: bridge,
+        fetch: typeof fetch, Promise: typeof Promise, localStorage: (function () { try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); return true; } catch (e) { return String(e); } })()
+      }, null, 2);
+      document.getElementById('hostBadge').textContent = bridge ? ('UWP host v' + bridge.version) : 'no host marker';
+      document.getElementById('hostBadge').className = 'badge ' + (bridge ? 'ok' : 'bad');
+
+      var failed = 0, passed = 0;
+      function report(msg) { try { call('log.write', { level: 'selftest', message: msg }); } catch (e) {} }
+      function check(name, fn) {
+        return Promise.resolve().then(fn).then(function (r) {
+          passed++; log('PASS  ' + name + (r !== undefined ? '  ' + JSON.stringify(r).slice(0, 220) : ''));
+          report('PASS ' + name + (r !== undefined ? ' ' + JSON.stringify(r).slice(0, 180) : ''));
+        }, function (e) {
+          failed++; log('FAIL  ' + name + '  ' + (e && (e.message || JSON.stringify(e)) || e));
+          report('FAIL ' + name + ' ' + (e && (e.message || JSON.stringify(e)) || e));
+        });
+      }
+
+      var run = [
+        function () { return check('bridge.ping', function () { return call('bridge.ping').then(function (r) { if (!r || !r.pong) throw new Error('no pong'); return r; }); }); },
+        function () { return check('app.info', function () { return call('app.info').then(function (r) { if (!r || !r.version) throw new Error('bad info'); return { name: r.name, version: r.version, isMobile: r.isMobile, deviceFamily: r.deviceFamily, theme: r.theme }; }); }); },
+        function () { return check('window.getInfo', function () { return call('window.getInfo').then(function (r) { if (!r || !(r.width > 0)) throw new Error('bad window info'); return r; }); }); },
+        function () { return check('device.info', function () { return call('device.info').then(function (r) { return { deviceFamily: r.deviceFamily, osVersion: r.osVersion, arch: r.arch, name: r.name ? '(present)' : '(empty)' }; }); }); },
+        function () { return check('locale.get', function () { return call('locale.get'); }); },
+        function () { return check('storage.set/get/remove', function () {
+          return call('storage.set', { key: 'selftest.key', value: 'hello-zygote' })
+            .then(function () { return call('storage.get', { key: 'selftest.key' }); })
+            .then(function (r) { if (r.value !== 'hello-zygote') throw new Error('value mismatch ' + JSON.stringify(r)); return call('storage.remove', { key: 'selftest.key' }); })
+            .then(function () { return call('storage.get', { key: 'selftest.key' }); })
+            .then(function (r) { if (r.value !== null) throw new Error('not removed'); return 'ok'; });
+        }); },
+        function () { return check('secure.set/get/remove', function () {
+          return call('secure.set', { key: 'selftest.secure', value: 's3cr3t-zygote-秘密' })
+            .then(function () { return call('secure.get', { key: 'selftest.secure' }); })
+            .then(function (r) { if (r.value !== 's3cr3t-zygote-秘密') throw new Error('value mismatch ' + JSON.stringify(r)); return call('secure.remove', { key: 'selftest.secure' }); })
+            .then(function () { return call('secure.get', { key: 'selftest.secure' }); })
+            .then(function (r) { if (r.value !== null) throw new Error('not removed'); return 'ok'; });
+        }); },
+        function () { return check('files.write/read/stat/list/delete (utf8)', function () {
+          var p = 'temp:/selftest/hello.txt';
+          return call('files.write', { path: p, data: 'Zygote Music 自检 ' + new Date().toISOString(), encoding: 'utf8' })
+            .then(function (w) { return call('files.read', { path: p, encoding: 'utf8' }); })
+            .then(function (r) { if (r.data.indexOf('Zygote Music') !== 0) throw new Error('content mismatch: ' + r.data); return call('files.stat', { path: p }); })
+            .then(function (s) { return call('files.list', { path: 'temp:/selftest' }).then(function (l) { return { stat: s.size, entries: l.entries.length }; }); })
+            .then(function (r) { return call('files.delete', { path: p }).then(function () { return r; }); });
+        }); },
+        function () { return check('files.write/read (base64 chunked)', function () {
+          var p = 'temp:/selftest/chunk.bin';
+          var part1 = b64encode('Zygote-');
+          var part2 = b64encode('Music-chunk');
+          return call('files.write', { path: p, data: part1, encoding: 'base64', offset: 0 })
+            .then(function () { return call('files.write', { path: p, data: part2, encoding: 'base64', offset: 7 }); })
+            .then(function () { return call('files.read', { path: p, encoding: 'base64' }); })
+            .then(function (r) { var t = b64decode(r.data); if (t !== 'Zygote-Music-chunk') throw new Error('chunk mismatch: ' + t); return call('files.delete', { path: p }).then(function () { return { bytes: r.size }; }); });
+        }); },
+        function () { return check('http.fetch (https://example.com)', function () {
+          return call('http.fetch', { url: 'https://example.com/', responseType: 'text', timeoutMs: 15000 }).then(function (r) {
+            if (r.status !== 200) throw new Error('status ' + r.status + ' ' + r.body.slice(0, 120));
+            return { status: r.status, size: r.size, contentType: r.contentType };
+          });
+        }); },
+        function () { return check('clipboard round-trip', function () {
+          var text = 'zygote-clip-' + Date.now();
+          return call('clipboard.setText', { text: text }).then(function () { return call('clipboard.getText'); }).then(function (r) { if (r.text !== text) throw new Error('mismatch: ' + JSON.stringify(r)); return 'ok'; });
+        }); },
+        function () { return check('notifications.show', function () { return call('notifications.show', { id: 'selftest', title: 'Zygote Music', body: 'Shell self-test notification' }); }); },
+        function () { return check('window.getInfo (after)', function () { return call('window.getInfo'); }); }
+      ];
+      var chain = Promise.resolve();
+      run.forEach(function (fn) { chain = chain.then(fn); });
+      chain.then(function () {
+        banner.className = failed === 0 ? 'ok' : 'bad';
+        banner.textContent = failed === 0 ? ('Bridge OK — ' + passed + ' checks passed') : ('Bridge partial — ' + passed + ' passed, ' + failed + ' failed');
+        window.__ZYGOTE_SELFTEST_DONE__ = { passed: passed, failed: failed };
+        try { call('log.write', { level: 'selftest', message: 'PLACEHOLDER RESULT ' + JSON.stringify({ passed: passed, failed: failed, checks: lines }) }); } catch (e) {}
+      }, function (e) { try { call('log.write', { level: 'selftest', message: 'PLACEHOLDER CRASH ' + String(e && (e.stack || e.message) || e) }); } catch (x) {} });
+
+      document.getElementById('btnToast').onclick = function () { call('notifications.show', { title: 'Zygote Music', body: 'Hello from the UWP shell' }).then(function (r) { ev('toast', r); }, function (e) { ev('toast-error', e); }); };
+      document.getElementById('btnClip').onclick = function () { call('clipboard.setText', { text: 'clip-' + Date.now() }).then(function () { return call('clipboard.getText'); }).then(function (r) { ev('clipboard', r); }, function (e) { ev('clipboard-error', e); }); };
+      document.getElementById('btnShare').onclick = function () { call('share.text', { title: 'Zygote Music', text: 'Shared from Zygote Music UWP' }).then(function (r) { ev('share', r); }, function (e) { ev('share-error', e); }); };
+      var fs = false;
+      document.getElementById('btnResize').onclick = function () { fs = !fs; call('window.setFullscreen', { fullscreen: fs }).then(function (r) { ev('fullscreen', r); }, function (e) { ev('fullscreen-error', e); }); };
+      document.getElementById('btnHttp').onclick = function () { call('http.fetch', { url: 'https://example.com/', responseType: 'text', timeoutMs: 15000 }).then(function (r) { ev('http', { status: r.status, size: r.size }); }, function (e) { ev('http-error', e); }); };
+      document.getElementById('btnExit').onclick = function () { call('app.exit').then(function () { ev('exit', 'requested'); }, function (e) { ev('exit-error', e); }); };
+    })();
+  </script>
+</body>
+</html>

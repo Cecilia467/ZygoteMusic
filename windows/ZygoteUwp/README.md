@@ -1,0 +1,283 @@
+# Zygote Music — UWP shell
+
+A native C#/XAML Universal Windows Platform app that hosts the ported Zygote Music web bundle in a full-window
+in-process **EdgeHTML `WebView`** and exposes a secure JSON bridge to it. One project targets both
+**Windows 10 Mobile 1703 (build 15063) and later** and **desktop Windows 10/11 (x64, x86)**. No WebView2, no
+Electron, no `AddWebAllowedObject`, no remote content inside the WebView.
+
+- Target framework: UAP, `TargetPlatformVersion 10.0.15063.0`, `TargetPlatformMinVersion 10.0.15063.0`
+- Package identity: `ZygoteMusic.UWP` · display name **Zygote Music** · publisher `CN=Zygote Music Dev` (dev cert)
+- Capabilities: `internetClient`, `musicLibrary`, `removableStorage`, `backgroundMediaPlayback`
+- Architectures: **x64**, **x86**, **ARM** (ARM = Windows 10 Mobile); packages produced per architecture plus an `.appxbundle`
+
+---
+
+## 1. Layout
+
+```
+windows/
+  ZygoteUwp/
+    ZygoteUwp.csproj              # VS2017 UWP project (PackageReference: Microsoft.NETCore.UniversalWindowsPlatform 6.2.14 only)
+    Package.appxmanifest          # identity, tiles/splash, capabilities, Mobile PhoneIdentity
+    App.xaml / App.xaml.cs        # Application entry, crash log
+    MainPage.xaml / MainPage.xaml.cs  # WebView host, navigation policy, outbox drain, events, diagnostics
+    Bridge/
+      MiniJson.cs                 # dependency-free JSON DOM/parser/writer (see note below)
+      BridgeDispatcher.cs         # JSON-RPC dispatch, error mapping, responses
+      BridgeHost.cs               # app/window/system/device/locale/clipboard/share/notifications/log
+      BridgeHost.Storage.cs       # storage.* (kv files) + secure.* (DPAPI)
+      BridgeHost.Files.cs         # files.* + virtual path resolver + pickers
+      BridgeHost.Http.cs          # http.fetch/abort + files.download/cancelDownload
+      MobileStatusBar.cs          # isolated Windows.Phone.PhoneContract StatusBar wrapper
+    host/zygote-uwp-host.js       # synchronous host marker + console/error capture + outbox stub
+    placeholder/index.html        # bridge self-test page, used when windows/web/dist is absent or -UsePlaceholder
+    Assets/                       # generated tile/splash/logo PNGs (scripts/uwp/generate-assets.py)
+    Assets/www/                   # STAGED web bundle (gitignored; produced by build.ps1)
+    BRIDGE.md                     # full bridge protocol / method reference / security model / limits
+  scripts/uwp/
+    build.ps1                     # stage bundle + restore + build/package/sign x64/x86/ARM + bundle + checksums
+    run.ps1                       # register loose layout, launch, tail zygote.log (development)
+    generate-assets.py            # regenerate tile/splash icons from the iOS 1024px app icon (needs Pillow)
+    .signing/                     # gitignored dev cert (PFX/CER/thumbprint) created on first build
+  package/                        # build artifacts (gitignored), screenshots/ + README.md (kept)
+  web/                            # ported web app + bridge client + dist/ (owned by the web team)
+```
+
+**Why `MiniJson.cs` instead of Newtonsoft.Json?** Newtonsoft.Json 13.0.3, 12.0.3 **and** 11.0.2 all threw
+`System.TypeInitializationException: Newtonsoft.Json.JsonWriter … MethodAccessException … EnumUtils … Enumerable.Cast<EnumMemberAttribute>`
+in this UWP process the first time `JToken.ToString()` ran (both Debug IL and the same on the UWP runtime). The
+bridge therefore ships a small self-contained JSON DOM/parser/writer (~650 lines) with the same `JObject`/`JArray`/
+`JToken` shapes used by the bridge. The app has **no third-party runtime dependencies** beyond the UWP framework.
+
+---
+
+## 2. Build
+
+Prerequisites (all present on this machine):
+
+- Visual Studio 2017 (or Build Tools 2017) MSBuild 15.9 — located at `D:\Apps\VS2017\MSBuild\15.0\Bin\MSBuild.exe`
+  (the script also probes the default VS2017 install paths; override with `-MSBuildPath`).
+- Windows 10 SDK **10.0.15063.0** (XAML compiler + `signtool.exe`/`makeappx.exe`; override with `-SignToolPath`/`-MakeAppxPath`).
+  The SDK is found through `HKLM\SOFTWARE\Microsoft\Windows Kits\Installed Roots\KitsRoot10` (`D:\Windows Kits\10\`).
+- Internet access **once** for the first NuGet restore (`Microsoft.NETCore.UniversalWindowsPlatform 6.2.14`; already in
+  `%USERPROFILE%\.nuget\packages` on this machine). No other packages are needed.
+- No administrator rights are required: the dev signing certificate is created in `Cert:\CurrentUser\My`,
+  exported passwordless to `windows\scripts\uwp\.signing\ZygoteUwp_TemporaryKey.pfx` and its public part trusted in
+  `Cert:\CurrentUser\TrustedPeople`.
+
+```powershell
+# Full release build: stages windows\web\dist, builds x64 + x86 + ARM, signs, bundles, checksums
+powershell -ExecutionPolicy Bypass -File windows\scripts\uwp\build.ps1
+
+# Debug x64 only (fast iteration; ~8 MB appx)
+powershell -ExecutionPolicy Bypass -File windows\scripts\uwp\build.ps1 -Configuration Debug -Architectures x64 -SkipBundle
+
+# Stage the built-in bridge self-test page instead of the web bundle
+powershell -ExecutionPolicy Bypass -File windows\scripts\uwp\build.ps1 -Configuration Debug -Architectures x64 -SkipBundle -UsePlaceholder
+```
+
+`build.ps1` parameters: `-Configuration Debug|Release` (default `Release`), `-Architectures x64,x86,ARM` (default all),
+`-UsePlaceholder`, `-SkipRestore`, `-SkipBundle`, `-NoSign`, `-MSBuildPath`, `-SignToolPath`, `-MakeAppxPath`.
+It sets `MSBUILDDISABLENODEREUSE=1` and `/nr:false` so no MSBuild worker processes linger after the build.
+
+### What the build does
+
+1. **Stage** — `windows/web/dist/*` → `windows/ZygoteUwp/Assets/www` (placeholder page if dist is missing).
+   Copies `host/zygote-uwp-host.js`, injects `<script src="./zygote-uwp-host.js"></script>` as the first script in
+   `index.html`, injects a parse-time `window.external.notify` capture at the end of `<body>`, and appends a
+   content-hash cache-buster to `./assets/app.js` and `./assets/style.css` (`?v=<sha256-10>`), because ms-appx-web
+   content can otherwise be served from the WebView cache across rebuilds of the same package version.
+2. **Restore** — `MSBuild /restore` (skipped with `-SkipRestore`).
+3. **Build + package** per architecture with `/p:GenerateAppxPackageOnBuild=true /p:AppxBundle=Never /p:AppxPackageSigningEnabled=false`.
+   Release is built as **IL** (`UseDotNetNativeToolchain=false`): this machine has no .NET Native toolchain
+   (`ilc.exe` absent), so Store/AOT compilation is not available here. Debug and Release both run on desktop.
+4. **Sign** each `.appx` with `signtool sign /fd SHA256 /f .signing\ZygoteUwp_TemporaryKey.pfx` (no timestamp server;
+   the dev cert is not trusted by a public root).
+5. **Bundle** — `makeappx bundle` packs the x64/x86/ARM `.appx` files into `ZygoteMusic_<version>_<Configuration>.appxbundle`
+   (signed the same way) when all three architectures are built.
+6. **Copy** artifacts to `windows\package\ZygoteMusic_<version>_<arch>_<Configuration>.appx`, write
+   `windows\package\SHA256SUMS.txt`, print a summary.
+
+Outputs:
+
+| File | Notes |
+| --- | --- |
+| `windows\package\ZygoteMusic_1.0.0.0_x64_Release.appx` | desktop x64 (verified: runs) |
+| `windows\package\ZygoteMusic_1.0.0.0_x86_Release.appx` | desktop x86 |
+| `windows\package\ZygoteMusic_1.0.0.0_ARM_Release.appx` | Windows 10 Mobile (ARM) |
+| `windows\package\ZygoteMusic_1.0.0.0_Release.appxbundle` | x64 + x86 + ARM bundle |
+| `windows\package\ZygoteMusic_1.0.0.0_x64_Debug.appx` | last Debug x64 build (also verified) |
+| `windows\package\SHA256SUMS.txt` | SHA-256 of every artifact currently in the folder |
+
+MSBuild's intermediate `AppPackages\` and `bin\`/`obj\` folders stay under `windows\ZygoteUwp\` (gitignored).
+
+---
+
+## 3. Install & run
+
+### A. Development: loose layout (used for all verification here)
+
+Developer Mode is enabled on this machine (`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock\AllowDevelopmentWithoutDevLicense = 1`).
+The project mirrors `Assets\**` into `bin\<arch>\<config>\Assets` (`CopyAssetsToLooseLayout` target) so the loose
+layout is complete. `run.ps1` registers it, launches it, waits, and prints the diagnostics log:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows\scripts\uwp\run.ps1 -Platform x64 -Configuration Debug -WaitSeconds 16
+# or -Configuration Release after a Release build; add -NoLaunch to only register
+```
+
+Under the hood: `Add-AppxPackage -Register windows\ZygoteUwp\bin\x64\Debug\AppxManifest.xml`, then
+`explorer.exe shell:AppsFolder\ZygoteMusic.UWP_mqjpkjh1qkpxa!App`. Loose registration needs no certificate trust.
+
+### B. Signed `.appx` / `.appxbundle` (sideload)
+
+The packages are signed with the self-signed dev certificate `CN=Zygote Music Dev`
+(thumbprint `515C0CC2F68E5517FAA1E295D3C5D76E1DD82F67`, `windows\scripts\uwp\.signing\ZygoteUwp_TemporaryKey.cer`).
+Windows only installs a package whose signing root it trusts:
+
+- **This machine / current non-admin session:** `Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.0_x64_Debug.appx`
+  fails with `0x800B0109` ("root certificate … not trusted"), because trusting a self-signed root in
+  `CurrentUser\Root` needs an interactive consent prompt or admin rights, and `CurrentUser\TrustedPeople` alone was
+  not sufficient for `Add-AppxPackage` on this Windows 10 19045 build. This is a signing-trust limitation, not a
+  package problem. Use loose registration (`run.ps1`), or as administrator run once:
+
+  ```powershell
+  Import-Certificate -FilePath windows\scripts\uwp\.signing\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+  # (Trusted Root is also accepted; TrustedPeople is the least-privilege choice for sideloading)
+  Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.0_x64_Release.appx
+  ```
+
+  or double-click the `.cer` → Install Certificate → Local Machine → **Trusted People** (or Trusted Root) → Finish.
+- **Windows 10 Mobile 1703 device:** copy the ARM `.appx` (or the `.appxbundle`) and the `.cer` to the phone, install
+  the certificate (Settings → Security → Certificates, or via email/File Explorer), then tap the package. Or use the
+  Device Portal / `Add-AppxPackage` via Windows Device Recovery/Developer tools with Developer Mode enabled. The
+  bundle is architecture-neutral and will pick the ARM package.
+- **Store / production:** replace the dev certificate with a real code-signing certificate (set
+  `PackageCertificateKeyFile`/thumbprint accordingly, update `Publisher` in `Package.appxmanifest`), rebuild, and
+  ideally install the .NET Native toolchain so Release is AOT-compiled. Do not distribute the `.signing` dev key.
+
+The signed packages were built and signed successfully (`signtool` reports success; `signtool verify /pa` fails only
+because the dev root is not in a trusted root store, as expected). The `.appx` payload was inspected and contains
+`Assets/www/index.html` + `assets/app.js` + `assets/style.css` + `zygote-uwp-host.js`, the tile/splash PNGs, the XBFs,
+and the runtime DLLs.
+
+---
+
+## 4. Runtime behaviour
+
+### Startup
+
+1. `App.OnLaunched` creates a `Frame` with `MainPage` and activates the window.
+2. `MainPage.OnPageLoaded` captures the UI dispatcher, creates `BridgeHost`, wires window/visibility/back/DPI events,
+   sets the desktop window title and (desktop only) a DPI-aware preferred launch size: 1200×820 DIPs at 100%,
+   clamped to the screen minus 80 DIPs at high DPI (e.g. 250% → ~688×400 DIPs). Mobile ignores this.
+3. `AppWebView.Navigate("ms-appx-web:///Assets/www/index.html")`.
+4. The staged `index.html` loads `zygote-uwp-host.js` first (host marker, console/error capture, outbox stub), then
+   the classic bundle (`<script defer src="./assets/app.js?v=…">`).
+5. `NavigationCompleted` reveals the WebView, injects/refreshes the host marker, starts the **outbox drain loop**
+   (30 ms idle poll; also started at `DOMContentLoaded`) and runs page-state diagnostics at +0.9 s / +2.6 s /
+   +5.2 s / +9.5 s (logged only when the state changes; each probe has a 5 s timeout).
+6. The web app's first bridge request (`storage.get @font_size`, then the rest of boot) is queued in the outbox
+   when `window.external.notify` is unavailable and drained by the shell.
+
+### Navigation policy
+
+Only `ms-appx-web://…/Assets/www/…` (and `ms-appx`) URLs are allowed in the WebView. Any other main-frame
+navigation is cancelled; `http`/`https`/`mailto` targets are opened in the system browser with `Launcher.LaunchUriAsync`;
+other schemes are dropped. Links that should open externally from the web app can also call `system.openUrl`.
+
+### Back button
+
+`SystemNavigationManager.BackRequested` is always marked handled and forwarded as the `back.pressed` event; the shell
+never exits on back by itself. The web app pops its navigation stack or calls `app.exit` when appropriate.
+
+### Events
+
+`window.resized` (Window.SizeChanged / ApplicationView.VisibleBoundsChanged / DisplayInformation.DpiChanged, debounced
+70 ms), `window.visibility`, `back.pressed`, `theme.changed` (UISettings.ColorValuesChanged), `download.progress`.
+Events fired before `NavigationCompleted` are dropped; responses are always delivered (the page can send its first
+request before `NavigationCompleted`).
+
+### Diagnostics
+
+`%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_mqjpkjh1qkpxa\LocalState\zygote.log` — `shell:`, `bridge: request …`,
+`bridge: <method> -> ok/error`, `page[…]` probes (includes `bootErrors`, `hostErrors`, `appConsole` mirror,
+`rootChildren`, `text` excerpt, marker/capabilities, `outbox` depth), `http:` notes. Rotates at 512 KB to
+`zygote.prev.log`. `zygote-crash.log` holds unhandled XAML exceptions. `log.read`/`log.write` bridge methods expose
+the same log to the web app. See [BRIDGE.md](BRIDGE.md) §1.5.
+
+---
+
+## 5. Verification performed
+
+Environment: Windows 10 Pro 19045 x64, display at 250% scaling, VS2017 MSBuild 15.9.30, Windows SDK 10.0.15063.0,
+Developer Mode on, non-admin user, no physical Windows 10 Mobile device.
+
+| Check | Result |
+| --- | --- |
+| NuGet restore (`MSBuild /t:Restore`) | OK — `Microsoft.NETCore.UniversalWindowsPlatform 6.2.14` (Newtonsoft removed) |
+| Debug x64 build + signed appx | OK — `ZygoteMusic_1.0.0.0_x64_Debug.appx` (~8.1 MB) |
+| Release x64/x86/ARM build + signed appx + `.appxbundle` | see `windows\package\README.md` for the final artifact list/checksums |
+| Loose registration (`Add-AppxPackage -Register`) | OK |
+| Signed appx install (`Add-AppxPackage -Path`) | Blocked in this session: `0x800B0109` root trust (non-admin, no interactive cert prompt). See §3B. |
+| Bridge self-test (placeholder page) | 12–13 checks pass: ping, app.info, window.getInfo, device.info, locale.get, storage set/get/remove, secure set/get/remove (DPAPI), files utf8 write/read/stat/list/delete, base64 chunked write/read, notifications.show, window.getInfo after. Clipboard write returns `ECLIPBOARD` when the app is not foreground; http.fetch times out (environment network, see below). |
+| Real bundle in UWP WebView (Debug x64, dist 21:59:13, cache-busted) | **Boots**: `bootErrors: []`, `hostErrors: []`, `bootSplash` removed, `rootChildren: 1` in `#zygote-nav-root`; page text contains Home/Search/Charts/Playlists/My + the licence agreement modal; app console shows `All screens have been registered...`, `handle registerPlaybackService...`, `reg services...` (only a benign RNW `useNativeDriver` warning). |
+| Bridge traffic from the real bundle | 44+ RPCs answered ok in the verified boot: `storage.get` ×22, `storage.set` ×4, `storage.remove` ×4, `files.write` ×5, `files.stat` ×3, `files.exists` ×2, `files.delete` ×2, `locale.get` ×2. `LocalState\bridge\kv\@setting_v1` (2820 B) and `@download_list` (37 B) persisted. Only `files.delete temp:/tempFile` returns `ENOENT` (the app ignores it and continues). |
+| Screenshot | `windows\package\screenshots\real-launch-home.png` — real window, 506×539 px at the time (before preferred-size change), 73% dark / 10% light pixels: Home UI + licence overlay rendered. |
+| Release loose launch | see `windows\package\README.md` / `screenshots\` for the final result |
+| Windows 10 Mobile 1703 (15063) on device | **Not run** — no device/emulator available. Compatibility: MinVersion 15063, all APIs compile against the 15063 contract; `StatusBar` via the 15063 Phone contract; no APIs newer than 15063 are used unguarded; the web bundle's legacy pipeline (classic IIFE script, flattened CSS without `@layer`/`:where`/`color-mix`, ShadowRoot/MediaQueryList/ResizeObserver/Promise polyfills) is staged. The outbox transport is the same one used on desktop EdgeHTML 18. Residual risk: EdgeHTML 15-specific JS/CSS gaps beyond the polyfilled ones and mobile memory limits. |
+
+### Environment limitations (not app defects)
+
+- **HTTP/network in the real app on this host:** the machine reaches the internet only through a local proxy
+  (`IE proxy 127.0.0.1:7890`; `curl` direct also works from the desktop). A UWP app is loopback-isolated, so WinRT
+  `HttpClient` cannot use the local proxy; direct WinRT connections from the packaged app to public hosts hang and
+  are not cancelled by the token. The bridge therefore uses a thread-pool worker plus a hard outer guard: `http.fetch`
+  resolves `{ok:false,status:0,body:"Request timed out after … ms"}` after `timeoutMs + 2.5 s` (observed: 8 s request →
+  response at ~10.5 s), other RPCs keep flowing, and the UI stays responsive. `http.abort` resolves immediately.
+  On a normal network with direct internet, the direct client is used; `useProxy:true` supports LAN proxies.
+  `files.download` uses the same WinRT stack and was not exercised end-to-end in this environment.
+- **Clipboard:** UWP denies clipboard writes while the app is not in the foreground (`ECLIPBOARD`); it could not be
+  exercised interactively here (CUA is unavailable to subagents / session locked).
+- **Pickers / share sheet / notifications click-through / audio playback** require interactive desktop or a device
+  and were not driven end-to-end. `notifications.show` succeeded; pickers and downloads are implemented and
+  type-checked, and the JS client/mock tests cover their protocol shapes.
+- **`Get-Process … Responding`** is unreliable for this UWP CoreWindow when the window is occluded; it reported
+  `False` while bridge RPCs and probes continued to be served. `IsHungAppWindow` stayed `False`.
+- **Screenshots** are captured with PowerShell `Graphics.CopyFromScreen` on the app window because CUA app approval
+  is unavailable in delegated tasks; when the window sits behind another top-level window the capture is black
+  (those shots were discarded).
+
+---
+
+## 6. Desktop vs Mobile notes
+
+| Concern | Desktop Windows 10/11 | Windows 10 Mobile 1703 |
+| --- | --- | --- |
+| WebView engine | EdgeHTML 18 (Windows 10 19045) / EdgeHTML 15 on 15063 desktop builds | EdgeHTML 15 (15063) |
+| Web bundle requirements | classic script + flattened CSS (EdgeHTML has no ES modules on 15063, no `@layer`, no `ShadowRoot`/`MediaQueryList.addEventListener`/functional `ResizeObserver`) — provided by the legacy web pipeline | same |
+| `window.external.notify` | unavailable to deferred scripts on the tested build → outbox drain | may be available only at parse time; outbox drain is the default |
+| Status bar | not supported (`supported:false`); `app.setStatusBar` is a no-op returning that | `StatusBar` hide/show + colours; `app.setFullscreen` hides it; insets via `VisibleBounds` |
+| Window sizing | resizable; `window.setSize` via `TryResizeView`; preferred launch size 1200×820 DIPs (clamped) | full screen; `window.setSize` returns `applied:false`; `window.setOrientation` via `AutoRotationPreferences` |
+| Back | tablet-mode / back button raises `BackRequested` → `back.pressed` | hardware/software back → `back.pressed`; the web app pops its stack or exits |
+| Files | `local:`/`temp:`/`cache:` sandbox + pickers; raw `C:\` only for already-accessible locations | same; rely on `pick:` handles for user files (SD card via pickers / `removableStorage` capability) |
+| Audio | HTML5 `<audio>` in EdgeHTML; codec support per OS | same; background playback not guaranteed from WebView |
+| Notifications | toast via `ToastNotificationManager`; can be suppressed by Focus Assist/settings | toast supported |
+| Release packaging | x64 / x86 appx, IL (no .NET Native here) | ARM appx, IL (no .NET Native here); for Store/AOT install the VS .NET Native component and set `UseDotNetNativeToolchain=true` |
+
+---
+
+## 7. Regenerating assets
+
+`Assets/*.png` were generated from `ios/LxMusicMobile/Images.xcassets/AppIcon.appiconset/AppIcon-1024.png` by
+`windows/scripts/uwp/generate-assets.py` (Pillow): square tiles at 100%/200% (150/300, 44/88, 310/620, 50), unplated
+taskbar icons 24/48/256, lock-screen 24/48, wide tile 310×150 / 620×300 with wordmark, splash 620×300 / 1240×600 with
+brand mark and "Zygote Music" title. Background `#171717`; manifest background `#0B0B0F`.
+
+---
+
+## 8. Related documents
+
+- [BRIDGE.md](BRIDGE.md) — transport, envelope, error codes, every bridge method/event, path scheme, security model, limits.
+- `windows/web/bridge/PROTOCOL.md` — JS-side client contract and mock host used by the web tests.
+- `windows/package/README.md` — final artifacts, checksums, evidence and install commands.

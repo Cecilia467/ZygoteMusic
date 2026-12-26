@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="msapplication-tap-highlight" content="no" />
+    <link rel="icon" href="data:," />
+    <title>Zygote Music</title>
+    <style>
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #141414; color: #f4f4f4; }
+      body { font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+      #root { width: 100%; height: 100%; }
+      #boot-splash { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #141414; color: #f4f4f4; z-index: 9999; font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+      #boot-splash .logo { width: 72px; height: 72px; border-radius: 20px; background: #1e1e1e; display: flex; align-items: center; justify-content: center; margin-bottom: 18px; }
+      #boot-splash .title { font-size: 22px; font-weight: 600; letter-spacing: 0.5px; }
+      #boot-splash .sub { margin-top: 8px; font-size: 12px; color: #aaaaaa; }
+      #boot-splash .bar { margin-top: 22px; width: 140px; height: 2px; overflow: hidden; background: #2b2b2b; border-radius: 2px; }
+      #boot-splash .bar i { display: block; width: 40%; height: 100%; background: #f4f4f4; animation: boot-slide 1.2s ease-in-out infinite; }
+      @keyframes boot-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(350%); } }
+      #boot-error { display: none; position: fixed; left: 0; right: 0; bottom: 0; max-height: 55%; overflow: auto; z-index: 10000; box-sizing: border-box; padding: 12px 16px; background: rgba(40, 12, 12, 0.96); color: #ffd7d7; font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+    </style>
+    <script>
+      (function () {
+        if (!window.globalThis) window.globalThis = window;
+        window.global = window;
+        if (!window.process) window.process = {};
+        if (!window.process.env) window.process.env = {};
+        window.process.env.NODE_ENV = 'production';
+        if (!window.process.versions) window.process.versions = {};
+        if (!window.setImmediate) {
+          window.setImmediate = function (fn) {
+            var args = Array.prototype.slice.call(arguments, 1);
+            return setTimeout(function () { fn.apply(null, args); }, 0);
+          };
+          window.clearImmediate = function (id) { clearTimeout(id); };
+        }
+        if (!window.requestIdleCallback) {
+          window.requestIdleCallback = function (cb) { return setTimeout(function () { cb({ didTimeout: false, timeRemaining: function () { return 50; } }); }, 1); };
+          window.cancelIdleCallback = function (id) { clearTimeout(id); };
+        }
+        window.__ZYGOTE_BOOT_ERRORS__ = [];
+        function showBootError(message) {
+          try {
+            window.__ZYGOTE_BOOT_ERRORS__.push(String(message));
+            var el = document.getElementById('boot-error');
+            if (el) { el.style.display = 'block'; el.textContent += String(message) + '\n'; }
+          } catch (e) {}
+        }
+        window.__ZYGOTE_BOOT_ERROR__ = showBootError;
+        window.addEventListener('error', function (event) {
+          var msg = event && event.error && (event.error.stack || event.error.message) || event.message || 'Unknown script error';
+          showBootError(msg);
+        });
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event && event.reason;
+          showBootError(reason && (reason.stack || reason.message) || String(reason));
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="boot-splash">
+      <div class="logo">
+        <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#f4f4f4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
+      </div>
+      <div class="title">Zygote Music</div>
+      <div class="sub">正在启动…</div>
+      <div class="bar"><i></i></div>
+    </div>
+    <pre id="boot-error"></pre>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

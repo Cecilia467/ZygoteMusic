@@ -88,6 +88,8 @@ function Text({
     <Component
       className={cn(context !== 'body' && 'font-medium', textVariants({ variant }), size != null && 'leading-[normal]', context === 'primary' && 'text-primary-foreground', className)}
       style={[{ fontFamily, ...(size != null && { fontSize: setSpText(size) }), ...(color != null && { color }) }, style]}
+      // 字号由应用统一按 dp 计算，避免系统字体缩放与页面尺寸、应用内字号设置相互干扰
+      allowFontScaling={false}
       role={variant ? ROLE[variant] : undefined}
       aria-level={variant ? ARIA_LEVEL[variant] : undefined}
       {...props}

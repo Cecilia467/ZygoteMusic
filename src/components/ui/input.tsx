@@ -34,6 +34,8 @@ export function Input({ ref, variant, className, style, size, clearBtn, clearBut
       underlineColorAndroid="transparent"
       placeholderTextColor={theme['c-font-label']}
       selectionColor={theme['c-track']}
+      // 与 Text 一致，输入框字号只由应用控制，避免系统字体缩放造成页面文字变小
+      allowFontScaling={false}
       {...props}
       className={cn('min-w-0 shrink px-2 py-1 text-sm leading-5 text-foreground',
         !props.multiline && 'h-10', variant !== 'inline' && 'border border-border bg-input focus:border-foreground',

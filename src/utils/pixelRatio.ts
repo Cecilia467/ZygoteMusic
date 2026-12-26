@@ -5,34 +5,49 @@
  * width:375
  * height:667
  */
-import { PixelRatio } from 'react-native'
+import { Dimensions, PixelRatio } from 'react-native'
 import { windowSizeTools } from './windowSizeTools'
 
 // 高保真的宽度和高度
 const designWidth = 375.0
 const designHeight = 667.0
+const maxTextScale = 1.3
+const maxLayoutScale = 3.1
 
-// 获取屏幕的dp
-const size = windowSizeTools.getSize()
-// console.log('size', size)
-let screenW = size.width
-let screenH = size.height
-if (screenW > screenH) {
-  const temp = screenW
-  screenW = screenH
-  screenH = temp
+interface Metrics {
+  pixelRatio: number
+  layoutScale: number
+  textScale: number
 }
-let fontScale = PixelRatio.getFontScale()
-let pixelRatio = PixelRatio.get()
-// 根据dp获取屏幕的px
-let screenPxW = PixelRatio.getPixelSizeForLayoutSize(screenW)
-let screenPxH = PixelRatio.getPixelSizeForLayoutSize(screenH)
-// console.log(screenPxW, screenPxH)
 
-const scaleW = screenPxW / designWidth
-const scaleH = screenPxH / designHeight
-const scale = Math.min(scaleW, scaleH, 3.1)
-// console.log(scale)
+const getWindowSize = () => {
+  const size = windowSizeTools.getSize()
+  if (size.width > 0 && size.height > 0) return size
+  const window = Dimensions.get('window')
+  if (window.width > 0 && window.height > 0) return window
+  return { width: designWidth, height: designHeight }
+}
+
+// 窗口、像素密度与系统字体缩放都可能在运行期间变化，因此每次按当前状态计算，
+// 避免缓存启动时的值导致页面字号在配置变化后意外缩小。
+const getMetrics = (): Metrics => {
+  const size = getWindowSize()
+  let screenW = size.width
+  let screenH = size.height
+  if (screenW > screenH) {
+    const temp = screenW
+    screenW = screenH
+    screenH = temp
+  }
+  const pixelRatio = PixelRatio.get() || 1
+  const screenPxW = PixelRatio.getPixelSizeForLayoutSize(screenW)
+  const screenPxH = PixelRatio.getPixelSizeForLayoutSize(screenH)
+  return {
+    pixelRatio,
+    layoutScale: Math.min(screenPxW / designWidth, screenPxH / designHeight, maxLayoutScale),
+    textScale: Math.min(screenW / designWidth, screenH / designHeight, maxTextScale),
+  }
+}
 
 /**
  * 设置text
@@ -40,15 +55,9 @@ const scale = Math.min(scaleW, scaleH, 3.1)
  * @returns dp
  */
 export function getTextSize(size: number) {
-  // console.log('screenW======' + screenW)
-  // console.log('screenPxW======' + screenPxW)
-  let scaleWidth = screenW / designWidth
-  let scaleHeight = screenH / designHeight
-  // console.log(scaleWidth, scaleHeight)
-  let scale = Math.min(scaleWidth, scaleHeight, 1.3)
-  size = Math.floor(size * scale / fontScale)
-  // console.log(size)
-  return size
+  // 文字统一以 dp 计算，原生 Text/TextInput 已关闭系统字体缩放，
+  // 避免原生再次按 SP 放大/缩小，与应用内字号设置叠加。
+  return Math.floor(size * getMetrics().textScale)
 }
 export function setSpText(size: number) {
   return getTextSize(size) * global.lx.fontSize
@@ -60,11 +69,8 @@ export function setSpText(size: number) {
  * @returns dp
  */
 export function scaleSizeH(size: number) {
-  // console.log(screenPxH / designHeight)
-  // let scaleHeight = size * Math.min(screenPxH / designHeight, 3.1)
-  let scaleHeight = size * scale
-  size = Math.floor(scaleHeight / pixelRatio)
-  return size * global.lx.fontSize
+  const { layoutScale, pixelRatio } = getMetrics()
+  return Math.floor(size * layoutScale / pixelRatio) * global.lx.fontSize
 }
 
 /**
@@ -73,11 +79,8 @@ export function scaleSizeH(size: number) {
  * @returns dp
  */
 export function scaleSizeW(size: number) {
-  // console.log(screenPxW / designWidth)
-  // let scaleWidth = size * Math.min(screenPxW / designWidth, 3.1)
-  let scaleWidth = size * scale
-  size = Math.floor(scaleWidth / pixelRatio)
-  return size * global.lx.fontSize
+  const { layoutScale, pixelRatio } = getMetrics()
+  return Math.floor(size * layoutScale / pixelRatio) * global.lx.fontSize
 }
 
 
@@ -90,6 +93,6 @@ export const scaleSizeHR = (size: number) => {
 }
 
 export const scaleSizeAbsHR = (size: number) => {
-  let scaleHeight = size * scale
-  return size * 2 - Math.floor(scaleHeight / pixelRatio)
+  const { layoutScale, pixelRatio } = getMetrics()
+  return size * 2 - Math.floor(size * layoutScale / pixelRatio)
 }

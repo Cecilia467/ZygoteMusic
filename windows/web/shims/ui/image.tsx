@@ -11,6 +11,7 @@ import { View, type ViewProps, StyleSheet, Image as RNImage } from 'react-native
 import { Icon } from '@/components/ui/icon'
 import { useLayout } from '@/utils/hooks'
 import { bridge } from '@web/bridge'
+import { base64ToBytes } from '@web/bridge/codec'
 
 // Uniwind adds `className` support to RNW's View at build time; the RN type
 // definitions used for editor IntelliSense do not know about it.
@@ -50,35 +51,70 @@ const toUri = (url: string | number | null | undefined) => {
 
 // UWP WebView: direct <img src="http://…"> requests to third-party cover hosts are
 // unreliable (mixed-content / AppContainer network behaviour), while the native
-// HTTP bridge reaches them fine. Load remote images through the bridge, convert
-// to a data: URL and cache the result. Local files, data: and blob: URLs pass
-// through unchanged; plain browsers keep the original URL.
+// HTTP bridge reaches them fine. Load remote images through the bridge, turn the
+// bytes into a short blob: URL (far lighter for the DOM and EdgeHTML's style
+// engine than a 100–300 KB base64 data: URL per image) and cache it. A small
+// concurrency limit keeps a 38-row result list from firing 38 image requests at
+// once. Local files, data: and blob: URLs pass through unchanged; plain browsers
+// keep the original URL.
 const REMOTE_IMAGE_CACHE = new Map<string, string>()
 const PENDING_IMAGES = new Map<string, Promise<string>>()
-const REMOTE_IMAGE_LIMIT = 80
+const REMOTE_IMAGE_LIMIT = 100
+const REMOTE_IMAGE_CONCURRENCY = 4
+let activeRemoteImageLoads = 0
+const remoteImageQueue: Array<() => void> = []
 const isRemoteImage = (uri: string) => /^https?:\/\//i.test(uri)
+
+const pumpRemoteImageQueue = () => {
+  while (activeRemoteImageLoads < REMOTE_IMAGE_CONCURRENCY && remoteImageQueue.length) {
+    const run = remoteImageQueue.shift()!
+    activeRemoteImageLoads++
+    run()
+  }
+}
 
 const loadRemoteImage = (uri: string): Promise<string> => {
   const cached = REMOTE_IMAGE_CACHE.get(uri)
   if (cached) return Promise.resolve(cached)
   const pending = PENDING_IMAGES.get(uri)
   if (pending) return pending
-  const task = bridge.http.fetch({
-    url: uri,
-    responseType: 'base64',
-    timeoutMs: 20000,
-    headers: defaultHeaders,
-  }).then(res => {
-    if (!res || !res.ok || !res.body) throw new Error('image fetch failed')
-    const contentType = res.contentType || 'image/jpeg'
-    const dataUrl = `data:${contentType};base64,${res.body}`
-    REMOTE_IMAGE_CACHE.set(uri, dataUrl)
-    if (REMOTE_IMAGE_CACHE.size > REMOTE_IMAGE_LIMIT) {
-      const oldest = REMOTE_IMAGE_CACHE.keys().next().value
-      if (oldest !== undefined) REMOTE_IMAGE_CACHE.delete(oldest)
+  const task = new Promise<string>((resolve, reject) => {
+    const run = () => {
+      bridge.http.fetch({
+        url: uri,
+        responseType: 'base64',
+        timeoutMs: 20000,
+        headers: defaultHeaders,
+      }).then(res => {
+        if (!res || !res.ok || !res.body) throw new Error('image fetch failed')
+        const contentType = res.contentType || 'image/jpeg'
+        let url: string
+        try {
+          const bytes = base64ToBytes(res.body)
+          const blob = new Blob([bytes as any], { type: contentType })
+          url = URL.createObjectURL(blob)
+        } catch {
+          // Fallback for hosts without Blob/object URLs.
+          url = `data:${contentType};base64,${res.body}`
+        }
+        REMOTE_IMAGE_CACHE.set(uri, url)
+        if (REMOTE_IMAGE_CACHE.size > REMOTE_IMAGE_LIMIT) {
+          const oldest = REMOTE_IMAGE_CACHE.keys().next().value
+          if (oldest !== undefined) REMOTE_IMAGE_CACHE.delete(oldest)
+        }
+        PENDING_IMAGES.delete(uri)
+        resolve(url)
+      }).catch(err => {
+        PENDING_IMAGES.delete(uri)
+        reject(err)
+      }).finally(() => {
+        activeRemoteImageLoads = Math.max(0, activeRemoteImageLoads - 1)
+        pumpRemoteImageQueue()
+      })
     }
-    return dataUrl
-  }).finally(() => { PENDING_IMAGES.delete(uri) })
+    remoteImageQueue.push(run)
+    pumpRemoteImageQueue()
+  })
   PENDING_IMAGES.set(uri, task)
   return task
 }

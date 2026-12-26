@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { Animated, Easing, Platform, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { useBgPic } from '@/store/common/hook'
 import { defaultHeaders, useImageUri } from './common/Image'
 import usePlayerMotion from './player/usePlayerMotion'
@@ -10,7 +10,11 @@ const EDGE = 160
 const CYCLE_MS = 24000
 const ArtworkLight = memo(({ pic, active }: { pic: string, active: boolean }) => {
   const { width, height } = useWindowDimensions()
-  const motion = usePlayerMotion()
+  // EdgeHTML/WebView drives Animated in JS (no native driver). Rotating two
+  // huge blurred artwork layers every frame made the whole app (not just this
+  // screen) feel sluggish, so the web/UWP build keeps the blurred artwork
+  // static; Android keeps the native rotation/glow animation.
+  const motion = usePlayerMotion() && Platform.OS !== 'web'
   const [ready, setReady] = useState(false)
   const phase = useRef(new Animated.Value(0)).current
   const source = useMemo(() => ({

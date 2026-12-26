@@ -57,7 +57,21 @@ namespace ZygoteUwp
             {
 #if DEBUG
                 // Development builds only: verbose zygote.log + page probes for troubleshooting.
+                // Create LocalState\perf.flag to run a Debug build with diagnostics disabled (and the
+                // page probes skipped) for representative performance measurements.
                 BridgeHost.DebugLoggingEnabled = true;
+                try
+                {
+                    StorageFile perfFlag = ApplicationData.Current.LocalFolder.GetFileAsync("perf.flag").AsTask().GetAwaiter().GetResult();
+                    if (perfFlag != null)
+                    {
+                        BridgeHost.DebugLoggingEnabled = false;
+                        BridgeHost.DeleteDiagnosticLogs();
+                    }
+                }
+                catch
+                {
+                }
 #else
                 // Release: no diagnostic log file, no page probes, no console mirror. Remove logs left by
                 // earlier debug builds so the app data folder stays clean.
@@ -272,6 +286,7 @@ namespace ZygoteUwp
                 }
                 string js = await FileIO.ReadTextAsync(file);
                 await file.DeleteAsync(StorageDeleteOption.PermanentDelete);
+                await WriteScenarioResultAsync("PENDING");
                 BridgeHost.AppendLog("scenario: begin");
                 string wrapped = "(function(){try{Promise.resolve(" + js + ").then(function(v){window.__DBG_SCENARIO_RESULT__=String(v)}).catch(function(e){window.__DBG_SCENARIO_RESULT__='ERR:'+String((e&&e.stack)||e)});}catch(e){window.__DBG_SCENARIO_RESULT__='ERR:'+String((e&&e.stack)||e)}return 'started'})()";
                 await EvalAsync(wrapped);
@@ -282,14 +297,29 @@ namespace ZygoteUwp
                     if (!string.IsNullOrEmpty(r))
                     {
                         BridgeHost.AppendLog("scenario: result=" + r);
+                        await WriteScenarioResultAsync(r);
                         return;
                     }
                 }
                 BridgeHost.AppendLog("scenario: timeout waiting for result");
+                await WriteScenarioResultAsync("TIMEOUT");
             }
             catch (Exception ex)
             {
                 BridgeHost.AppendLog("scenario: failed " + ex);
+                await WriteScenarioResultAsync("FAILED: " + ex.Message);
+            }
+        }
+
+        private static async Task WriteScenarioResultAsync(string text)
+        {
+            try
+            {
+                StorageFile res = await ApplicationData.Current.LocalFolder.CreateFileAsync("debug-scenario-result.txt", CreationCollisionOption.ReplaceExisting);
+                await FileIO.WriteTextAsync(res, text ?? "");
+            }
+            catch
+            {
             }
         }
 
@@ -579,7 +609,11 @@ namespace ZygoteUwp
         // document is being parsed; deferred bundle scripts do not see it. The web bridge therefore queues
         // request envelopes in window.__ZYGOTE_UWP_OUTBOX__ when notify is missing, and the shell drains
         // them by calling window.__ZYGOTE_DRAIN_OUTBOX__() (one envelope per call, '' when idle).
-        private const int OutboxPollIntervalMs = 30;
+        // Responsive burst polling: drain up to 64 envelopes per WebView round-trip and dispatch
+        // them concurrently. While messages keep arriving we loop immediately; after a short idle
+        // period the poll backs off to 50 ms to keep Release CPU usage low.
+        private const int OutboxActiveIntervalMs = 16;
+        private const int OutboxIdleIntervalMs = 50;
 
         private bool _outboxLoopStarted;
         private int _outboxPollErrors;
@@ -596,19 +630,45 @@ namespace ZygoteUwp
 
         private async Task OutboxDrainLoopAsync()
         {
+            int idleTicks = 0;
             while (_bridge != null)
             {
                 bool drained = false;
                 try
                 {
-                    string result = await AppWebView.InvokeScriptAsync("__ZYGOTE_DRAIN_OUTBOX__", null);
+                    string result = await AppWebView.InvokeScriptAsync("__ZYGOTE_DRAIN_OUTBOX_BATCH__", null);
                     _outboxPollErrors = 0;
-                    string envelope = NormalizeOutboxResult(result);
-                    if (!string.IsNullOrEmpty(envelope))
+                    string raw = NormalizeOutboxResult(result);
+                    if (!string.IsNullOrEmpty(raw) && raw != "[]")
                     {
-                        // Fire-and-forget: a slow http.fetch or files.download must not delay later RPCs.
-                        _ = _bridge.HandleNotifyAsync(envelope);
-                        drained = true;
+                        try
+                        {
+                            JArray batch = JsonText.Parse(raw) as JArray;
+                            if (batch == null)
+                            {
+                                throw new FormatException("not a batch");
+                            }
+                            foreach (JToken item in batch)
+                            {
+                                string envelope = item.Type == JTokenType.String ? (string)item : item.ToString(Formatting.None);
+                                if (string.IsNullOrEmpty(envelope))
+                                {
+                                    continue;
+                                }
+                                // Fire-and-forget: a slow http.fetch or files.download must not delay later RPCs.
+                                _ = _bridge.HandleNotifyAsync(envelope);
+                                drained = true;
+                            }
+                        }
+                        catch
+                        {
+                            // Compatibility: a single envelope (old drain shape).
+                            if (raw.StartsWith("{", StringComparison.Ordinal))
+                            {
+                                _ = _bridge.HandleNotifyAsync(raw);
+                                drained = true;
+                            }
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -624,7 +684,12 @@ namespace ZygoteUwp
 
                 if (!drained)
                 {
-                    await Task.Delay(OutboxPollIntervalMs);
+                    idleTicks++;
+                    await Task.Delay(idleTicks < 24 ? OutboxActiveIntervalMs : OutboxIdleIntervalMs);
+                }
+                else
+                {
+                    idleTicks = 0;
                 }
             }
         }

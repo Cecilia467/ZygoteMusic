@@ -31,7 +31,15 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
       } else {
         listRef.current?.setStatus('loading')
         const page = 1
-        return search(text, page, source).then((list) => {
+        return search(text, page, source, (partial) => {
+          if (isUnmountedRef.current) return
+          if (searchInfoRef.current.text !== text || searchInfoRef.current.source !== source) return
+          requestAnimationFrame(() => {
+            if (isUnmountedRef.current) return
+            listRef.current?.setList(partial, false, source == 'all')
+            listRef.current?.setStatus(partial.length ? 'idle' : 'loading')
+          })
+        }).then((list) => {
           // const result = setListInfo(listDetail, id, page)
           if (isUnmountedRef.current) return
           requestAnimationFrame(() => {
@@ -85,4 +93,3 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     onLoadMore={handleLoadMore}
   />
 })
-

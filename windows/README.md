@@ -273,7 +273,7 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 | UWP Mock 桥冒烟 | `node windows/web/tests/uwp-mock-smoke.mjs` | 通过（直接 notify 与 outbox 两种传输；存储、文件、HTTP 分块/二进制、媒体 URL 解析、退出） |
 | UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | Release 启动成功且**不产生日志文件**（旧的 `zygote.log` 被清理）；Debug 启动可见 Home + 许可协议渲染、桥 RPC 成功、设置/列表落盘、`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/evidence/`（含 `debug-ui-selftest.log`）、`windows/package/screenshots/` |
 
-最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.2**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.2_x64_Release.appx`（已实际启动验证）、`ZygoteMusic_1.0.0.2_x86_Release.appx`、`ZygoteMusic_1.0.0.2_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.2_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.2_x64_Debug.appx`（仅诊断用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
+最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.3**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.3_x64_Release.appx`（已实际启动验证，启动后工作集约 331 MB）、`ZygoteMusic_1.0.0.3_x86_Release.appx`、`ZygoteMusic_1.0.0.3_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.3_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.2/1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.3_x64_Debug.appx`（仅诊断/性能分析用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
 
 > 测试脚本、截图与详细报告位于 `windows/web/tests/`、`windows/web/.artifacts/`、`windows/package/screenshots/`（构建产物与临时报告已 gitignore）。
 
@@ -299,3 +299,33 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **歌单**：行操作/排序/源切换等菜单恢复正常（菜单定位修复）；弹窗与下拉菜单背景/文字恢复；歌单封面经桥加载；收藏歌单与「我的列表」抽屉实测正常（收藏「高铁5小时，适合听的华语歌」后出现在抽屉中）；歌单详情与歌曲列表加载正常。歌曲播放依赖自定义源提供 URL。
 - **文字没有居左**：EdgeHTML 不支持 `text-align: start/end`，RNW `Text` 默认 `text-align:start` 被丢弃后继承父级 `center`。`legacy/createOrderedCSSStyleSheet.ts` 在 EdgeHTML 分支把 `text-align:start/end` 改写为 `left/right`。真实 UWP 实测除底部导航等显式 `.text-center` 外，可见文本均为 `left`。
 - 回归：`node --test tests` 68/68（更新 `tests/dynamic-background.test.cjs` 以匹配新的可读性调色板/Provider mock）、`node --test windows/web/tests` 218/218、`web:e2e` 88/88；根 `tsc`/`lint`、Web `tsc` 通过。证据汇总见 `windows/package/evidence/fix-verification-0606.md`。
+
+---
+
+## 12. 1.0.0.3 性能优化（2026-12-27）
+
+问题现象：Release 1.0.0.2 运行约 2 分钟后工作集约 1.1 GB，空闲 CPU 约 4%，滚动/切页掉帧；应用日志每次交互写入大量 info/请求日志；聚合搜索等待最慢源（15 秒超时）。
+
+主要优化（共享 `src/` 的改动在 Android 上行为不变）：
+
+1. **桥 RPC 批处理**：JS 一次 `InvokeScriptAsync` 最多取出 64 条 outbox 请求（`__ZYGOTE_DRAIN_OUTBOX_BATCH__`），C# 并发分发；轮询在忙碌时立即继续、短间隔 16 ms、空闲约 0.4 s 后退到 50 ms。慢的 `http.fetch`/下载不再阻塞后续 RPC。
+2. **KV 内存缓存**：C# `BridgeHost.Storage` 用字典镜像 KV 文件（含“已知缺失”），`storage.get` 不再每次读 WinRT 文件；`set/remove/clear` 同步更新。
+3. **远程图片改用 Blob URL**：桥取回 base64 → bytes → `Blob` → `URL.createObjectURL`，DOM 中只保留短 `blob:` 地址（不再把 166 KB+ 的 base64 `data:` 写进 style 属性）；缓存上限 100，图片拉取并发 4；`DynamicBackground` 同样使用解析后的 blob URL。
+4. **典型列表关闭虚拟化窗口**：OnlineList（搜索结果/歌单详情 ≤120 行）、我的列表歌曲（≤120）、我的列表抽屉（≤80）、歌单网格（≤80）、评论（≤80）在 web/UWP 上一次性渲染全部行（`disableVirtualization` + `initialNumToRender`），消除 EdgeHTML 上滚动时 RNW VirtualizedList 反复挂载/卸载 cell 的长帧；超长列表仍保留虚拟化。
+5. **滚动时延迟加载新封面**：`ArtworkVisibility` 把任意 `onScroll`（含滚轮/程序滚动）视为滚动中，停止 140 ms 后才让新进入视口的行发起 `getPicUrl`/图片请求；已加载的封面保持显示。
+6. **通透模式背景改为静态**：web/UWP 不再运行 JS 驱动的旋转/流光 `Animated.loop`（两张超大模糊图每帧重绘是主要掉帧源之一），保留模糊背景与暗色遮罩；Android 保留动画。
+7. **Web/UWP 只记录 warn/error**：`log.ts` 在 web 上不再把 info/debug（含每个 HTTP 请求的 `---start---`）写入 `error.log` 或回显 EdgeHTML 控制台；内存环形缓冲 300 条、800 ms 批量落盘；错误日志查看器仍可用。
+8. **ResizeObserver 退避**：稳定后轮询间隔 160 ms → 500 ms → 1.5 s（原 160 ms → 700 ms），减少空闲时强制布局读取。
+9. **聚合搜索渐进显示**：`core/search/music.ts` 在第 1 页每收到一个音源的结果就通过 `onPartial` 回调通知 `Search/MusicList` 立即渲染，最终 Promise 仍合并全部音源；慢源/超时源不再阻塞整个结果列表。
+
+实测（真实 UWP 桌面 x64 EdgeHTML 18；Debug x64 + `perf.flag` 关闭全部诊断日志/页面探针，与 Release 走相同业务代码路径）：
+
+- 空闲 CPU：**0.08 s / 5 s（约 1.6%）**，优化前 Release 1.0.0.2 基线 0.20 s / 5 s（约 4%）。
+- 工作集：Home 空闲 **343 MB**；打开歌单详情并加载 30 张封面后 **379–432 MB**（优化前 Release 1.0.0.2 浏览后 1,106.8 MB，旧方案为 data URL）。
+- `storage.get` 单次（命中缓存）**1.7 ms**；10 个并发 `storage.get` 合计 **31.8 ms**；`files.stat` 仍约 27.6 ms（WinRT 文件 I/O，已非热路径）。
+- 空闲 rAF：平均 **16.2 ms**、最大 32.1 ms（约 60 fps）；榜单 tab 83 ms、歌单 tab 338 ms。
+- 歌单网格平滑滚动：平均 **16.1 ms**、p95 **18.9 ms**、最大 31.3 ms；歌单详情平滑滚动：平均 **17.8 ms**、p95 **22 ms**（优化前平均 19.2 ms / p95 34.6 ms），滚动停止后延迟加载封面时有一次约 170 ms 的峰值。
+- 真实 UWP 搜索「周杰伦」：**572 ms** 显示首批 20 行结果；聚合搜索现在按音源渐进显示，不再等待 15 秒超时源。
+- 远程图片样式元素为 28–30 个 `blob:` URL、0 个 `data:` URL。
+
+完整数据、方法与限制见 `windows/package/evidence/performance-optimization-0606.md`。限制：慢源本身的网络耗时仍存在（只是不再阻塞已返回结果）；UWP 真实音频输出未复测；没有 Windows 10 Mobile 真机，EdgeHTML 15 的性能可能低于桌面 EdgeHTML 18，但以上优化同样适用。

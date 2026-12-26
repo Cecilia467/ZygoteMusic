@@ -208,6 +208,14 @@ class ExternalNotifyTransport implements BridgeTransport {
     }
     // Alias with a more explicit name for shell code.
     w.__ZYGOTE_UWP_DRAIN_OUTBOX__ = w.__ZYGOTE_DRAIN_OUTBOX__
+    // Batched drain: one InvokeScriptAsync round-trip returns up to 64 queued envelopes as a JSON
+    // array. The shell dispatches them concurrently, removing the per-RPC WebView round-trip that
+    // made bursts of storage/http calls take hundreds of milliseconds.
+    w.__ZYGOTE_DRAIN_OUTBOX_BATCH__ = function (): string {
+      const queue: string[] = w.__ZYGOTE_UWP_OUTBOX__
+      if (!queue || !queue.length) return '[]'
+      return JSON.stringify(queue.splice(0, Math.min(queue.length, 64)))
+    }
   }
 }
 

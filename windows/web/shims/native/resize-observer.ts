@@ -124,8 +124,9 @@ export class ZygoteResizeObserver {
       this._check()
       if (this._active && this._targets.length) {
         // Poll while there are targets. Once sizes have been stable for a
-        // while, back off to a slower cadence to save battery on mobile.
-        const delayNext = this._idleTicks > 8 ? 700 : 160
+        // while, back off aggressively: each tick reads getBoundingClientRect
+        // and can force layout, so idle screens should not pay 160 ms polling.
+        const delayNext = this._idleTicks > 8 ? 1500 : this._idleTicks > 3 ? 500 : 160
         this._idleTicks = this._idleTicks > 8 ? 8 : this._idleTicks + 1
         this._schedule(delayNext)
       }

@@ -1,5 +1,5 @@
 import { useRef, useState, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, type FlatListProps } from 'react-native'
+import { FlatList, Platform, type FlatListProps } from 'react-native'
 
 // import { useMusicList } from '@/store/list/hook'
 import CommentFloor from './CommentFloor'
@@ -57,6 +57,7 @@ const List = forwardRef<ListType, ListProps>(({
 
   const refreshProps = useListRefresh(status, onRefresh)
   const footerComponent = <ListStatusFooter status={status} empty={!currentList.length} onRetry={onLoadMore} />
+  const webFullRender = Platform.OS === 'web' && currentList.length > 0 && currentList.length <= 80
 
   return (
     <FlatList
@@ -71,6 +72,9 @@ const List = forwardRef<ListType, ListProps>(({
       // updateCellsBatchingPeriod={80}
       // windowSize={8}
       removeClippedSubviews={false}
+      disableVirtualization={webFullRender}
+      initialNumToRender={webFullRender ? currentList.length : undefined}
+      maxToRenderPerBatch={webFullRender ? currentList.length : undefined}
       // initialNumToRender={12}
       renderItem={renderItem}
       keyExtractor={getkey}

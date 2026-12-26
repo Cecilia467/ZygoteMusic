@@ -1,4 +1,5 @@
 import { temporaryDirectoryPath, existsFile, appendFile, unlink, writeFile, readFile } from '@/utils/fs'
+import { Platform } from 'react-native'
 
 /**
  * 全局日志模块
@@ -11,8 +12,12 @@ import { temporaryDirectoryPath, existsFile, appendFile, unlink, writeFile, read
  */
 
 const logPath = temporaryDirectoryPath + '/error.log'
-const MAX_MEMORY_LOGS = 2000
-const WRITE_DELAY = 200
+// Web/UWP records warnings and errors only. Forced info logging wrote every HTTP
+// request/state note through the WebView bridge to a file (dozens of RPCs and
+// extra memory per interaction); errors stay visible in the app's error-log viewer.
+const IS_WEB = (Platform as any)?.OS === 'web'
+const MAX_MEMORY_LOGS = IS_WEB ? 300 : 2000
+const WRITE_DELAY = IS_WEB ? 800 : 200
 
 const LEVEL_VALUE = {
   debug: 10,
@@ -24,7 +29,7 @@ const LEVEL_VALUE = {
 export type LogLevel = keyof typeof LEVEL_VALUE
 
 /** 全局强制最低日志级别：info 及以上全部记录 */
-const FORCE_MIN_LEVEL: LogLevel = 'info'
+const FORCE_MIN_LEVEL: LogLevel = IS_WEB ? 'warn' : 'info'
 
 interface LogEntry {
   time: string
@@ -125,7 +130,12 @@ const installConsoleInterceptor = () => {
   const patch = (method: 'log' | 'debug' | 'warn' | 'error', level: LogLevel, origin: (...args: any[]) => void) => {
     console[method] = (...args: unknown[]) => {
       // 低于强制级别（如 debug）的日志只输出到控制台，不落盘
-      if (isLevelEnabled(level)) {
+      if (!isLevelEnabled(level)) {
+        // Web/UWP: skip echoing high-volume info/debug logs to the EdgeHTML console too.
+        if (!IS_WEB) origin(...args)
+        return
+      }
+      {
         const text = formatArgs(args)
         // 忽略 React Native 的样式化日志
         if (!text.startsWith('%c')) appendMessage(level, text)

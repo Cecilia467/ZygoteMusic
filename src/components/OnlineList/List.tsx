@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, type FlatListProps } from 'react-native'
+import { FlatList, Platform, type FlatListProps } from 'react-native'
 
 // import { useMusicList } from '@/store/list/hook'
 import ListItem from './ListItem'
@@ -207,6 +207,11 @@ const List = forwardRef<ListType, ListProps>(({
     return { length: itemHeight, offset: itemHeight * index, index }
   }
   const refreshProps = useListRefresh(status, onRefresh, ListHeaderComponent)
+  // EdgeHTML's JS-driven VirtualizedList mounts/unmounts cells while scrolling,
+  // which produces long frames on this engine. For typical result/playlist
+  // lengths render every row once (stable DOM, smooth scrolling); keep
+  // virtualization for very long lists to bound memory.
+  const webFullRender = Platform.OS === 'web' && currentList.length > 0 && currentList.length <= 120
 
   return (
     <ArtworkVisibility.Provider value={artworkVisibility}>
@@ -216,11 +221,12 @@ const List = forwardRef<ListType, ListProps>(({
         data={currentList}
         numColumns={rowInfo.current.rowNum ?? 1}
         horizontal={false}
-        maxToRenderPerBatch={6}
+        disableVirtualization={webFullRender}
+        maxToRenderPerBatch={webFullRender ? currentList.length : 6}
         updateCellsBatchingPeriod={32}
         windowSize={5}
         removeClippedSubviews={false}
-        initialNumToRender={12}
+        initialNumToRender={webFullRender ? currentList.length : 12}
         renderItem={renderItem}
         keyExtractor={getkey}
         getItemLayout={getItemLayout}

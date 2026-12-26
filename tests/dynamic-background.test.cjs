@@ -147,6 +147,7 @@ test('wallpaper pauses on covered pages and open overlays, then resumes the paus
     'react-native': {
       Animated: { Image: 'Image', Value: class {}, timing: (_, config) => config, loop: config => ({ start: () => runs.push(config) }) },
       Easing: { linear: x => x },
+      Platform: { OS: 'android' },
       View: 'View',
       StyleSheet: { create: styles => styles },
       useWindowDimensions: () => ({ width: 360, height: 780 }),

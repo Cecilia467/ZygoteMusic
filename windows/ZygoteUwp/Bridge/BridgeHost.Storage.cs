@@ -23,6 +23,10 @@ namespace ZygoteUwp
     {
         private readonly SemaphoreSlim _storageGate = new SemaphoreSlim(1, 1);
         private readonly SemaphoreSlim _secureGate = new SemaphoreSlim(1, 1);
+        // In-memory mirror of the key/value files (raw JSON entry or null for a known-missing key).
+        // The app reads the same settings/list keys dozens of times per interaction; serving them
+        // from memory avoids a WinRT file round-trip per read. Guarded by _storageGate.
+        private readonly Dictionary<string, string> _kvCache = new Dictionary<string, string>(StringComparer.Ordinal);
 
         private void RegisterStorageHandlers()
         {
@@ -88,6 +92,11 @@ namespace ZygoteUwp
             await _storageGate.WaitAsync().ConfigureAwait(true);
             try
             {
+                string cached;
+                if (_kvCache.TryGetValue(key, out cached))
+                {
+                    return ParseKvValue(cached, key);
+                }
                 StorageFolder folder = await GetKvFolderAsync();
                 string raw;
                 try
@@ -98,27 +107,36 @@ namespace ZygoteUwp
                 catch (Exception)
                 {
                     // Missing key (or a concurrent clear) is a normal "no value" result.
+                    _kvCache[key] = null;
                     return new JObject { ["value"] = JValue.CreateNull() };
                 }
+                _kvCache[key] = raw;
+                return ParseKvValue(raw, key);
+            }
+            finally
+            {
+                _storageGate.Release();
+            }
+        }
 
-                JObject entry;
-                try
-                {
-                    entry = JObject.Parse(raw);
-                }
-                catch
-                {
-                    return new JObject { ["value"] = JValue.CreateNull() };
-                }
+        private static JToken ParseKvValue(string raw, string key)
+        {
+            if (raw == null)
+            {
+                return new JObject { ["value"] = JValue.CreateNull() };
+            }
+            try
+            {
+                JObject entry = JObject.Parse(raw);
                 if ((string)entry["key"] != key)
                 {
                     return new JObject { ["value"] = JValue.CreateNull() };
                 }
                 return new JObject { ["value"] = entry["value"] ?? JValue.CreateNull() };
             }
-            finally
+            catch
             {
-                _storageGate.Release();
+                return new JObject { ["value"] = JValue.CreateNull() };
             }
         }
 
@@ -134,9 +152,11 @@ namespace ZygoteUwp
             await _storageGate.WaitAsync().ConfigureAwait(true);
             try
             {
+                string raw = entry.ToString(Formatting.None);
                 StorageFolder folder = await GetKvFolderAsync();
                 StorageFile file = await folder.CreateFileAsync(KeyToFileName(key), CreationCollisionOption.ReplaceExisting);
-                await FileIO.WriteTextAsync(file, entry.ToString(Formatting.None));
+                await FileIO.WriteTextAsync(file, raw);
+                _kvCache[key] = raw;
             }
             finally
             {
@@ -161,6 +181,7 @@ namespace ZygoteUwp
                 {
                     // Missing key is not an error.
                 }
+                _kvCache[key] = null;
             }
             finally
             {
@@ -223,6 +244,7 @@ namespace ZygoteUwp
                     {
                     }
                 }
+                _kvCache.Clear();
             }
             finally
             {

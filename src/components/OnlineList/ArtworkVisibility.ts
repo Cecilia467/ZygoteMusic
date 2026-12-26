@@ -45,7 +45,18 @@ function createVisibility() {
     }, SCROLL_SETTLE_DELAY)
   }
 
+  // Wheel / programmatic / touch scrolling all fire onScroll; treat any scroll
+  // activity as "scrolling" and wait for a quiet period before letting newly
+  // visible rows start fetching artwork. Without this, rows entering the
+  // viewport during a drag queued getPicUrl/image requests and caused long
+  // frames on EdgeHTML (mouse-wheel scrolling never fires onScrollBeginDrag).
+  const handleScroll = () => {
+    startScrolling()
+    settleScrolling()
+  }
+
   const scrollHandlers = {
+    onScroll: handleScroll,
     onScrollBeginDrag: startScrolling,
     onScrollEndDrag: settleScrolling,
     onMomentumScrollBegin: startScrolling,

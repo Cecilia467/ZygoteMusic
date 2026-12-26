@@ -3,7 +3,7 @@ import { ListEmpty } from '@/components/OnlineList/ListPresentation'
 import { useI18n } from '@/lang'
 import { playList } from '@/core/player/player'
 import { useMemo, useRef, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
+import { FlatList, Platform, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
 
 import listState from '@/store/list/state'
 import playerState from '@/store/player/state'
@@ -278,14 +278,18 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
     const itemHeight = scaleSizeH(LIST_ITEM_HEIGHT)
     return { length: itemHeight, offset: itemHeight * index, index }
   }
+  const webFullRender = Platform.OS === 'web' && currentList.length > 0 && currentList.length <= 120
 
   return (
     <ArtworkVisibility.Provider value={artworkVisibility}>
       <FlatList
         ref={flatListRef}
-        onScroll={handleScroll}
         scrollEventThrottle={16}
         {...artworkVisibility.scrollHandlers}
+        onScroll={event => {
+          artworkVisibility.scrollHandlers.onScroll()
+          handleScroll(event)
+        }}
         overScrollMode="never"
         bounces={false}
         onScrollEndDrag={event => {
@@ -299,13 +303,14 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
         style={styles.list}
         data={currentList}
         ListEmptyComponent={<ListEmpty label={t('no_item')} />}
-        maxToRenderPerBatch={6}
+        disableVirtualization={webFullRender}
+        maxToRenderPerBatch={webFullRender ? currentList.length : 6}
         numColumns={rowInfo.current.rowNum ?? 1}
         horizontal={false}
         updateCellsBatchingPeriod={32}
         windowSize={5}
-        removeClippedSubviews={true}
-        initialNumToRender={12}
+        removeClippedSubviews={!webFullRender}
+        initialNumToRender={webFullRender ? currentList.length : 12}
         renderItem={renderItem}
         keyExtractor={getkey}
         extraData={activeIndex}

@@ -1,5 +1,5 @@
 import { useRef, useState, forwardRef, useImperativeHandle } from 'react'
-import { FlatList, View, type FlatListProps } from 'react-native'
+import { FlatList, Platform, View, type FlatListProps } from 'react-native'
 
 import ListItem from './ListItem'
 import { type ListInfoItem } from '@/store/songlist/state'
@@ -53,6 +53,7 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
   const refreshProps = useListRefresh(status, onRefresh)
   const footerComponent = <ListStatusFooter status={status} empty={!currentList.length} onRetry={onLoadMore} />
   const emptyComponent = currentList.length === 0 && status !== 'loading' && status !== 'refreshing' ? <ListStatusFooter status="end" empty onRetry={onLoadMore} /> : undefined
+  const webFullRender = Platform.OS === 'web' && currentList.length > 0 && currentList.length <= 80
 
   return (
     <View style={styles.container}>
@@ -64,9 +65,11 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
         style={styles.list}
         data={currentList}
         ListEmptyComponent={emptyComponent}
-        maxToRenderPerBatch={8}
+        disableVirtualization={webFullRender}
+        maxToRenderPerBatch={webFullRender ? currentList.length : 8}
         windowSize={8}
-        removeClippedSubviews={true}
+        removeClippedSubviews={!webFullRender}
+        initialNumToRender={webFullRender ? currentList.length : undefined}
         renderItem={renderItem}
         keyExtractor={getkey}
         onEndReachedThreshold={0.6}

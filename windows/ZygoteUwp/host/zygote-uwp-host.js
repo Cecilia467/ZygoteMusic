@@ -33,6 +33,10 @@
           return (q && q.length) ? q.shift() : '';
         };
         window.__ZYGOTE_UWP_DRAIN_OUTBOX__ = window.__ZYGOTE_DRAIN_OUTBOX__;
+        window.__ZYGOTE_DRAIN_OUTBOX_BATCH__ = function () {
+          var q = window.__ZYGOTE_UWP_OUTBOX__;
+          return (q && q.length) ? JSON.stringify(q.splice(0, Math.min(q.length, 64))) : '[]';
+        };
       }
     } catch (x) {}
 

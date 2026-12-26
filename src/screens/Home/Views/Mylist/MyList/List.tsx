@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef } from 'react'
-import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
+import { FlatList, Platform, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
 import { Button, type ButtonRef } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { Row } from '@/components/ui/row'
@@ -104,6 +104,7 @@ export default ({ onShowMenu }: {
     const itemHeight = scaleSizeH(44)
     return { length: itemHeight, offset: itemHeight * index, index }
   }
+  const webFullRender = Platform.OS === 'web' && allList.length > 0 && allList.length <= 80
 
   return (
     <FlatList
@@ -113,11 +114,12 @@ export default ({ onShowMenu }: {
       onScroll={handleScroll}
       style={styles.container}
       data={allList}
-      maxToRenderPerBatch={9}
+      disableVirtualization={webFullRender}
+      maxToRenderPerBatch={webFullRender ? allList.length : 9}
       // updateCellsBatchingPeriod={80}
       windowSize={9}
-      removeClippedSubviews={true}
-      initialNumToRender={18}
+      removeClippedSubviews={!webFullRender}
+      initialNumToRender={webFullRender ? allList.length : 18}
       renderItem={renderItem}
       keyExtractor={getkey}
       // extraData={activeIndex}

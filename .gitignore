@@ -76,6 +76,17 @@ buck-out/
 *.aab
 *.bak-*
 /.screenshots/
+/WINDOWS-DESKTOP-PORT.local.md
+
+# Windows / UWP port: build outputs, staged web bundle, packaging and local signing
+/windows/web/dist/
+/windows/web/.artifacts/
+/windows/ZygoteUwp/bin/
+/windows/ZygoteUwp/obj/
+/windows/ZygoteUwp/AppPackages/
+/windows/ZygoteUwp/Assets/www/
+/windows/package/
+/windows/scripts/uwp/.signing/
 
 # editor settings
 .vscode/

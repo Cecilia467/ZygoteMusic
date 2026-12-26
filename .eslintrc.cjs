@@ -82,5 +82,10 @@ module.exports = {
     '*.min.js',
     'test.js',
     '*Test.ts',
+    // Windows/UWP port: a separate TypeScript/browser target with its own
+    // tsconfig and relaxed type-aware rules. It is checked with
+    // `npm run typecheck:web` and its own test suites rather than the RN
+    // source lint (which assumes a single tsconfig and React Native globals).
+    'windows/**',
   ],
 }

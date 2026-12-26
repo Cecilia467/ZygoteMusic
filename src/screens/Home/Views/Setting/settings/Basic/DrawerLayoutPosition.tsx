@@ -3,7 +3,7 @@ import { memo, useMemo } from 'react'
 import { View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
-import CheckBoxItem from '../../components/CheckBoxItem'
+import OptionItem from '../../components/OptionItem'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
@@ -31,7 +31,7 @@ const Item = ({ position, label }: {
 }) => {
   const isActive = useActive(position)
   // const [toggleCheckBox, setToggleCheckBox] = useState(false)
-  return <CheckBoxItem check={isActive} label={label} onChange={() => { updateSetting({ 'common.drawerLayoutPosition': position }) }} need />
+  return <OptionItem check={isActive} label={label} onChange={() => { updateSetting({ 'common.drawerLayoutPosition': position }) }} need />
 }
 
 export default memo(() => {

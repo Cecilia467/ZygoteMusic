@@ -29,33 +29,69 @@ function load(file, imports) {
   return exports
 }
 
-test('settings checkbox rows and input rows render without dividers', () => {
+function jsxInfo(file) {
+  const text = fs.readFileSync(path.join(src, settingDir, file), 'utf8')
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest)
+  const elements = []
+  const imports = []
+  const visit = node => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      imports.push(node.moduleSpecifier.text)
+    }
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      elements.push(node.tagName.getText(source))
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return { text, elements, imports }
+}
+
+test('standalone setting rows keep their bottom divider', () => {
   const { default: CheckBoxItem } = load(`${settingDir}/components/CheckBoxItem.tsx`, {
     react,
     'react/jsx-runtime': jsx,
     'react-native': reactNative,
     '@/components/ui/checkbox': { CheckBox: 'CheckBox' },
+    '@/components/ui/row': { Row: 'Row' },
   })
   for (const props of [
     { check: true, label: 'choice', onChange() {} },
     { check: false, label: 'toggle', onChange() {} },
   ]) {
     const row = CheckBoxItem(props)
-    assert.equal(row.type, 'View')
+    assert.equal(row.type, 'Row')
     assert.match(row.props.className, /py-2\.5/)
-    assert.doesNotMatch(row.props.className, /\bborder\b|border-b|border-divider/)
     assert.equal(row.props.children.type, 'CheckBox')
   }
 
-  const inputItem = fs.readFileSync(path.join(src, settingDir, 'components/InputItem.tsx'), 'utf8')
-  assert.doesNotMatch(inputItem, /from ['"]@\/components\/ui\/row['"]|<Row\b|\bRow\b|border-b|border-divider/)
-  assert.match(inputItem, /<View className="py-2\.5">/)
+  const checkboxItem = jsxInfo('components/CheckBoxItem.tsx')
+  assert.ok(checkboxItem.imports.some(name => name.endsWith('/row')), 'CheckBoxItem should use the shared Row divider')
 
-  const checkboxItem = fs.readFileSync(path.join(src, settingDir, 'components/CheckBoxItem.tsx'), 'utf8')
-  assert.doesNotMatch(checkboxItem, /ui\/row|<Row\b|\bRow\b|border-b|border-divider/)
+  const inputItem = jsxInfo('components/InputItem.tsx')
+  assert.ok(inputItem.imports.some(name => name.endsWith('/row')), 'InputItem should use the shared Row divider')
+  assert.ok(inputItem.elements.includes('Row'), 'InputItem should render Row')
+  assert.doesNotMatch(inputItem.text, /border-b-0|\bborder-b\b|\bborder-divider\b/)
 })
 
-test('section titles keep their spacing without drawing a separator line', () => {
+test('choices of one multi-choice setting render without dividers between them', () => {
+  const { default: OptionItem } = load(`${settingDir}/components/OptionItem.tsx`, {
+    react,
+    'react/jsx-runtime': jsx,
+    'react-native': reactNative,
+    '@/components/ui/checkbox': { CheckBox: 'CheckBox' },
+  })
+  const option = OptionItem({ check: true, label: 'choice', onChange() {} })
+  assert.equal(option.type, 'View')
+  assert.equal(option.props.className, 'justify-center py-2.5')
+  assert.doesNotMatch(option.props.className, /\bborder\b|border-b|border-divider/)
+  assert.equal(option.props.children.type, 'CheckBox')
+
+  const source = fs.readFileSync(path.join(src, settingDir, 'components/OptionItem.tsx'), 'utf8')
+  assert.doesNotMatch(source, /ui\/row|<Row\b|\bRow\b|border-b|border-divider/)
+})
+
+test('each setting block closes with one divider while its heading keeps spacing', () => {
   const { default: SubTitle } = load(`${settingDir}/components/SubTitle.tsx`, {
     react,
     'react/jsx-runtime': jsx,
@@ -65,7 +101,7 @@ test('section titles keep their spacing without drawing a separator line', () =>
   const title = SubTitle({ title: 'Heading', children: 'content' })
   const [label, spacer, content] = title.props.children
   assert.equal(title.type, 'View')
-  assert.equal(title.props.className, 'py-3')
+  assert.equal(title.props.className, 'border-b border-divider py-3')
   assert.equal(label.type, 'Text')
   assert.equal(label.props.children, 'Heading')
   assert.equal(spacer.type, 'View')
@@ -73,10 +109,10 @@ test('section titles keep their spacing without drawing a separator line', () =>
   assert.equal(content, 'content')
 
   const source = fs.readFileSync(path.join(src, settingDir, 'components/SubTitle.tsx'), 'utf8')
-  assert.doesNotMatch(source, /Separator|bg-border|bg-divider|border-b|border-divider/)
+  assert.doesNotMatch(source, /Separator|bg-border|bg-divider|border-t\b/)
 })
 
-test('ordinary list rows keep their divider for lists outside settings options', () => {
+test('ordinary list rows keep their divider for lists outside settings', () => {
   const { Row } = load('components/ui/row.tsx', {
     'react/jsx-runtime': jsx,
     'react-native': reactNative,
@@ -86,53 +122,50 @@ test('ordinary list rows keep their divider for lists outside settings options',
   assert.match(row.props.className, /border-b border-divider/)
 })
 
-test('every settings option group renders its choices without inline divider lines', () => {
-  const optionGroups = [
-    'settings/Basic/ShareType.tsx',
-    'settings/Basic/Language.tsx',
-    'settings/Basic/FontSize.tsx',
-    'settings/Basic/DrawerLayoutPosition.tsx',
-    'settings/Basic/Source.tsx',
-    'settings/Player/PlayHighQuality.tsx',
-    'settings/List/AddMusicLocationType.tsx',
-    'settings/Download/MaxDownloadNum.tsx',
-    'settings/Download/FileName.tsx',
-    'settings/Download/LyricFormat.tsx',
-    'settings/LyricDesktop/TextPositionX.tsx',
-    'settings/LyricDesktop/TextPositionY.tsx',
-  ]
+const optionGroups = [
+  'settings/Basic/ShareType.tsx',
+  'settings/Basic/Language.tsx',
+  'settings/Basic/FontSize.tsx',
+  'settings/Basic/DrawerLayoutPosition.tsx',
+  'settings/Basic/Source.tsx',
+  'settings/Player/PlayHighQuality.tsx',
+  'settings/List/AddMusicLocationType.tsx',
+  'settings/Download/MaxDownloadNum.tsx',
+  'settings/Download/FileName.tsx',
+  'settings/Download/LyricFormat.tsx',
+  'settings/LyricDesktop/TextPositionX.tsx',
+  'settings/LyricDesktop/TextPositionY.tsx',
+]
+
+test('single-choice settings use borderless sub-items under one closing block divider', () => {
   for (const file of optionGroups) {
-    const text = fs.readFileSync(path.join(src, settingDir, file), 'utf8')
-    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest)
-    const dividers = []
-    const visit = node => {
-      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-        const name = node.tagName.getText(source)
-        if (name == 'Row' || name == 'Separator') dividers.push(name)
-      }
-      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-        const specifier = node.moduleSpecifier.text
-        if (specifier.endsWith('/row') || specifier.endsWith('/separator')) dividers.push(specifier)
-      }
-      ts.forEachChild(node, visit)
-    }
-    visit(source)
-    assert.deepEqual(dividers, [], `${file}: option group still renders a divider`)
+    const { text, elements, imports } = jsxInfo(file)
+    assert.ok(elements.includes('OptionItem'), `${file}: choices should use OptionItem`)
+    assert.ok(elements.includes('SubTitle'), `${file}: the setting block should be headed by SubTitle`)
+    assert.ok(!elements.includes('CheckBoxItem'), `${file}: choices must not use the standalone CheckBoxItem divider`)
+    assert.ok(!elements.includes('Row') && !elements.includes('Separator'), `${file}: contains a row divider`)
+    assert.ok(!imports.some(name => name.endsWith('/row') || name.endsWith('/separator')), `${file}: imports a divider primitive`)
     assert.doesNotMatch(text, /\bborder-b\b|\bborder-divider\b/, `${file}: contains an inline divider`)
-    assert.match(text, /CheckBoxItem/, `${file}: choices should use the borderless settings checkbox row`)
+  }
+})
+
+test('independent toggles, inputs and SafeArea keep single-setting dividers; inline alignment stays borderless', () => {
+  for (const file of [
+    'settings/Basic/index.tsx',
+    'settings/Download/EmbedData.tsx',
+    'settings/Download/Lyric.tsx',
+    'settings/Player/IsSavePlayTime.tsx',
+  ]) {
+    const { elements, imports } = jsxInfo(file)
+    assert.ok(imports.some(name => name.endsWith('/CheckBoxItem')), `${file}: standalone toggles keep CheckBoxItem`)
+    assert.ok(elements.includes('CheckBoxItem'), `${file}: standalone toggles render CheckBoxItem`)
   }
 
-  const safeArea = fs.readFileSync(path.join(src, settingDir, 'settings/Basic/SafeArea.tsx'), 'utf8')
-  assert.doesNotMatch(safeArea, /from ['"]@\/components\/ui\/row['"]|<Row\b|<Separator\b|border-b|border-divider/)
+  const safeArea = jsxInfo('settings/Basic/SafeArea.tsx')
+  assert.ok(safeArea.elements.includes('SubTitle'), 'SafeArea is one setting block closed by SubTitle')
+  assert.ok(!safeArea.elements.includes('OptionItem') && !safeArea.elements.includes('CheckBoxItem'))
+  assert.doesNotMatch(safeArea.text, /\bRow\b|\bSeparator\b|border-b|border-divider/)
 
   const lrcAlign = fs.readFileSync(path.join(src, 'screens/PlayDetail/components/SettingPopup/settings/SettingLrcAlign.tsx'), 'utf8')
   assert.doesNotMatch(lrcAlign, /CheckBoxItem|\bRow\b|\bSeparator\b|border-b|border-divider/)
-})
-
-test('shared settings components no longer pull in the list row or separator primitives', () => {
-  for (const file of ['CheckBoxItem.tsx', 'InputItem.tsx', 'SubTitle.tsx']) {
-    const text = fs.readFileSync(path.join(src, settingDir, 'components', file), 'utf8')
-    assert.doesNotMatch(text, /@\/components\/ui\/(row|separator)/, `${file}: still imports a divider primitive`)
-    assert.doesNotMatch(text, /border-b|border-divider|\bSeparator\b|\bRow\b/, `${file}: still draws a divider`)
-  }
 })

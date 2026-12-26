@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react'
 
 import SubTitle from '../../components/SubTitle'
-import CheckBoxItem from '../../components/CheckBoxItem'
+import OptionItem from '../../components/OptionItem'
 import { Text } from '@/components/ui/text'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
@@ -27,7 +27,7 @@ const Item = ({ id, name, disabled }: {
 }) => {
   const lrcFormat = useSettingValue('download.lrcFormat')
   const isActive = useMemo(() => lrcFormat == id, [lrcFormat, id])
-  return <CheckBoxItem disabled={disabled} check={isActive} label={name} onChange={() => { updateSetting({ 'download.lrcFormat': id }) }} need />
+  return <OptionItem disabled={disabled} check={isActive} label={name} onChange={() => { updateSetting({ 'download.lrcFormat': id }) }} need />
 }
 
 export default memo(() => {

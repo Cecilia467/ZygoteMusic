@@ -2,7 +2,7 @@ import { memo, useMemo } from 'react'
 import { View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
-import CheckBoxItem from '../../components/CheckBoxItem'
+import OptionItem from '../../components/OptionItem'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { setDesktopLyricTextPosition } from '@/core/desktopLyric'
@@ -29,7 +29,7 @@ const Item = ({ id, name, change }: {
   change: (id: Y_TYPE) => void
 }) => {
   const isActive = useActive(id)
-  return <CheckBoxItem check={isActive} label={name} onChange={() => { change(id) }} need />
+  return <OptionItem check={isActive} label={name} onChange={() => { change(id) }} need />
 }
 
 export default memo(() => {

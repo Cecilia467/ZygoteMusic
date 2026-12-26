@@ -1,7 +1,8 @@
 import { memo, useState, useEffect, useRef } from 'react'
-import { Keyboard, View } from 'react-native'
+import { Keyboard } from 'react-native'
 
 import { Input, type InputProps } from '@/components/ui/input'
+import { Row } from '@/components/ui/row'
 import { Text } from '@/components/ui/text'
 
 export interface InputItemProps extends InputProps {
@@ -55,7 +56,7 @@ export default memo(({ value, label, onChanged, ...props }: InputItemProps) => {
     textRef.current = nextText
   }
   return (
-    <View className="py-2.5">
+    <Row className="py-2.5">
       <Text className="mb-2 text-sm">{label}</Text>
       <Input
         accessibilityLabel={label}
@@ -74,6 +75,6 @@ export default memo(({ value, label, onChanged, ...props }: InputItemProps) => {
           saveValue()
         }}
       />
-    </View>
+    </Row>
   )
 })

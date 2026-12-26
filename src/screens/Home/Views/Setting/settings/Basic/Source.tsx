@@ -3,7 +3,7 @@ import { memo, useCallback, useMemo, useRef } from 'react'
 import { View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
-import CheckBoxItem from '../../components/CheckBoxItem'
+import OptionItem from '../../components/OptionItem'
 import { setApiSource } from '@/core/apiSource'
 import { useI18n } from '@/lang'
 import { useSettingValue } from '@/store/setting/hook'
@@ -27,13 +27,13 @@ const Item = ({ id, name, desc, statusLabel, change }: {
 }) => {
   const isActive = useActive(id)
   return (
-    <CheckBoxItem check={isActive} onChange={() => { change(id) }} need>
+    <OptionItem check={isActive} onChange={() => { change(id) }} need>
       <Text>
         {name}
         {desc ? <Text variant="muted">  {desc}</Text> : null}
         {statusLabel ? <Text className="text-sm">  {statusLabel}</Text> : null}
       </Text>
-    </CheckBoxItem>
+    </OptionItem>
   )
 }
 

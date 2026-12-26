@@ -3,7 +3,7 @@ import { memo, useMemo } from 'react'
 import { View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
-import CheckBoxItem from '../../components/CheckBoxItem'
+import OptionItem from '../../components/OptionItem'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
@@ -24,7 +24,7 @@ const Item = ({ id, name }: {
 }) => {
   const isActive = useActive(id)
   // const [toggleCheckBox, setToggleCheckBox] = useState(false)
-  return <CheckBoxItem check={isActive} label={name} onChange={() => { setAddMusicLocationType(id) }} need />
+  return <OptionItem check={isActive} label={name} onChange={() => { setAddMusicLocationType(id) }} need />
 }
 
 

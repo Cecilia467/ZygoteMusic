@@ -3,7 +3,7 @@ import { memo, useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import SubTitle from '../../components/SubTitle'
-import CheckBoxItem from '../../components/CheckBoxItem'
+import OptionItem from '../../components/OptionItem'
 import { useI18n } from '@/lang'
 import { setFontSize } from '@/core/common'
 import { useFontSize } from '@/store/common/hook'
@@ -58,7 +58,7 @@ const Item = ({ size, label }: {
 }) => {
   const isActive = useActive(size)
   // const [toggleCheckBox, setToggleCheckBox] = useState(false)
-  return <CheckBoxItem check={isActive} label={label} onChange={() => { setFontSize(size) }} need />
+  return <OptionItem check={isActive} label={label} onChange={() => { setFontSize(size) }} need />
 }
 
 export default memo(() => {

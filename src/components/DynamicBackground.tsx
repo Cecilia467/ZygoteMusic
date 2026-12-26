@@ -1,14 +1,14 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { useBgPic } from '@/store/common/hook'
-import { useNavigationComponentDidAppear, useNavigationComponentDidDisappear } from '@/navigation/hooks'
 import { defaultHeaders } from './common/Image'
 import usePlayerMotion from './player/usePlayerMotion'
+import { useForegroundScreen, useMotionOverlayActive } from '@/utils/motionVisibility'
 
 // 先缩小并模糊，再放大到屏幕对角线以上。逐帧只变换图层，不重新解码或计算模糊。
 const EDGE = 160
 const CYCLE_MS = 24000
-const ArtworkLight = memo(({ pic, visible }: { pic: string, visible: boolean }) => {
+const ArtworkLight = memo(({ pic, active }: { pic: string, active: boolean }) => {
   const { width, height } = useWindowDimensions()
   const motion = usePlayerMotion()
   const [ready, setReady] = useState(false)
@@ -21,7 +21,7 @@ const ArtworkLight = memo(({ pic, visible }: { pic: string, visible: boolean }) 
   const scale = Math.hypot(width, height) * 1.22 / EDGE
 
   useEffect(() => {
-    if (!ready || !motion || !visible) return
+    if (!ready || !motion || !active) return
     let cancelled = false
     // 原生循环从当前角度开始转满一圈，返回时不会跳回起点。
     phase.stopAnimation(start => {
@@ -40,7 +40,7 @@ const ArtworkLight = memo(({ pic, visible }: { pic: string, visible: boolean }) 
       cancelled = true
       phase.stopAnimation()
     }
-  }, [motion, phase, ready, visible])
+  }, [active, motion, phase, ready])
 
   const rotate = phase.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
   const counter = phase.interpolate({ inputRange: [0, 1], outputRange: ['135deg', '-225deg'] })
@@ -57,7 +57,7 @@ const ArtworkLight = memo(({ pic, visible }: { pic: string, visible: boolean }) 
         onError={() => { setReady(false) }}
         style={[styles.image, { opacity: ready ? 1 : 0, transform: [{ scale }, { rotate }] }]}
       />
-      {ready && motion && (
+      {ready && motion && active && (
         <Animated.Image
           source={source}
           fadeDuration={0}
@@ -73,11 +73,10 @@ const ArtworkLight = memo(({ pic, visible }: { pic: string, visible: boolean }) 
 
 export default memo(function DynamicBackground({ componentId }: { componentId: string }) {
   const pic = useBgPic()
-  const [visible, setVisible] = useState(true)
-  useNavigationComponentDidAppear(componentId, useCallback(() => { setVisible(true) }, []))
-  useNavigationComponentDidDisappear(componentId, useCallback(() => { setVisible(false) }, []))
-  // 返回动画早于 didAppear，保留栈内页面的图片和遮罩，只暂停流光。
-  return pic ? <ArtworkLight key={pic} pic={pic} visible={visible} /> : null
+  const foreground = useForegroundScreen()
+  const overlayActive = useMotionOverlayActive()
+  // 覆盖的栈内页面保留静态壁纸但暂停旋转和流光；返回该页面时恢复当前角度。
+  return pic ? <ArtworkLight key={pic} pic={pic} active={foreground == componentId && !overlayActive} /> : null
 })
 
 const styles = StyleSheet.create({

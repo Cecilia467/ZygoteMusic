@@ -14,8 +14,8 @@ const IMAGE_WIDTH = scaleSizeW(70)
 
 const CountText = memo(({ count }: { count: string }) => {
   const theme = useTheme()
-  const [animFade] = useAnimateOnecNumber(0, 1, 250, false)
-  const [animTranslateY] = useAnimateOnecNumber(10, 0, 250, false)
+  const [animFade] = useAnimateOnecNumber(0, 1, 250)
+  const [animTranslateY] = useAnimateOnecNumber(10, 0, 250)
   return (
     <AnimatedText size={12} className="absolute inset-x-0 bottom-0 px-1 text-foreground" style={{
       textShadowColor: theme['c-content-background'],

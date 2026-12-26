@@ -13,8 +13,8 @@ const noop: Noop = () => {}
 type ScrollElement<T> = {
   lx_scrollLockKey?: number
   lx_scrollNextParams?: [ScrollElement<FlatList<any>>, NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'], number, number, Noop]
-  lx_scrollTimeout?: NodeJS.Timeout
-  lx_scrollDelayTimeout?: NodeJS.Timeout
+  lx_scrollFrame?: number
+  lx_scrollDelayTimeout?: ReturnType<typeof setTimeout>
 } & T
 
 const handleScrollY = (element: ScrollElement<FlatList<any>>, info: NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'], to: number, duration = 300, fn = noop): Noop => {
@@ -26,8 +26,8 @@ const handleScrollY = (element: ScrollElement<FlatList<any>>, info: NativeSynthe
   const clean = () => {
     element.lx_scrollLockKey = undefined
     element.lx_scrollNextParams = undefined
-    if (element.lx_scrollTimeout) clearTimeout(element.lx_scrollTimeout)
-    element.lx_scrollTimeout = undefined
+    if (element.lx_scrollFrame != null) cancelAnimationFrame(element.lx_scrollFrame)
+    element.lx_scrollFrame = undefined
   }
   if (element.lx_scrollLockKey) {
     element.lx_scrollNextParams = [element, info, to, duration, fn]
@@ -39,67 +39,51 @@ const handleScrollY = (element: ScrollElement<FlatList<any>>, info: NativeSynthe
   const maxScrollTop = Math.max(0, info.contentSize.height - info.layoutMeasurement.height)
   const clamp = (offset: number) => Math.max(0, Math.min(offset, maxScrollTop))
   const start = clamp(info.contentOffset.y)
-  const change = clamp(to) - start
-  const increment = 10
+  const target = clamp(to)
+  const change = target - start
   if (!change) {
     fn()
     return noop
   }
 
-  let currentTime = 0
-  let val: number
-  let key = Math.random()
+  let startTime: number | null = null
+  let lastOffset = start
+  const key = Math.random()
 
-  const animateScroll = () => {
-    element.lx_scrollTimeout = undefined
-    // if (element.lx_scrollNextParams && currentTime > duration * 0.75) {
-    //   const [_element, info, _to, duration, fn] = element.lx_scrollNextParams
-    //   if (to > _to && info.contentOffset.y < val) info.contentOffset.y = val
-    //   clean()
-    //   handleScrollY(_element, { ...info, contentOffset: { ...info.contentOffset, y: val } }, _to, duration, fn)
-    //   return
-    // }
-    // if (element.lx_scrollLockKey != key) {
-    //   if (element.lx_scrollNextParams) {
-    //     // element.lx_scrollNextParams[1].contentOffset.y = val
-    //     // handleScrollY(element.lx_scrollNextParams[0], element.lx_scrollNextParams[1], element.lx_scrollNextParams[2], element.lx_scrollNextParams[3], element.lx_scrollNextParams[4])
-    //     start = val
-    //     info = element.lx_scrollNextParams[1]
-    //     to = element.lx_scrollNextParams[2]
-    //     fn = element.lx_scrollNextParams[4]
-    //     if (to > start) {
-    //       let maxScrollTop = info.contentSize.height - info.layoutMeasurement.height
-    //       if (to > maxScrollTop) to = maxScrollTop
-    //     } else if (to < start) {
-    //       if (to < 0) to = 0
-    //     } else {
-    //       clean()
-    //       fn()
-    //       return
-    //     }
-    //     change = to - val
-
-    //     element.lx_scrollLockKey = key
-    //   } else {
-    //     fn()
-    //     return
-    //   }
-    // }
-    currentTime += increment
-    val = Math.trunc(easeInOutQuad(currentTime, start, change, duration))
-    element.scrollToOffset({ offset: val, animated: false })
-    if (currentTime < duration) {
-      element.lx_scrollTimeout = setTimeout(animateScroll, increment)
+  const finish = () => {
+    if (element.lx_scrollNextParams) {
+      const [_element, nextInfo, nextTo, nextDuration, nextFn] = element.lx_scrollNextParams
+      clean()
+      handleScrollY(_element, {
+        ...nextInfo,
+        contentOffset: { ...nextInfo.contentOffset, y: lastOffset },
+      }, nextTo, nextDuration, nextFn)
     } else {
-      if (element.lx_scrollNextParams) {
-        const [_element, info, _to, duration, fn] = element.lx_scrollNextParams
-        clean()
-        handleScrollY(_element, { ...info, contentOffset: { ...info.contentOffset, y: val } }, _to, duration, fn)
-      } else {
-        clean()
-        fn()
-      }
+      clean()
+      fn()
     }
+  }
+
+  // 以真实经过时间而不是定时器触发次数计算进度：即使某一帧被 JS 占用而延迟，
+  // 下一帧也能追上进度并按计划时长结束，不会把 600ms 的滚动拖成更长、更不均匀的动画。
+  const animateScroll = () => {
+    element.lx_scrollFrame = undefined
+    const now = Date.now()
+    startTime ??= now
+    const elapsed = now - startTime
+    const progress = duration > 0 ? Math.min(1, elapsed / duration) : 1
+    const offset = progress >= 1
+      ? target
+      : clamp(Math.round(easeInOutQuad(progress * duration, start, change, duration)))
+    if (offset != lastOffset || progress >= 1) {
+      lastOffset = offset
+      element.scrollToOffset({ offset, animated: false })
+    }
+    if (progress < 1) {
+      element.lx_scrollFrame = requestAnimationFrame(animateScroll)
+      return
+    }
+    finish()
   }
 
   element.lx_scrollLockKey = key
@@ -107,25 +91,27 @@ const handleScrollY = (element: ScrollElement<FlatList<any>>, info: NativeSynthe
 
   return clean
 }
+
 /**
-  * 设置滚动条位置
-  * @param element 要设置滚动的容器 dom
-  * @param to 滚动的目标位置
-  * @param duration 滚动完成时间 ms
-  * @param fn 滚动完成后的回调
-  * @param delay 延迟执行时间
-  */
+ * 设置滚动条位置
+ * @param element 要设置滚动的容器
+ * @param info 当前滚动信息
+ * @param to 滚动的目标位置
+ * @param duration 滚动完成时间 ms
+ * @param fn 滚动完成后的回调
+ * @param delay 延迟执行时间
+ */
 export const scrollTo = (element: ScrollElement<FlatList<any>>, info: NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'], to: number, duration = 300, fn = () => {}, delay = 0): () => void => {
-  let cancelFn: () => void
+  let cancelFn: Noop = noop
   if (element.lx_scrollDelayTimeout != null) {
     clearTimeout(element.lx_scrollDelayTimeout)
     element.lx_scrollDelayTimeout = undefined
   }
   if (delay) {
-    let scrollCancelFn: Noop
+    let scrollCancelFn: Noop = noop
     cancelFn = () => {
       if (element.lx_scrollDelayTimeout == null) {
-        scrollCancelFn?.()
+        scrollCancelFn()
       } else {
         clearTimeout(element.lx_scrollDelayTimeout)
         element.lx_scrollDelayTimeout = undefined

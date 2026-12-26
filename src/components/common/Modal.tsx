@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, forwardRef, useState, useMemo, useRef, 
 import { Modal, TouchableWithoutFeedback, View, Animated, Easing, StyleSheet, useWindowDimensions, type ModalProps as _ModalProps } from 'react-native'
 import { getLastPressPoint, setLastPressPoint } from '@/utils/pressPoint'
 import { addModalLayer, removeModalLayer } from '@/utils/modalLayer'
+import { addMotionOverlay } from '@/utils/motionVisibility'
 import { closeAlertForLayer, hasAlertForLayer } from '@/utils/alert'
 import ModalAlertHost from './ModalAlertHost'
 import { Backdrop } from '@/components/ui/backdrop'
@@ -55,41 +56,59 @@ export default forwardRef<ModalType, ModalProps>(({
   const [visible, setVisible] = useState(false)
   const [origin, setOrigin] = useState<{ x: number, y: number } | null>(null)
   const animatedValue = useRef(new Animated.Value(0)).current
-  const showFrame = useRef<number | null>(null)
   const layerIdRef = useRef<string | null>(null)
+  const overlayReleaseRef = useRef<(() => void) | null>(null)
+  const visibleRef = useRef(false)
+  const closingRef = useRef(false)
+  const startedRef = useRef(false)
   const windowSize = useWindowDimensions()
 
+  const startShowAnimation = () => {
+    closingRef.current = false
+    startedRef.current = true
+    Animated.timing(animatedValue, {
+      toValue: 1,
+      duration: DURATION_IN,
+      easing: Easing.out(value => Easing.cubic(value)),
+      useNativeDriver: true,
+    }).start()
+  }
+
   const show = (originOverride?: { x: number, y: number }) => {
-    if (visible) return
+    if (visibleRef.current && !closingRef.current) return
     // 注册为确认弹窗宿主，让弹窗内的确认框渲染在同一个窗口内
     if (layerIdRef.current == null && alertHost) layerIdRef.current = addModalLayer()
-    if (showFrame.current != null) cancelAnimationFrame(showFrame.current)
+    // 弹窗或菜单显示期间暂停壁纸动画，把 GPU 留给弹窗自身的动画
+    overlayReleaseRef.current ??= addMotionOverlay()
     // 在打开瞬间记录缩放中心：优先使用调用方传入的坐标，其次使用触发位置
     setOrigin(originOverride ?? animationOrigin ?? getLastPressPoint() ?? null)
-    setVisible(true)
+    if (visibleRef.current) {
+      // 收起动画尚未结束时再次打开：从当前位置直接回到完全展开，不丢这次打开请求
+      animatedValue.stopAnimation()
+      startShowAnimation()
+      return
+    }
+    visibleRef.current = true
+    closingRef.current = false
+    startedRef.current = false
     animatedValue.setValue(0)
-    // 等待一帧，确保内容挂载后再启动原生动画
-    showFrame.current = requestAnimationFrame(() => {
-      showFrame.current = null
-      Animated.timing(animatedValue, {
-        toValue: 1,
-        duration: DURATION_IN,
-        easing: Easing.out(value => Easing.cubic(value)),
-        useNativeDriver: true,
-      }).start()
-    })
+    setVisible(true)
+    // 原生 Dialog 挂载并完成首次布局后，再由 onLayout 启动动画，
+    // 避免在窗口尚未显示时就开始计时，用户只看到动画的尾巴。
+  }
+
+  const handleContentLayout = () => {
+    if (!visibleRef.current || closingRef.current || startedRef.current) return
+    startShowAnimation()
   }
 
   const hide = () => {
-    if (!visible) return
+    if (!visibleRef.current || closingRef.current) return
+    closingRef.current = true
     // 先注销层级，这样弹窗内待确认的确认框会迁移到下一个宿主，不会随窗口关闭一起消失
     if (layerIdRef.current != null) {
       removeModalLayer(layerIdRef.current)
       layerIdRef.current = null
-    }
-    if (showFrame.current != null) {
-      cancelAnimationFrame(showFrame.current)
-      showFrame.current = null
     }
     animatedValue.stopAnimation()
     Animated.timing(animatedValue, {
@@ -99,6 +118,11 @@ export default forwardRef<ModalType, ModalProps>(({
       useNativeDriver: true,
     }).start(({ finished }) => {
       if (!finished) return
+      visibleRef.current = false
+      closingRef.current = false
+      startedRef.current = false
+      overlayReleaseRef.current?.()
+      overlayReleaseRef.current = null
       setVisible(false)
       onHide()
     })
@@ -127,7 +151,10 @@ export default forwardRef<ModalType, ModalProps>(({
       removeModalLayer(layerIdRef.current)
       layerIdRef.current = null
     }
-  }, [])
+    overlayReleaseRef.current?.()
+    overlayReleaseRef.current = null
+    animatedValue.stopAnimation()
+  }, [animatedValue])
 
   // 内容只做位移/缩放，遮罩单独淡入淡出，避免整个屏幕（含遮罩）跟着滑动
   const originX = origin?.x ?? windowSize.width / 2
@@ -219,7 +246,7 @@ export default forwardRef<ModalType, ModalProps>(({
           }}
         >
           <Backdrop opacity={backdropOpacity} />
-          <Animated.View style={[{ flex: 1 }, contentStyle]}>
+          <Animated.View style={[{ flex: 1 }, contentStyle]} onLayout={handleContentLayout}>
             {children}
           </Animated.View>
         </View>

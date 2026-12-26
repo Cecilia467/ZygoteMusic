@@ -15,6 +15,7 @@ import {
 import { type COMPONENT_IDS } from '@/config/constant'
 import { useTheme } from '@/store/theme/hook'
 import { Backdrop } from '@/components/ui/backdrop'
+import { addMotionOverlay } from '@/utils/motionVisibility'
 
 interface Props {
   visibleNavNames: COMPONENT_IDS[]
@@ -58,6 +59,9 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
     const wp = Math.floor(containerWidth * widthPercentage)
     return widthPercentageMax ? Math.min(wp, widthPercentageMax) : wp
   }, [containerWidth, widthPercentage, widthPercentageMax])
+  // Opening/closing only toggles local state; keep the rendered navigation tree stable
+  // so a heavy drawer list is not re-rendered on the animation's first frame.
+  const navigationView = useMemo(renderNavigationView, [renderNavigationView])
 
   const openDrawer = useCallback(() => {
     Keyboard.dismiss()
@@ -67,7 +71,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
       toValue: 1,
       duration: DRAWER_DURATION,
       easing: Easing.out(value => Easing.cubic(value)),
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start()
   }, [animatedValue])
 
@@ -77,7 +81,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
       toValue: 0,
       duration: DRAWER_DURATION,
       easing: Easing.in(value => Easing.cubic(value)),
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start(({ finished }) => {
       if (finished) setIsOpen(false)
     })
@@ -98,6 +102,11 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
     })
     return () => { subscription.remove() }
   }, [isOpen, closeDrawer])
+
+  useEffect(() => {
+    if (!isOpen) return
+    return addMotionOverlay()
+  }, [isOpen])
 
   useImperativeHandle(ref, () => ({
     openDrawer,
@@ -192,7 +201,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
             style,
           ]}
         >
-          {renderNavigationView()}
+          {navigationView}
         </Animated.View>
       </View>
     </View>

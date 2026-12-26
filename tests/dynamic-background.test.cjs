@@ -110,10 +110,13 @@ test('theme provider switches native and Uniwind colors together without remount
   assert.equal(render(), fallback)
 })
 
-test('returning to home or player preserves the artwork layer and resumes the paused phase', () => {
+test('wallpaper pauses on covered pages and open overlays, then resumes the paused phase', () => {
   let pic = '/cover.jpg'
-  let appear, disappear, effect, motion = true
-  const state = { visible: true, ready: false }
+  let foreground = 'page'
+  let overlayActive = false
+  let effect
+  let motion = true
+  const state = { ready: false }
   const runs = []
   const phase = {
     value: 0,
@@ -124,21 +127,24 @@ test('returning to home or player preserves the artwork layer and resumes the pa
   const { default: Background } = load('components/DynamicBackground.tsx', {
     'react/jsx-runtime': require('react/jsx-runtime'),
     react: {
-      memo: fn => fn, useCallback: fn => fn, useMemo: fn => fn(), useRef: () => ({ current: phase }),
+      memo: fn => fn,
+      useMemo: fn => fn(),
+      useRef: () => ({ current: phase }),
       useEffect: fn => { effect = fn },
       useState(initial) {
-        const key = initial ? 'visible' : 'ready'
-        return [state[key], value => { state[key] = value }]
+        return [state.ready, value => { state.ready = value }]
       },
     },
     'react-native': {
       Animated: { Image: 'Image', Value: class {}, timing: (_, config) => config, loop: config => ({ start: () => runs.push(config) }) },
-      Easing: { linear: x => x }, View: 'View', StyleSheet: { create: styles => styles },
+      Easing: { linear: x => x },
+      View: 'View',
+      StyleSheet: { create: styles => styles },
       useWindowDimensions: () => ({ width: 360, height: 780 }),
     },
-    '@/navigation/hooks': {
-      useNavigationComponentDidAppear: (_, fn) => { appear = fn },
-      useNavigationComponentDidDisappear: (_, fn) => { disappear = fn },
+    '@/utils/motionVisibility': {
+      useForegroundScreen: () => foreground,
+      useMotionOverlayActive: () => overlayActive,
     },
     '@/store/common/hook': { useBgPic: () => pic },
     './common/Image': { defaultHeaders: {} },
@@ -152,7 +158,8 @@ test('returning to home or player preserves the artwork layer and resumes the pa
   const pause = effect()
   assert.equal(runs[0].duration, 24000)
   phase.value = 0.375
-  disappear()
+  // Covered by a pushed screen: keep the static artwork layer but stop animation and glow.
+  foreground = 'other'
   pause()
   const covered = render()
   assert.equal(covered.type, first.type)
@@ -160,18 +167,29 @@ test('returning to home or player preserves the artwork layer and resumes the pa
   const [base, glow, shade] = layers(covered)
   assert.equal(base.props.style[1].opacity, 1)
   assert.equal(base.props.fadeDuration, 0)
-  assert.ok(glow && shade)
+  assert.equal(glow, false)
+  assert.ok(shade)
   effect()
   assert.equal(runs.length, 1)
-  appear()
+  // Returning to the foreground page resumes from the angle where it stopped.
+  foreground = 'page'
   layers(render())
   const stop = effect()
   assert.equal(runs[1].toValue, 1.375)
   stop()
-  motion = false
+  // A menu/dialog on the active page pauses the wallpaper as well.
+  overlayActive = true
   assert.equal(layers(render())[1], false)
   effect()
   assert.equal(runs.length, 2)
+  overlayActive = false
+  layers(render())
+  effect()()
+  assert.equal(runs.length, 3)
+  motion = false
+  assert.equal(layers(render())[1], false)
+  effect()
+  assert.equal(runs.length, 3)
   pic = null
   assert.equal(render(), null)
 })

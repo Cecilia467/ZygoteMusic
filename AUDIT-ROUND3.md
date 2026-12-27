@@ -82,7 +82,7 @@
   - **S-07/S-29**：HTTP 探测返回 3xx/4xx/5xx 时只做一次受控的 TLS 尝试（约 2s + guard 上限），TLS 不可达则保留 HTTP 原始响应；超时不再二次重试、共享总预算。
   - **S-05**：Worker 原型链的 fetch/importScripts/indexedDB 等已从整条原型链清除；iframe 回退改为 CSP `connect-src 'none'; img-src 'none'` 并同样运行 QuickJS；EdgeHTML 15 无 WASM 时的 eval 回退仍保留 DOM，已记录为残余平台限制。
   - **S-03/S-06/S-22/S-23**：C# 侧（files.download 传输回退、text.decode GBK、HttpClient Dispose、header 大小写）已编译进 Debug 并真实 UWP 验证（见 windows/package/evidence/round3-*）；ARM/x86 仅构建验证。
-  - **F-01**：内置源能力表/高音质/回退判定已恢复；但仓库的 `src/utils/musicSdk/api-source.js` apiList 本身为空（移动端同样依赖自定义源提供 musicUrl），内置源不提供 URL 解析器；真实播放仍需自定义源（野花源已在 QuickJS 下成功 init，musicUrl 上游 97.64.37.235 返回 404 属服务端问题）。
+  - **F-01**：内置源能力表/高音质/回退判定已恢复；但仓库的 `src/utils/musicSdk/api-source.js` apiList 本身为空（移动端同样依赖自定义源提供 musicUrl），内置源不提供 URL 解析器；真实播放仍需自定义源（野花源已在 QuickJS 下成功 init；1.0.0.9 复核确认其上游 404 是服务端按来源 IP 区别返回，同一请求换其他中国出口返回 200，详见 `AUDIT.md` 第十节）。
   - **F-27**：重命名对话框现在预填当前列表名，新建对话框恒为空（修正原先反转/串名）。
   - **F-23**：关闭“显示历史搜索”不再阻止记录历史，只控制是否显示；打开开关后可看到此前记录。
   - **F-28**：JS 退出前 flush 所有节流写入并等待 AsyncStorage 落盘后再调用原生 exit；Android Java 的 `System.exit(0)` 保留。
@@ -94,4 +94,4 @@
 
 - **S-07 修订**：HTTP 探测返回 3xx 时不再做 TLS 重试，直接把 3xx 作为 HTTP 响应交给调用方（仅 4xx/5xx 做一次受控 TLS 尝试）。原因：npm registry 301 触发 TLS 回退会让 QuickJS 源初始化多等 6–10s；修订后真实 UWP 源 init 106–1217ms。`bridge.test.mjs`/`image-loader.test.mjs` 已同步。
 - **S-02 修订**：签名查询含凭据样式参数的 `https://wbd.kuwo.cn/...` 被安全策略拒绝降级导致排行榜挂起；`kw/leaderboard.js` 改为显式 `http://wbd.kuwo.cn/...`（与酷我其它 HTTP 接口一致），真实 UWP 排行榜恢复 29 首。
-- **F-01 残余（内置源无 URL 解析器）**：已通过 `fallbackUrl.ts` 为酷我歌曲提供公共 `antiserver.kuwo.cn` 回退解析，并在 `core/music/utils.ts` 接入；自定义源 野花 上游 404 时 UWP 自动回退解析出真实音频 URL（详见 `AUDIT.md` 第九节、`windows/package/evidence/round4-fixes-0606.md`）。
+- **F-01 残余（内置源无 URL 解析器）**：已通过 `fallbackUrl.ts` 提供公共回退解析，并在 `core/music/utils.ts` 接入；1.0.0.9 覆盖酷我（`antiserver.kuwo.cn`）、网易云（`music.163.com` player-url）、QQ 音乐（vkey，`sip + purl`）、酷狗（`m.kugou.com` playInfo）；自定义源/野花上游失败时 UWP 自动回退解析出真实音频 URL（详见 `AUDIT.md` 第九、十节、`windows/package/evidence/round4-fixes-0606.md`）。Migu 仍无公开回退。

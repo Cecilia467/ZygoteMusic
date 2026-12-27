@@ -260,3 +260,46 @@
 - 单测：`tests/fallback-url.test.cjs` 2 项（128k 返回 HTTP CDN URL、flac 被拒后升级 320k、非 kw/空响应返回 null）；更新 `bridge.test.mjs`（3xx 不重试 TLS）、`image-loader.test.mjs`（403 触发 TLS 回退）、`flows-a-api-source.test.cjs`（fallbackUrl mock）；根 **233/233**、Windows **305/305**、E2E **88/88**。
 - 版本 **1.0.0.9**：web dist、Android APK、UWP Release x64/x86/ARM + bundle + Debug 重建；说明见 `windows/package/evidence/round4-fixes-0606.md`。
 - 建议：野花源上游 `97.64.37.235` 如持续 404，请使用可用的更新版源；UWP 现在即使该源失败也会回退酷我公共解析，不再直接“脚本未返回音频链接”卡死。
+
+---
+
+## 十、1.0.0.9 复核：404 不是请求构造问题，而是按来源 IP 区别对待；回退扩展到网易云/QQ/酷狗
+
+用户反馈“音源和移动端一模一样，404 可能是请求问题”。本轮重新做了对照实验，结论修正如下：
+
+### 1. 请求本身是正确的（已证伪“请求构造/签名/运行时问题”）
+
+- 仓库 Android 资产 `android/app/src/main/assets/script/user-api-preload.js` 与官方 `lyswhut/lx-music-mobile` master 的同一文件在统一换行后逐字节一致（21,265 字节）；UWP `vendor/lx-user-api-preload.js` 与 Android 资产 SHA-256 相同。
+- 用户备份中的野花脚本 `md5(trim(script)) = 9ee1b5749b81220180c9978530f8ad2e`，与 npm `flower-source-info@1.0.1` 的 `vinfo["1"].m` 完全一致，即官方最新版脚本，不是旧版本。
+- 用真实 QuickJS 沙箱执行脚本抓到的请求：`GET http://97.64.37.235/flower/v1/url/kw/228908/128k`，头为 `User-Agent: lx-music/mobile`、`Accept: application/json`、`ver: 2.0.0`、`source-ver: 1`、`tag: 5b0a2022323238393038222c0a20223132386b220a5d`。`tag` = hex(`JSON.stringify(path.match(/(?:\d\w)+/g), null, 1)`)（脚本自身算法），与移动端同 preload + 同脚本必然相同。
+
+### 2. 同一请求换一个中国出口就返回 200
+
+用与 UWP/移动端**完全相同**的 URL、方法和头（含正确 `tag`）从其他中国出口（如 `153.0.171.163:8085`、`139.227.221.198:8085`、`119.51.65.228:8085`、`118.145.144.62:8080`）请求：
+
+- `kw/228908/128k` → `200 {"code":0,"msg":"success","data":"http://car-er.kuwo.cn/.../M500000bYDlc2XxKLs.mp3"}`，音频地址实测 `206 audio/mpeg`。
+- `kw/588957081/128k` → 200，返回 `http://car-lv.kuwo.cn/.../M500000Vj4624FMRE0.mp3`。
+- `wy/1901371647/128k` → 200，返回 `http://m801.music.126.net/...` 真实音频地址。
+- 同一出口把 `tag` 改成 `deadbeef` → 全部 `404 Not Found`，说明服务端确实校验 `tag`，而我们的 `tag` 是正确的。
+- 本机直连（中国移动宁波出口）与部分其他出口（`221.217.55.3:9000`、`58.246.79.38:7080`、`118.145.144.62:8080`）返回 `404 Not Found`（9 字节纯文本，nginx 之后的后端 Koa 风格响应）。
+- Tailscale 显示手机为联通出口（`2408:8440:...`），PC 为移动出口（`2409:8a28:...`）；手机能播与“同源不同出口”一致。上一节“Android 能工作应是其网络出口/缓存或不同脚本版本”应更正为：**脚本版本已证实相同；网络出口是已证实的因素，缓存是可能叠加的因素**。
+
+因此：`404` 是服务端按来源 IP 区别对待（或该出口被限流/封禁）导致，不是 UWP 的 URL、headers、tag、QuickJS、preload 或 fetch 层差异。PC 直连该 IP 无法通过改请求参数绕开。
+
+### 3. 修复：不依赖该出口的公共回退解析（覆盖 kw/wy/tx/kg）
+
+- `src/utils/musicSdk/fallbackUrl.ts` 由仅支持酷我扩展为：
+  - **kw**：保持 `antiserver.kuwo.cn/anti.s`，flac→320k→128k 降级，`*.kuwo.cn` 音频转 HTTP。
+  - **wy**：`http://music.163.com/api/song/enhance/player/url?ids=[<songmid>]&br=<...>`，带 `Referer: https://music.163.com/` 与 `Cookie: os=pc; appver=2.9.7`（缺少时返回 code -110）；按实际 `br/type` 上报音质；无版权/不可播返回 null。
+  - **tx**：`http://u.y.qq.com/cgi-bin/musicu.fcg` 的 `vkey.GetVkeyServer/CgiGetVkey`，**不传 `filename`**（匿名请求传 `M500...` 会得到 `retcode 104009 invalidq`）；用 `sip[0] + purl` 拼出音频地址，默认返回 `C400...m4a`（128k）；VIP/需登录时 `purl` 为空返回 null。该接口从本机约需 8–9 秒，回退请求超时设为 13 秒。
+  - **kg**：`http://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=<hash>`；免费歌曲返回 `url`（`sharefs.kugou.com` 的 https 转 http），付费/无版权返回空 `url` → null；优先使用 `_types[quality].hash`，否则用 `hash`。
+  - **mg**：当前 Migu 网页/App 的 `/strategy/pc/listen/v2.0` 需要 SDK 加密签名，未找到可用的公开无鉴权接口，保持返回 null（仍走原切源/报错流程）。
+- `src/core/music/utils.ts` 两处取 URL 失败后先调用该回退，再走原有切源逻辑；回退成功的真实音质会随结果返回。UWP 侧 `playable-url.ts` 继续把 http 远程音频经 `files.download` 落到 `temp:/remote-audio/` 再以 blob 播放。
+- 真实接口验证（本机直连公共 API，非 mock）：kw 228908、wy 1901371647、tx 0042rlGx2WHBrG、kg 48c685f679ffc7cf08b8a8341ca9db44 均解析出真实地址且 Range 请求返回 `206` 音频（`audio/mpeg` / `audio/mp4`）；wy 186016（无版权）、tx 0039MnYb0qxYhV（VIP）、kg b3a52a7a958bf0aed0ebfba2e9a818b7（VIP）、mg 均返回 null，不伪造成功。
+- 单元测试 `tests/fallback-url.test.cjs` 扩到 5 项：kw 降级、wy 头与音质、tx 无 filename 与格式映射、kg 免费/VIP、缺失 id/异常/不支持源均返回 null。根测试 **236/236**；`npx tsc --noEmit`、`npm run lint` 通过。
+
+### 4. 残余与建议
+
+- 野花源本身在本机出口仍会 404；需要它直接可用时，请让 PC 走服务端接受的出口（例如手机热点/可用的代理或 VPN），或换用更新版源。本轮未改 UWP 的直连策略（`useProxy:false`）；本地回环代理在 UWP AppContainer 下默认不可达，需要回环豁免或 TUN/局域网代理才能生效。
+- mg 暂未提供公共回退；在可用出口下仍可由自定义源解析。VIP/无版权歌曲任何匿名公共接口都无法解析，这是预期行为。
+- 之前“野花源上游 404 属服务端问题”的说法应精确为：**请求构造正确；404 由服务端按来源 IP 区别返回，手机与 PC 的网络出口不同**。

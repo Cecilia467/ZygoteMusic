@@ -7,6 +7,7 @@ const ts = require('typescript')
 
 const root = path.resolve(__dirname, '..')
 const jsx = require('react/jsx-runtime')
+const paperTheme = require('./fixtures/paper-theme.cjs')
 
 function load(file, imports = {}) {
   const cache = new Map()
@@ -37,6 +38,7 @@ function load(file, imports = {}) {
       global: { state_event: { on() {}, off() {} } },
       require: name => {
         if (Object.hasOwn(imports, name)) return imports[name]
+        if (name === 'react-native-paper') return paperTheme
         if (name.startsWith('@/')) return undefined
         if (name.startsWith('.')) {
           const relative = resolveRelative(name)
@@ -110,9 +112,9 @@ test('theme style defaults to translucent and survives settings updates', () => 
   assert.equal(updateSetting(store.setting, true).setting['theme.style'], 'miuix')
 })
 
-test('translucent, MD3E and MIUIx expose distinct readable palettes and shape tokens', () => {
+test('default, Paper MD3, MD3E and MIUIx expose distinct readable palettes and shape tokens', () => {
   const theme = load('theme/index.ts')
-  assert.deepEqual(Array.from(theme.THEME_STYLES), ['translucent', 'md3e', 'miuix'])
+  assert.deepEqual(Array.from(theme.THEME_STYLES), ['translucent', 'md3', 'md3e', 'miuix'])
   assert.equal(theme.getThemePalette('translucent', false), theme.colors)
   assert.equal(theme.getThemePalette('translucent', true), theme.artworkColors)
   assert.equal(theme.getThemePalette('unknown', false), theme.colors)
@@ -120,11 +122,31 @@ test('translucent, MD3E and MIUIx expose distinct readable palettes and shape to
   const translucent = theme.getThemePalette('translucent', false)
   assert.equal(translucent['r-card'], 0)
   assert.equal(translucent['r-control'], 0)
+  assert.equal(translucent['r-input'], 0)
   assert.equal(translucent['r-popover'], 0)
 
+  const paperSource = load('theme/paper.ts')
+  const paperColors = paperSource.MD3DarkTheme.colors
+  const md3 = theme.getThemePalette('md3', false)
   const md3e = theme.getThemePalette('md3e', false)
   const miuix = theme.getThemePalette('miuix', false)
   const md3eSource = load('theme/md3e.ts')
+  // MD3 的颜色、elevation 与圆角倍率都来自 react-native-paper 的 MD3DarkTheme。
+  assert.equal(md3['c-primary'], paperColors.primary)
+  assert.equal(md3['c-primary-foreground'], paperColors.onPrimary)
+  assert.equal(md3['c-content-background'], paperColors.background)
+  assert.equal(md3['c-font'], paperColors.onSurface)
+  assert.equal(md3['c-panel'], paperColors.elevation.level1)
+  assert.equal(md3['c-surface'], paperColors.elevation.level2)
+  assert.equal(md3['c-popover'], paperColors.elevation.level3)
+  assert.equal(md3['r-card'], paperSource.PAPER_SHAPE.card)
+  assert.equal(md3['r-control'], paperSource.PAPER_SHAPE.control)
+  assert.equal(md3['r-input'], paperSource.PAPER_SHAPE.input)
+  assert.equal(md3['r-popover'], paperSource.PAPER_SHAPE.popover)
+  assert.equal(md3['r-card'], 12)
+  assert.equal(md3['r-control'], 20)
+  assert.equal(md3['r-input'], 4)
+  assert.equal(md3['r-popover'], 28)
   assert.equal(md3eSource.MD3E_SEED, '#6750A4')
   assert.equal(md3e['c-primary'], md3eSource.MD3E_ROLES.primary)
   assert.equal(md3e['c-font'], md3eSource.MD3E_ROLES.onSurface)
@@ -138,6 +160,8 @@ test('translucent, MD3E and MIUIx expose distinct readable palettes and shape to
   assert.equal(miuix['r-popover'], 28)
   assert.notEqual(md3e['c-content-background'], miuix['c-content-background'])
   assert.notEqual(md3e['c-primary'], miuix['c-primary'])
+  assert.notEqual(md3['c-primary'], md3e['c-primary'])
+  assert.notEqual(md3['c-primary'], miuix['c-primary'])
   assert.equal(md3e['r-control'], 9999, 'MD3E controls should be pill-shaped')
   assert.equal(md3e['r-card'], 28)
   assert.equal(md3e['r-popover'], 28)
@@ -145,7 +169,7 @@ test('translucent, MD3E and MIUIx expose distinct readable palettes and shape to
   assert.ok(miuix['r-control'] > 0)
   assert.ok(miuix['r-popover'] > 0)
 
-  for (const style of ['md3e', 'miuix']) {
+  for (const style of ['md3', 'md3e', 'miuix']) {
     const plain = theme.getThemePalette(style, false)
     const artwork = theme.getThemePalette(style, true)
     for (const [name, value] of Object.entries(plain)) {
@@ -159,8 +183,8 @@ test('translucent, MD3E and MIUIx expose distinct readable palettes and shape to
     assert.notEqual(artwork['c-panel'], plain['c-panel'])
     assert.match(artwork['c-panel'], /^rgba\(/)
     assert.match(artwork['c-popover'], /^rgba\(/)
-    // MD3E 官方角色满足 WCAG AA；MIUIx 保留上游白字 + HyperOS 蓝的原始配对（约 4.0:1）。
-    assert.ok(contrast(plain['c-primary'], plain['c-primary-foreground']) >= (style === 'md3e' ? 4.5 : 3.0), `${style} primary contrast`)
+    // MD3 / MD3E 满足 WCAG AA；MIUIx 保留上游白字 + HyperOS 蓝的原始配对（约 4.0:1）。
+    assert.ok(contrast(plain['c-primary'], plain['c-primary-foreground']) >= (style === 'miuix' ? 3.0 : 4.5), `${style} primary contrast`)
     assert.ok(contrast(plain['c-font'], plain['c-surface']) >= 4.5, `${style} body contrast`)
     assert.ok(contrast(plain['c-font-label'], plain['c-panel']) >= 4.5, `${style} label contrast`)
     // 颜色变量交给 Uniwind，圆角数值不进入 CSS 变量。
@@ -170,6 +194,7 @@ test('translucent, MD3E and MIUIx expose distinct readable palettes and shape to
     assert.equal(theme.getThemePageColor(style), plain['c-content-background'])
   }
   assert.equal(theme.getThemePageColor('translucent'), '#141414')
+  assert.equal(theme.getThemePageColor('md3'), paperColors.background)
   assert.equal(theme.getThemePageColor('md3e'), md3eSource.MD3E_ROLES.background)
   assert.equal(theme.getThemePageColor('miuix'), '#000000')
 })
@@ -179,15 +204,18 @@ test('third-party theme sources and licenses stay recorded', () => {
   assert.match(notice, /material-color-utilities/)
   assert.match(notice, /react-native-hyper-ui/)
   assert.match(notice, /compose-miuix-ui\/miuix/)
+  assert.match(notice, /react-native-paper/)
   const vendor = path.join(root, 'src/theme/vendor/miuix')
   assert.match(fs.readFileSync(path.join(vendor, 'LICENSE'), 'utf8'), /MIT License/)
   assert.match(fs.readFileSync(path.join(vendor, 'NOTICE.md'), 'utf8'), /HyperOS/)
   assert.match(fs.readFileSync(path.join(vendor, 'SOURCE.md'), 'utf8'), /c4748146a4c32251b34d16564147165eab2e0a10/)
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
   assert.match(pkg.dependencies['@material/material-color-utilities'], /^\^?0\.3\.0$/)
+  assert.match(pkg.dependencies['react-native-paper'], /^\^?5\.15\.5$/)
+  assert.match(pkg.dependencies['react-native-safe-area-context'], /^\^?5\.11\.1$/)
 })
 
-test('theme switcher renders the default 通透 / MD3E / MIUI options and updates the setting', () => {
+test('theme switcher renders the default 默认 / MD3 / MD3E / MIUI options and updates the setting', () => {
   const theme = load('theme/index.ts')
   const updates = []
   let activeStyle = 'translucent'
@@ -213,22 +241,38 @@ test('theme switcher renders the default 通透 / MD3E / MIUI options and update
   assert.equal(tip.props.children, 'setting_basic_theme_style_tip')
   assert.equal(group.props.accessibilityRole, 'tablist')
   let buttons = Array.from(group.props.children)
-  assert.equal(buttons.length, 3)
+  assert.equal(buttons.length, 4)
   assert.deepEqual(
     buttons.map(button => button.props.accessibilityLabel),
-    ['setting_basic_theme_style_translucent', 'setting_basic_theme_style_md3e', 'setting_basic_theme_style_miuix'],
+    [
+      'setting_basic_theme_style_default',
+      'setting_basic_theme_style_md3',
+      'setting_basic_theme_style_md3e',
+      'setting_basic_theme_style_miuix',
+    ],
   )
-  assert.deepEqual(buttons.map(button => button.props.variant), ['default', 'outline', 'outline'])
+  assert.deepEqual(buttons.map(button => button.props.variant), ['default', 'outline', 'outline', 'outline'])
   assert.equal(buttons[0].props.accessibilityState.selected, true)
   buttons[1].props.onPress()
   buttons[2].props.onPress()
-  assert.deepEqual(JSON.parse(JSON.stringify(updates)), [{ 'theme.style': 'md3e' }, { 'theme.style': 'miuix' }])
+  buttons[3].props.onPress()
+  assert.deepEqual(JSON.parse(JSON.stringify(updates)), [
+    { 'theme.style': 'md3' },
+    { 'theme.style': 'md3e' },
+    { 'theme.style': 'miuix' },
+  ])
+
+  activeStyle = 'md3'
+  tree = render()
+  buttons = Array.from(tree.props.children[1].props.children)
+  assert.deepEqual(buttons.map(button => button.props.variant), ['outline', 'default', 'outline', 'outline'])
+  assert.equal(buttons[1].props.accessibilityState.selected, true)
 
   activeStyle = 'miuix'
   tree = render()
   buttons = Array.from(tree.props.children[1].props.children)
-  assert.deepEqual(buttons.map(button => button.props.variant), ['outline', 'outline', 'default'])
-  assert.equal(buttons[2].props.accessibilityState.selected, true)
+  assert.deepEqual(buttons.map(button => button.props.variant), ['outline', 'outline', 'outline', 'default'])
+  assert.equal(buttons[3].props.accessibilityState.selected, true)
 
   const basic = fs.readFileSync(path.join(root, 'src/screens/Home/Views/Setting/settings/Basic/index.tsx'), 'utf8')
   assert.match(basic, /import ThemeStyle from '\.\/ThemeStyle'/)
@@ -239,18 +283,23 @@ test('theme switcher strings exist in every supported language', () => {
   const keys = [
     'setting_basic_theme_style',
     'setting_basic_theme_style_tip',
-    'setting_basic_theme_style_translucent',
+    'setting_basic_theme_style_default',
+    'setting_basic_theme_style_md3',
     'setting_basic_theme_style_md3e',
     'setting_basic_theme_style_miuix',
   ]
   for (const locale of ['zh-cn', 'zh-tw', 'en-us']) {
     const messages = JSON.parse(fs.readFileSync(path.join(root, `src/lang/${locale}.json`), 'utf8'))
     for (const key of keys) assert.equal(typeof messages[key], 'string', `${locale}: ${key}`)
+    assert.equal(messages['setting_basic_theme_style_md3'], 'MD3')
     assert.equal(messages['setting_basic_theme_style_md3e'], 'MD3E')
     assert.equal(messages['setting_basic_theme_style_miuix'], 'MIUI')
+    assert.equal(messages['setting_basic_theme_style_translucent'], undefined, '通透 label was renamed')
   }
   const zh = JSON.parse(fs.readFileSync(path.join(root, 'src/lang/zh-cn.json'), 'utf8'))
-  assert.equal(zh['setting_basic_theme_style_translucent'], '通透')
+  assert.equal(zh['setting_basic_theme_style_default'], '默认')
+  const en = JSON.parse(fs.readFileSync(path.join(root, 'src/lang/en-us.json'), 'utf8'))
+  assert.equal(en['setting_basic_theme_style_default'], 'Default')
 })
 
 test('cards and popovers consume the active theme radius tokens', () => {

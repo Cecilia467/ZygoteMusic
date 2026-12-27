@@ -20,6 +20,10 @@ MD3E colours are generated at runtime with material-color-utilities
 (https://github.com/material-foundation/material-color-utilities), Copyright 2021 Google LLC (Apache-2.0),
 using SchemeExpressive with the Material 3 baseline seed. MD3E shape steps follow Material 3 Expressive tokens.
 
+The MD3 style uses react-native-paper (https://github.com/callstack/react-native-paper, MIT,
+Copyright (c) 2019 Th3rd Wave) for its MD3DarkTheme colours, elevation and roundness, and wraps the app in
+PaperProvider with react-native-safe-area-context (MIT, Copyright (c) 2019 Th3rd Wave).
+
 Launcher artwork adapted from Lucide HalfNote (ISC License).
 Copyright (c) 2026 Lucide Icons and Contributors
 

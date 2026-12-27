@@ -10,7 +10,8 @@ import { getThemePalette, THEME_STYLES, type ThemeStyle as ThemeStyleId } from '
 import SubTitle from '../../components/SubTitle'
 
 const LABEL_KEYS = {
-  translucent: 'setting_basic_theme_style_translucent',
+  translucent: 'setting_basic_theme_style_default',
+  md3: 'setting_basic_theme_style_md3',
   md3e: 'setting_basic_theme_style_md3e',
   miuix: 'setting_basic_theme_style_miuix',
 } as const satisfies Record<ThemeStyleId, string>

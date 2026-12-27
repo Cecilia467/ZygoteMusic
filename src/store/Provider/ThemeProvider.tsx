@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { ScopedVariables } from 'uniwind'
 import { cssVariables, getThemePalette } from '@/theme'
+import { getPaperTheme, PaperProvider } from '../../theme/paper'
 import { useBgPic } from '../common/hook'
 import { useSettingValue } from '../setting/hook'
 import { ThemeContext } from '../theme/state'
@@ -10,6 +11,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   const style = useSettingValue('theme.style')
   const palette = getThemePalette(style, Boolean(artwork))
   const variables = cssVariables(palette)
+  const paperTheme = getPaperTheme(style, palette)
   // Portalled UI (react-native-web Modal → Dialog / Alert / Menu / Popup) is
   // appended to <body>, outside the per-screen ScopedVariables wrapper. Without
   // a document-level copy of the palette those dialogs resolve `var(--c-popover)`
@@ -22,8 +24,10 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
     for (const [name, value] of Object.entries(variables)) rootStyle.setProperty(name, value)
   }, [variables])
   return (
-    <ThemeContext.Provider value={palette}>
-      <ScopedVariables variables={variables}>{children}</ScopedVariables>
-    </ThemeContext.Provider>
+    <PaperProvider theme={paperTheme}>
+      <ThemeContext.Provider value={palette}>
+        <ScopedVariables variables={variables}>{children}</ScopedVariables>
+      </ThemeContext.Provider>
+    </PaperProvider>
   )
 }

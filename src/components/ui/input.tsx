@@ -47,7 +47,7 @@ export function Input({ ref, variant, className, style, size, clearBtn, clearBut
         !props.multiline && 'h-10', variant !== 'inline' && 'border border-border bg-input focus:border-foreground',
         clearBtn && 'flex-1', props.editable === false && 'opacity-50', className)}
       style={[
-        { fontFamily, borderRadius: variant !== 'inline' ? theme['r-control'] : undefined, ...(size != null && { fontSize: setSpText(size) }) },
+        { fontFamily, borderRadius: variant !== 'inline' ? theme['r-input'] : undefined, ...(size != null && { fontSize: setSpText(size) }) },
         style,
       ]}
     />

@@ -93,7 +93,7 @@ function loadInput() {
         case 'react-native':
           return { TextInput: 'TextInput', View: 'View' }
         case '@/store/theme/hook':
-          return { useTheme: () => ({ 'c-font-label': '#aaaaaa', 'c-track': '#ffffff' }) }
+          return { useTheme: () => ({ 'c-font-label': '#aaaaaa', 'c-track': '#ffffff', 'r-input': 4 }) }
         case '@/theme/fontFamily':
           return { useFontFamily: () => 'sans-serif' }
         case '@/utils/pixelRatio':
@@ -172,5 +172,6 @@ test('Text and Input opt out of native font scaling while explicit sizes still h
 
   const defaultInput = Input({ placeholder: 'search' })
   assert.equal(defaultInput.props.allowFontScaling, false)
+  assert.equal(defaultInput.props.style[0].borderRadius, 4, 'inputs use the r-input theme token')
   assert.equal(Input({ allowFontScaling: true }).props.allowFontScaling, true)
 })

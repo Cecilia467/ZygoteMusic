@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 const ts = require('typescript')
+const paperTheme = require('./fixtures/paper-theme.cjs')
 
 function load(file, imports, events) {
   const cache = new Map()
@@ -30,6 +31,7 @@ function load(file, imports, events) {
       global: { state_event: events },
       require: name => {
         if (Object.hasOwn(imports, name)) return imports[name]
+        if (name === 'react-native-paper') return paperTheme
         if (name.startsWith('@/')) return undefined
         if (name.startsWith('.')) {
           const relative = resolveRelative(name)
@@ -128,30 +130,37 @@ test('theme provider switches native and Uniwind colors together without remount
   })
   const children = {}
   const render = () => {
-    const root = Provider({ children })
+    const paperRoot = Provider({ children })
+    assert.equal(paperRoot.type, 'PaperProvider')
+    assert.ok(paperRoot.props.theme, 'PaperProvider receives a theme')
+    const root = paperRoot.props.children
     const scope = root.props.children
     assert.equal(scope.props.children, children)
     assert.equal(scope.key, null)
     const expected = palette.getThemePalette(style, Boolean(pic))
     assert.equal(root.props.value, expected)
     assert.deepEqual(scope.props.variables, palette.cssVariables(expected))
-    return scope.props.variables
+    return { variables: scope.props.variables, paperTheme: paperRoot.props.theme }
   }
-  const fallback = render()
+  const fallback = render().variables
   pic = 'one.jpg'
-  const artwork = render()
+  const artwork = render().variables
   pic = 'two.jpg'
-  assert.equal(render(), artwork)
+  assert.equal(render().variables, artwork)
+  style = 'md3'
+  const md3Artwork = render()
+  assert.equal(md3Artwork.paperTheme, paperTheme.MD3DarkTheme, 'MD3 uses Paper MD3DarkTheme directly')
+  assert.equal(md3Artwork.variables['--c-primary'], palette.getThemePalette('md3', true)['c-primary'])
   style = 'md3e'
-  const md3eArtwork = render()
+  const md3eArtwork = render().variables
   assert.equal(md3eArtwork['--c-primary'], palette.getThemePalette('md3e', true)['c-primary'])
   style = 'miuix'
-  const miuixArtwork = render()
+  const miuixArtwork = render().variables
   assert.equal(miuixArtwork['--c-primary'], '#277AF7')
   style = 'translucent'
-  assert.equal(render(), artwork)
+  assert.equal(render().variables, artwork)
   pic = null
-  assert.equal(render(), fallback)
+  assert.equal(render().variables, fallback)
 })
 
 test('wallpaper pauses on covered pages and open overlays, then resumes the paused phase', () => {

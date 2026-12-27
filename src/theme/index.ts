@@ -1,4 +1,5 @@
 import { MD3E_ROLES, MD3E_SHAPE } from './md3e'
+import { MD3DarkTheme, PAPER_SHAPE } from './paper'
 import { darkColors as miuixDark, radius as miuixRadius } from './vendor/miuix/tokens'
 import { hyperosWallpaperTokens } from './vendor/miuix/wallpaper'
 
@@ -8,15 +9,23 @@ const foreground = '#f4f4f4'
 const normalLine = 'rgba(255, 255, 255, 0.32)'
 const scrim = 'rgba(0, 0, 0, 0.82)'
 
-export const THEME_STYLES = ['translucent', 'md3e', 'miuix'] as const
+export const THEME_STYLES = ['translucent', 'md3', 'md3e', 'miuix'] as const
 export type ThemeStyle = typeof THEME_STYLES[number]
 export const DEFAULT_THEME_STYLE: ThemeStyle = 'translucent'
 
-const rgba = (hex: string, alpha: number) => {
-  const value = hex.replace('#', '')
-  const red = parseInt(value.slice(0, 2), 16)
-  const green = parseInt(value.slice(2, 4), 16)
-  const blue = parseInt(value.slice(4, 6), 16)
+const rgba = (color: string, alpha: number) => {
+  let red = 0
+  let green = 0
+  let blue = 0
+  if (color.startsWith('#')) {
+    const value = color.replace('#', '')
+    red = parseInt(value.slice(0, 2), 16)
+    green = parseInt(value.slice(2, 4), 16)
+    blue = parseInt(value.slice(4, 6), 16)
+  } else {
+    const channels = color.match(/rgba?\(([^)]+)\)/)?.[1].split(',').map(Number) ?? [0, 0, 0]
+    ;[red, green, blue] = channels
+  }
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`
 }
 
@@ -49,11 +58,42 @@ function createTranslucentPalette(artwork: boolean) {
     // 通透风格保持直角，让封面与描边成为唯一视觉语言。
     'r-card': 0,
     'r-control': 0,
+    'r-input': 0,
     'r-popover': 0,
   }
 }
 
 export type ThemePalette = ReturnType<typeof createTranslucentPalette>
+
+// MD3：直接使用 react-native-paper 的 MD3DarkTheme 颜色与 elevation；
+// 圆角按 Paper 自身的 roundness 倍率推导（Card 3×、Button 5×、Input 1×、Dialog 7×）。
+function createMd3Palette(artwork: boolean): ThemePalette {
+  const colors = MD3DarkTheme.colors
+  const elevation = colors.elevation
+  return {
+    'c-content-background': colors.background,
+    'c-popover': artwork ? rgba(elevation.level5, 0.96) : elevation.level3,
+    'c-panel': artwork ? rgba(elevation.level1, 0.78) : elevation.level1,
+    'c-surface': artwork ? rgba(elevation.level2, 0.86) : elevation.level2,
+    'c-overlay': rgba(colors.scrim, artwork ? 0.55 : 0.48),
+    'c-drawer-overlay': rgba(colors.scrim, artwork ? 0.62 : 0.56),
+    'c-font': colors.onSurface,
+    'c-font-label': colors.onSurfaceVariant,
+    'c-border-background': artwork ? rgba(colors.outline, 0.65) : colors.outline,
+    'c-divider': rgba(colors.outlineVariant, artwork ? 0.72 : 0.85),
+    'c-primary': colors.primary,
+    'c-primary-foreground': colors.onPrimary,
+    'c-primary-border': colors.primary,
+    'c-secondary-border': colors.secondary,
+    'c-selected': artwork ? rgba(colors.secondaryContainer, 0.72) : colors.secondaryContainer,
+    'c-selected-border': colors.primary,
+    'c-track': rgba(colors.primary, artwork ? 0.40 : 0.32),
+    'r-card': PAPER_SHAPE.card,
+    'r-control': PAPER_SHAPE.control,
+    'r-input': PAPER_SHAPE.input,
+    'r-popover': PAPER_SHAPE.popover,
+  }
+}
 
 // MD3E：颜色由 Google material-color-utilities 的 SchemeExpressive 生成（见 md3e.ts），
 // 不再手写十六进制值；这里只把官方角色映射到应用的语义令牌，并为动态封面派生半透明表面。
@@ -79,6 +119,7 @@ function createMd3ePalette(artwork: boolean): ThemePalette {
     'c-track': rgba(roles.primary, artwork ? 0.40 : 0.32),
     'r-card': MD3E_SHAPE.card,
     'r-control': MD3E_SHAPE.control,
+    'r-input': 16,
     'r-popover': MD3E_SHAPE.popover,
   }
 }
@@ -108,6 +149,7 @@ function createMiuixPalette(artwork: boolean): ThemePalette {
     'c-track': colors.sliderBackground,
     'r-card': miuixRadius.component,
     'r-control': miuixRadius.component,
+    'r-input': miuixRadius.component,
     'r-popover': miuixRadius.bottomSheet,
   }
 }
@@ -117,6 +159,7 @@ export const artworkColors = createTranslucentPalette(true)
 
 const palettes: Record<ThemeStyle, { plain: ThemePalette, artwork: ThemePalette }> = {
   translucent: { plain: colors, artwork: artworkColors },
+  md3: { plain: createMd3Palette(false), artwork: createMd3Palette(true) },
   md3e: { plain: createMd3ePalette(false), artwork: createMd3ePalette(true) },
   miuix: { plain: createMiuixPalette(false), artwork: createMiuixPalette(true) },
 }

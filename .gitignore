@@ -75,8 +75,7 @@ buck-out/
 *.apk
 *.aab
 *.bak-*
-/.screenshots/
-/WINDOWS-DESKTOP-PORT.local.md
+/dist/
 
 # editor settings
 .vscode/

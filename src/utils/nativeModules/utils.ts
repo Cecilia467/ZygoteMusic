@@ -73,6 +73,19 @@ export interface SystemBarInsets {
   cutoutTop: number
 }
 
+// The UWP shell (desktop + Windows 10 Mobile) exposes the same UtilsModule surface through
+// window.__ZYGOTE_UWP__; its insets are zeros on desktop and ApplicationView.VisibleBounds-based
+// on mobile. Android keeps using the native module; iOS and plain browsers stay null/zero.
+const isUwpHost = () => {
+  try {
+    const host = (globalThis as any).__ZYGOTE_UWP__
+    return !!host && host.platform === 'uwp'
+  } catch {
+    return false
+  }
+}
+const supportsSystemBarInsets = () => Platform.OS == 'android' || isUwpHost()
+
 const sanitizeInset = (value: unknown, fallback = 0) => {
   if (typeof value != 'number' || !Number.isFinite(value)) return fallback
   return Math.max(0, value)
@@ -110,7 +123,7 @@ const publishSystemBarInsets = (value: unknown) => {
 }
 
 export const getSystemBarInsets = async(): Promise<SystemBarInsets | null> => {
-  if (Platform.OS != 'android' || typeof UtilsModule.getSystemBarInsets != 'function') return null
+  if (!supportsSystemBarInsets() || typeof UtilsModule.getSystemBarInsets != 'function') return null
   try {
     return await UtilsModule.getSystemBarInsets() as SystemBarInsets | null
   } catch {
@@ -126,7 +139,7 @@ const refreshSystemBarInsets = () => {
 }
 
 export const subscribeSystemBarInsets = (listener: () => void) => {
-  if (Platform.OS != 'android') return () => {}
+  if (!supportsSystemBarInsets()) return () => {}
   insetSubscribers.add(listener)
   if (insetSubscribers.size == 1) {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
@@ -162,7 +175,7 @@ export const getStatusBarPadding = (insets: SystemBarInsets, alwaysKeepStatusBar
 )
 
 export const setNavigationBarStyle = (darkIcons: boolean) => {
-  if (Platform.OS == 'android') UtilsModule.setNavigationBarStyle(darkIcons)
+  if (Platform.OS == 'android' || isUwpHost()) UtilsModule.setNavigationBarStyle(darkIcons)
 }
 
 export const getWindowSize = async(): Promise<{ width: number, height: number }> => {

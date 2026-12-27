@@ -92,6 +92,14 @@ probe('XMLHttpRequest', () => typeof XMLHttpRequest)
 probe('WebSocket', () => typeof WebSocket)
 probe('indexedDB', () => typeof indexedDB)
 probe('importScripts', () => typeof importScripts)
+// S-05: capabilities inherited from WorkerGlobalScope.prototype (how real
+// Workers expose fetch/importScripts/postMessage) must not be reachable via
+// the prototype chain either.
+probe('protoFetch', () => typeof Object.getPrototypeOf(self).fetch)
+probe('protoImportScripts', () => typeof Object.getPrototypeOf(self).importScripts)
+probe('protoPostMessage', () => typeof Object.getPrototypeOf(self).postMessage)
+probe('workerGlobalScopeFetch', () => typeof WorkerGlobalScope === 'undefined' ? 'undefined' : typeof WorkerGlobalScope.prototype.fetch)
+probe('workerGlobalScopeImportScripts', () => typeof WorkerGlobalScope === 'undefined' ? 'undefined' : typeof WorkerGlobalScope.prototype.importScripts)
 probe('selfLx', () => typeof self.lx)
 probe('gtLx', () => typeof globalThis.lx)
 probe('bareLx', () => typeof lx)

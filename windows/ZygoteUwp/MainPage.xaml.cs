@@ -81,6 +81,7 @@ namespace ZygoteUwp
                 _uiDispatcher = Window.Current.CoreWindow.Dispatcher;
                 _appView = ApplicationView.GetForCurrentView();
                 _bridge = new BridgeHost(SendToWebAsync, msg => BridgeHost.AppendLog(msg));
+                App.CurrentBridge = _bridge;
                 WireEvents();
                 if (!BridgeHost.IsMobile)
                 {

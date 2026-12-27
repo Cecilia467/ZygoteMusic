@@ -23,6 +23,7 @@ import {
 } from '../shims/navigation/core.ts'
 import { BackDispatcher } from '../shims/navigation/back.ts'
 import { ComponentRegistry } from '../shims/navigation/registry.ts'
+import { handleEscapeKey, isBackMessage, isTrustedBackMessage } from '../shims/navigation/back-message.ts'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -883,4 +884,164 @@ test('ComponentRegistry tolerates module objects, class components and directly 
 test('ComponentRegistry rejects non-function providers', () => {
   const registry = new ComponentRegistry()
   assert.throws(() => registry.register('Bad', null), /must be a function/)
+})
+
+// ---------------------------------------------------------------------------
+// Transition races (audit S-17)
+// ---------------------------------------------------------------------------
+
+test('push then immediate pop: the exiting screen never emits componentDidAppear (audit S-17)', async () => {
+  const core = createCore()
+  const events = track(core)
+  try {
+    const homeId = await rootWithHome(core)
+    // Push a screen, then immediately pop it while its enter animation/timer is
+    // still pending.
+    const pushPromise = core.push(homeId, { component: { name: 'PlayDetail', options: PLAY_DETAIL_OPTIONS } })
+    const popPromise = core.popTop()
+    const pushedId = await pushPromise
+    const revealed = await popPromise
+    await sleep(40)
+    assert.equal(revealed, homeId, 'pop resolves the revealed screen')
+    assert.equal(events.appear.filter((id) => id === pushedId).length, 0, 'the exiting screen must not emit appear')
+    assert.equal(events.appear.filter((id) => id === homeId).length, 2, 'Home appears again when revealed')
+    assert.ok(events.popped.includes(pushedId), 'the screen was popped')
+    assert.deepEqual(ids(core.getSnapshot()), [homeId])
+    assert.equal(core.getSnapshot().stacks[0].screens.length, 1)
+  } finally {
+    core.destroy()
+  }
+})
+
+test('a screen pushed while a pop exit animation is running survives the pop timer (audit S-17)', async () => {
+  const SLOW_POP_OPTIONS = {
+    layout: { componentBackgroundColor: '#101010' },
+    animations: {
+      push: { content: { enter: { translationX: { from: 400, to: 0, duration: 8 } } } },
+      pop: { content: { exit: { translationX: { from: 0, to: 400, duration: 60 } } } },
+    },
+  }
+  const core = createCore()
+  const events = track(core)
+  try {
+    const homeId = await rootWithHome(core)
+    const aId = await core.push(homeId, { component: { name: 'PlayDetail', options: SLOW_POP_OPTIONS } })
+    await sleep(20)
+    // Start popping A (60ms exit animation)...
+    const popPromise = core.popTop()
+    await sleep(15)
+    // ...then push B from another entry point while A is still animating out.
+    const pushBPromise = core.push(homeId, { component: { name: 'Comment', options: COMMENT_OPTIONS } })
+    const bId = await pushBPromise
+    const popResult = await popPromise
+    await sleep(60)
+    assert.equal(popResult, bId, 'pop resolves the screen now on top')
+    // B must still be on the stack (the old timer spliced from the top and removed it).
+    assert.deepEqual(ids(core.getSnapshot()), [homeId, bId])
+    assert.equal(events.popped.filter((id) => id === aId).length, 1, 'A was popped exactly once')
+    assert.equal(events.popped.includes(bId), false, 'B was not removed by the pending pop timer')
+    assert.equal(events.appear.filter((id) => id === bId).length, 1, 'B emits appear once (its own enter)')
+    assert.equal(events.appear.filter((id) => id === aId).length, 1, 'A appeared once when it was pushed, not again on exit')
+    // B is a normal active screen afterwards.
+    const bScreen = core.getSnapshot().stacks[0].screens.find((s) => s.componentId === bId)
+    assert.equal(bScreen.status, 'active')
+    // Popping B afterwards works normally.
+    assert.equal(await core.popTop(), homeId)
+    await sleep(20)
+    assert.deepEqual(ids(core.getSnapshot()), [homeId])
+  } finally {
+    core.destroy()
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Back message trust + Escape handling (audit S-18 / S-24)
+// ---------------------------------------------------------------------------
+
+test('back messages from iframes / other windows / foreign origins are rejected (audit S-18)', () => {
+  const win = { location: { origin: 'ms-appx-web://microsoft.example' } }
+  // Same-window message: accepted (real app origin or opaque "null" origin).
+  assert.equal(isTrustedBackMessage({ source: win, origin: 'ms-appx-web://microsoft.example' }, win), true)
+  assert.equal(isTrustedBackMessage({ source: win, origin: 'null' }, win), true)
+  assert.equal(isTrustedBackMessage({ source: win, origin: '' }, win), true)
+  // An iframe's contentWindow is a different object even for same-origin frames.
+  assert.equal(isTrustedBackMessage({ source: {}, origin: 'ms-appx-web://microsoft.example' }, win), false)
+  assert.equal(isTrustedBackMessage({ source: null, origin: 'ms-appx-web://microsoft.example' }, win), false)
+  assert.equal(isTrustedBackMessage({ source: undefined, origin: 'ms-appx-web://microsoft.example' }, win), false)
+  // Same source object but a foreign origin is still rejected.
+  assert.equal(isTrustedBackMessage({ source: win, origin: 'https://evil.example' }, win), false)
+  assert.equal(isTrustedBackMessage(null, win), false)
+  assert.equal(isTrustedBackMessage({ source: win, origin: 'null' }, null), false)
+  // Only the documented back payload shapes are recognised.
+  for (const data of ['back', 'zygote:back', 'goBack', { type: 'back' }, { type: 'zygote:back' }, { type: 'zygote:nav', action: 'back' }, { type: 'zygote:nav', action: 'goBack' }]) {
+    assert.equal(isBackMessage(data), true, JSON.stringify(data))
+  }
+  for (const data of [null, undefined, '', 'other', { type: 'other' }, { type: 'zygote:nav', action: 'push' }, 42]) {
+    assert.equal(isBackMessage(data), false, JSON.stringify(data))
+  }
+})
+
+test('Escape: BackHandler listeners get first refusal; the root page leaves Escape un-prevented (audit S-24)', () => {
+  const key = (extra = {}) => ({
+    key: 'Escape',
+    keyCode: 27,
+    defaultPrevented: false,
+    prevented: 0,
+    preventDefault() { this.prevented++ },
+    ...extra,
+  })
+  const state = { dispatched: 0, goBacks: 0, handlerResult: false, layer: false }
+  const ctx = () => ({
+    dispatchBackHandler: () => { state.dispatched++; return state.handlerResult },
+    hasNavLayer: () => state.layer,
+    goBackWithoutDispatch: () => { state.goBacks++ },
+  })
+  const reset = () => { state.dispatched = 0; state.goBacks = 0 }
+
+  // 1) Root page: Home's listener is registered but declines, no nav layer.
+  //    Escape must NOT be preventDefault-ed and goBack is not called.
+  let event = key()
+  assert.equal(handleEscapeKey(event, ctx()), false)
+  assert.equal(event.prevented, 0, 'root Escape reaches the host WebView')
+  assert.equal(state.dispatched, 1)
+  assert.equal(state.goBacks, 0)
+
+  // 2) Drawer open / Home sub-page: a BackHandler listener consumes the press.
+  //    preventDefault happens; the listener ran exactly once and no pop is issued.
+  reset()
+  state.handlerResult = true
+  event = key()
+  assert.equal(handleEscapeKey(event, ctx()), true)
+  assert.equal(event.prevented, 1)
+  assert.equal(state.dispatched, 1)
+  assert.equal(state.goBacks, 0)
+
+  // 3) Modal / overlay / stack pop: listeners decline, the nav layer handles it.
+  //    preventDefault + goBack WITHOUT dispatching BackHandler listeners again.
+  reset()
+  state.handlerResult = false
+  state.layer = true
+  event = key()
+  assert.equal(handleEscapeKey(event, ctx()), true)
+  assert.equal(event.prevented, 1)
+  assert.equal(state.dispatched, 1, 'listeners are dispatched at most once per key press')
+  assert.equal(state.goBacks, 1)
+
+  // 4) Legacy keyCode-only events (EdgeHTML "Esc") are recognised.
+  reset()
+  state.layer = false
+  event = key({ key: 'Esc', keyCode: 27 })
+  assert.equal(handleEscapeKey(event, ctx()), false)
+  assert.equal(event.prevented, 0)
+
+  // 5) Other keys and already-prevented events are ignored completely.
+  reset()
+  event = key({ key: 'Enter', keyCode: 13 })
+  assert.equal(handleEscapeKey(event, ctx()), false)
+  assert.equal(state.dispatched, 0)
+  assert.equal(event.prevented, 0)
+  event = key({ defaultPrevented: true })
+  assert.equal(handleEscapeKey(event, ctx()), false)
+  assert.equal(event.prevented, 0)
+  assert.equal(state.dispatched, 0)
 })

@@ -52,12 +52,15 @@ export default forwardRef<ListNameEditType, {}>((props, ref) => {
   const alertRef = useRef<ConfirmAlertType>(null)
   const nameInputRef = useRef<NameInputType>(null)
   const [position, setPosition] = useState(0)
+  // 同步记录当前模式/位置，避免 visible 已为 true 时 handleShow 读到旧的 position 闭包
+  const positionRef = useRef(0)
   const selectedListInfo = useRef<LX.List.UserListInfo>(initSelectInfo as LX.List.UserListInfo)
   const [visible, setVisible] = useState(false)
 
   const handleShow = () => {
     alertRef.current?.setVisible(true)
-    const name = position == -1 ? '' : (selectedListInfo.current.name ?? '')
+    // positionRef == -1 是重命名（预填当前列表名）；>= 0 是新建列表（始终为空，不能带入上次重命名的列表名）
+    const name = positionRef.current == -1 ? (selectedListInfo.current.name ?? '') : ''
     requestAnimationFrame(() => {
       nameInputRef.current?.setName(name)
       setTimeout(() => {
@@ -67,6 +70,7 @@ export default forwardRef<ListNameEditType, {}>((props, ref) => {
   }
   useImperativeHandle(ref, () => ({
     showCreate(position) {
+      positionRef.current = position
       setPosition(position)
       if (visible) handleShow()
       else {
@@ -77,6 +81,7 @@ export default forwardRef<ListNameEditType, {}>((props, ref) => {
       }
     },
     show(listInfo) {
+      positionRef.current = -1
       setPosition(-1)
       selectedListInfo.current = listInfo
       if (visible) handleShow()
@@ -93,7 +98,7 @@ export default forwardRef<ListNameEditType, {}>((props, ref) => {
     let name = nameInputRef.current?.getText() ?? ''
     if (!name.length) return
     if (name.length > 100) name = name.substring(0, 100)
-    if (position == -1) {
+    if (positionRef.current == -1) {
       void updateUserList([{ ...selectedListInfo.current, name }])
     } else {
       void (listState.userList.some(l => l.name == name) ? confirmDialog({
@@ -102,7 +107,7 @@ export default forwardRef<ListNameEditType, {}>((props, ref) => {
       }) : Promise.resolve(true)).then(confirmed => {
         if (!confirmed) return
         const now = Date.now()
-        void createUserList(position, [{ id: `userlist_${now}`, name, locationUpdateTime: now }])
+        void createUserList(positionRef.current, [{ id: `userlist_${now}`, name, locationUpdateTime: now }])
       })
     }
     alertRef.current?.setVisible(false)

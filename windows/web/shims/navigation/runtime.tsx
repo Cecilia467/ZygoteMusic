@@ -45,6 +45,7 @@ import {
 } from './core'
 import { ComponentRegistry } from './registry'
 import { BackDispatcher } from './back'
+import { handleEscapeKey, isBackMessage, isTrustedBackMessage } from './back-message.ts'
 
 // -----------------------------------------------------------------------------
 // Singletons
@@ -263,9 +264,9 @@ export interface GoBackResult {
 }
 
 /** Internal: returns which layer consumed the back press. */
-async function goBackInternal(): Promise<GoBackResult> {
+async function goBackInternal(options?: { skipBackHandler?: boolean }): Promise<GoBackResult> {
   // 1. BackHandler listeners (AlertDialog closes itself, Home goes to parent page)
-  if (backDispatcher.dispatch()) return { handled: true, action: 'backHandler' }
+  if (!options?.skipBackHandler && backDispatcher.dispatch()) return { handled: true, action: 'backHandler' }
   // 2. Overlays that did not consume the press themselves (e.g. the licence
   //    agreement overlay) keep the app on screen; back does not silently
   //    dismiss them, matching RNN's separate overlay window behaviour.
@@ -296,7 +297,12 @@ export async function goBack(): Promise<boolean> {
 
 /** Advisory only: goBack()'s boolean result is authoritative. */
 export function canGoBack(): boolean {
-  return core.hasOverlays() || core.hasModals() || core.canPop() || core.hasPendingExit() || backDispatcher.size() > 0
+  // Only navigation layers count. `backDispatcher.size() > 0` used to make this
+  // always true (Home registers a BackHandler on mount, even on the root page
+  // where it returns false), which also made Escape always preventDefault
+  // (audit S-24). BackHandler listeners are consulted by goBack()/Escape
+  // directly; the advisory value must not claim there is a page to go back to.
+  return core.hasOverlays() || core.hasModals() || core.canPop() || core.hasPendingExit()
 }
 
 // -----------------------------------------------------------------------------
@@ -342,30 +348,22 @@ async function handlePopState(): Promise<void> {
   }
 }
 
-function isBackMessage(data: any): boolean {
-  if (data == null) return false
-  if (typeof data === 'string') {
-    return data === 'zygote:back' || data === 'back' || data === 'goBack'
-  }
-  if (typeof data === 'object') {
-    if (data.type === 'zygote:back' || data.type === 'back') return true
-    if (data.type === 'zygote:nav' && (data.action === 'back' || data.action === 'goBack')) return true
-  }
-  return false
-}
-
 function onKeyDown(event: KeyboardEvent): void {
-  if (event.defaultPrevented) return
-  const key = event.key
-  if (key !== 'Escape' && key !== 'Esc' && event.keyCode !== 27) return
-  // Escape closes the top overlay/dialog/screen. Do not prevent default when
-  // there is nothing to go back to, so the host WebView can handle it.
-  if (!canGoBack()) return
-  event.preventDefault()
-  void goBack()
+  // Escape closes an open drawer / AlertDialog / sub-page (BackHandler
+  // listeners, e.g. Home's parent-page handler) or the top overlay/modal/screen.
+  // On the root page nothing consumes it, so the event is left un-prevented for
+  // the host WebView (audit S-24). See back-message.ts.
+  handleEscapeKey(event, {
+    dispatchBackHandler: () => backDispatcher.dispatch(),
+    hasNavLayer: () => canGoBack(),
+    goBackWithoutDispatch: () => { void goBackInternal({ skipBackHandler: true }) },
+  })
 }
 
 function onMessage(event: MessageEvent): void {
+  // Reject messages from iframes / other windows before looking at the payload
+  // (audit S-18). UWP drives back through __ZYGOTE_NAV__.goBack() directly.
+  if (!isTrustedBackMessage(event, window)) return
   if (!isBackMessage(event.data)) return
   void goBack()
 }

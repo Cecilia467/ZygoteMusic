@@ -1,5 +1,5 @@
 import { readMetadata } from '@/utils/localMediaMetadata'
-import { handleImportList } from '@/screens/Home/Views/Setting/settings/Backup/actions'
+import { handleImportLxmcFile } from '@/screens/Home/Views/Setting/settings/Backup/actions'
 import { handleImportLocalFile } from '@/screens/Home/Views/Setting/settings/Basic/UserApiEditModal/action'
 import { type FileType } from '@/utils/fs'
 import { confirmDialog } from '@/utils/tools'
@@ -11,12 +11,11 @@ import { buildLocalMusicInfo, buildLocalMusicInfoByFilePath } from '@/screens/Ho
 
 
 export const handleFileLXMCAction = async(file: FileType) => {
-  if (!(await confirmDialog({
-    title: global.i18n.t('dialog_title_import_list'),
-    message: global.i18n.t('deep_link_file_lxmc_confirm_tip', { name: file.name }),
-  }))) return
-
-  handleImportList(file.path)
+  // The file type decides the flow: an "all data" backup restores lists +
+  // settings + custom sources; list backups use the list import flow; each
+  // flow shows its own overwrite confirmation. Read/parse/apply failures are
+  // thrown so the caller can show an error dialog.
+  await handleImportLxmcFile(file.path, file.name)
 }
 
 export const handleFileMusicAction = async(file: FileType) => {

@@ -206,6 +206,14 @@ try {
         assert.equal(p[key], 'undefined', `${key} should be undefined in a worker, got ${p[key]}`)
       }
     })
+    check('prototype-chain capabilities are unreachable (S-05)', () => {
+      // On a WebAssembly host the user script runs inside QuickJS, which has no
+      // host WorkerGlobalScope at all. The eval fallback scrubs the prototype
+      // chain (covered by user-api-fallback.test.mjs).
+      for (const key of ['protoFetch', 'protoImportScripts', 'protoPostMessage', 'workerGlobalScopeFetch', 'workerGlobalScopeImportScripts']) {
+        assert.equal(p[key], 'undefined', `${key} should be undefined, got ${p[key]}`)
+      }
+    })
     check('lx is reachable via self, globalThis and bare identifier', () => {
       assert.equal(p.selfLx, 'object')
       assert.equal(p.gtLx, 'object')
@@ -238,20 +246,37 @@ try {
     const p = r.probes
     check('transport is iframe', () => assert.equal(r.transport, 'iframe'))
     check('opaque origin: app DOM, app globals and localStorage are unreachable', () => {
-      assert.equal(p.parentDocument.startsWith('THREW:'), true, 'parent.document should throw: ' + p.parentDocument)
       // The lockdown shadows localStorage with an inert undefined property before the preload runs, so it is not even readable.
       assert.equal(p.localStorage, 'undefined')
-      // Cross-origin WindowProxy: every named property read on `parent` throws SecurityError.
-      assert.equal(p.parentLx.startsWith('THREW:'), true, 'parent.lx should throw: ' + p.parentLx)
-      assert.equal(p.parentRuntime.startsWith('THREW:'), true, 'parent.__ZYGOTE_USER_API_RUNTIME__ should throw: ' + p.parentRuntime)
-      assert.equal(p.parentEmit.startsWith('THREW:'), true, 'parent.__ZYGOTE_EMIT_API_ACTION__ should throw: ' + p.parentEmit)
+      if (p.parent === 'undefined') {
+        // WebAssembly host: the iframe fallback runs the QuickJS engine, so the
+        // interpreter realm has no DOM, no parent and no WindowProxy at all.
+        assert.equal(p.parentDocument, 'undefined')
+        assert.equal(p.parentLx, 'undefined')
+        assert.equal(p.parentRuntime, 'undefined')
+        assert.equal(p.parentEmit, 'undefined')
+      } else {
+        assert.equal(p.parentDocument.startsWith('THREW:'), true, 'parent.document should throw: ' + p.parentDocument)
+        // Cross-origin WindowProxy: every named property read on `parent` throws SecurityError.
+        assert.equal(p.parentLx.startsWith('THREW:'), true, 'parent.lx should throw: ' + p.parentLx)
+        assert.equal(p.parentRuntime.startsWith('THREW:'), true, 'parent.__ZYGOTE_USER_API_RUNTIME__ should throw: ' + p.parentRuntime)
+        assert.equal(p.parentEmit.startsWith('THREW:'), true, 'parent.__ZYGOTE_EMIT_API_ACTION__ should throw: ' + p.parentEmit)
+      }
     })
-    check('globalThis hides the DOM even though the fallback iframe owns a throwaway document', () => {
+    check('globalThis hides the DOM; legacy eval iframe only owns a throwaway document', () => {
       assert.equal(p.gtDocument, 'undefined')
       assert.equal(p.gtLocalStorage, 'undefined')
-      // Documented fallback limitation: bare `document` is the iframe's own empty DOM, never the app DOM.
-      assert.equal(p.document, 'object')
-      assert.equal(p.window, 'object')
+      if (p.parent === 'undefined') {
+        // QuickJS engine (WebAssembly host): no DOM in the interpreter realm.
+        assert.equal(p.document, 'undefined')
+        assert.equal(p.window, 'undefined')
+      } else {
+        // Documented limitation of the EdgeHTML-15 eval fallback: bare
+        // `document` is the iframe's own empty DOM (network blocked by CSP),
+        // never the app DOM.
+        assert.equal(p.document, 'object')
+        assert.equal(p.window, 'object')
+      }
     })
     check('network APIs are removed', () => {
       for (const key of ['fetch', 'XMLHttpRequest', 'WebSocket', 'indexedDB', 'importScripts']) assert.equal(p[key], 'undefined', `${key} should be undefined, got ${p[key]}`)

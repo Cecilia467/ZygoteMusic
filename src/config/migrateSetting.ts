@@ -16,8 +16,9 @@ export default (setting: any): Partial<LX.AppSetting> => {
     setting['player.isShowLyricRoma'] = setting.player?.isShowLyricRoma
     setting['player.isShowNotificationImage'] = setting.player?.isShowNotificationImage
     setting['player.isS2t'] = setting.player?.isS2t
-    setting['playDetail.portrait.style.lrcFontSize'] = setting.player?.portrait?.style?.lrcFontSize
-    setting['playDetail.landscape.style.lrcFontSize'] = setting.player?.landscape?.style?.lrcFontSize
+    // 播放页歌词字号现在的键名是 vertical/horizontal，旧版的 portrait/landscape 不再被读取
+    setting['playDetail.vertical.style.lrcFontSize'] = setting.player?.portrait?.style?.lrcFontSize
+    setting['playDetail.horizontal.style.lrcFontSize'] = setting.player?.landscape?.style?.lrcFontSize
     setting['desktopLyric.enable'] = setting.desktopLyric?.enable
     setting['desktopLyric.isLock'] = setting.desktopLyric?.isLock
     setting['desktopLyric.width'] = setting.desktopLyric?.width

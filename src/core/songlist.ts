@@ -109,8 +109,13 @@ const getListDetailLimit = async(source: LX.OnlineSource, id: string, page: numb
   return musicSdk[source]?.songList.getListDetail(id, sourcePage + 1).then((result: ListDetailInfo) => {
     if (listCache !== cache.get(listKey)) return
     result.list = deduplicationList(result.list.map(m => toNewMusicInfo(m)) as LX.Music.MusicInfoOnline[])
+    const sourceTotalPage = result.limit ? Math.ceil(result.total / result.limit) : 1
+    const pageKey = `sdetail__${source}__${id}__${page}`
     let p = page
     const tempList = listCache.get(tempListKey) as ListDetailInfo['list']
+    // 本次实际请求的音源页编号（先自增再写缓存：拼接 temp 时也要记录正确值，
+    // 否则下一页会重复请求同一个音源页，F-14）
+    sourcePage++
     if (tempList) {
       listCache.delete(tempListKey)
       listCache.set(`sdetail__${source}__${id}__${p}`, {
@@ -124,10 +129,25 @@ const getListDetailLimit = async(source: LX.OnlineSource, id: string, page: numb
       })
       p++
     }
-    sourcePage++
     do {
-      if (result.list.length < LIST_LOAD_LIMIT && sourcePage < Math.ceil(result.total / result.limit)) {
-        listCache.set(tempListKey, result.list.splice(0, LIST_LOAD_LIMIT))
+      if (result.list.length < LIST_LOAD_LIMIT && sourcePage < sourceTotalPage) {
+        const restList = result.list.splice(0, LIST_LOAD_LIMIT)
+        if (p == page) {
+          // 当前音源页的数据不足一页（过滤/去重后常见），而当前请求的页还没有数据：
+          // 直接作为当前页写入缓存并返回，否则后面读取 pageKey 得到 undefined.data 抛错（F-14）
+          listCache.set(pageKey, {
+            data: {
+              ...result,
+              list: restList,
+              page,
+              limit: LIST_LOAD_LIMIT,
+            },
+            sourcePage,
+          })
+        } else {
+          // 暂存不足一页的歌曲，等下一次请求时与新的音源页拼接成一整页
+          listCache.set(tempListKey, restList)
+        }
         break
       }
       listCache.set(`sdetail__${source}__${id}__${p}`, {
@@ -141,7 +161,11 @@ const getListDetailLimit = async(source: LX.OnlineSource, id: string, page: numb
       })
       p++
     } while (result.list.length > 0)
-    return (listCache.get(`sdetail__${source}__${id}__${page}`) as DetailPageCache).data
+
+    const pageCache = listCache.get(pageKey) as DetailPageCache | undefined
+    // 兜底：保证被请求的页一定有返回值，避免上层 catch 后把整个列表标记为加载失败
+    if (pageCache) return pageCache.data
+    return { ...result, list: [], page, limit: LIST_LOAD_LIMIT }
   }) ?? Promise.reject(new Error('source not found'))
 }
 

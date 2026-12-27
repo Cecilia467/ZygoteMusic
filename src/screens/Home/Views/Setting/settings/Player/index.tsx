@@ -17,9 +17,10 @@ import MaxCache from './MaxCache'
 
 
 export default memo(() => {
-  // Audio focus/offload, media notifications, Bluetooth lyrics and the native
-  // disk cache are Android-player features; the UWP/web HTMLAudioElement engine
-  // cannot honour them, so don't present dead switches there.
+  // Audio focus/offload, media notifications and Bluetooth lyrics are Android
+  // player features the UWP/web HTMLAudioElement engine cannot honour, so they
+  // stay hidden there. The disk cache IS implemented on UWP (cache:/audio via
+  // the bridge) and Android, so MaxCache is shown on both.
   const isWeb = Platform.OS === 'web'
   return (
     <Section>
@@ -33,7 +34,7 @@ export default memo(() => {
       <IsShowLyricTranslation />
       <IsShowLyricRoma />
       <IsS2T />
-      {!isWeb && <MaxCache />}
+      <MaxCache />
       <PlayHighQuality />
     </Section>
   )

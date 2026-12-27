@@ -285,6 +285,8 @@ const handlePlay = async() => {
     }
   }
   if (seq !== playSeq) return
+  // 初始化未成功时不能继续对未建立的播放器调用 setStop/setResource 等
+  if (!isInitialized()) return
 
   global.lx.isPlayedStop &&= false
   if (global.lx.restorePlayInfo) {
@@ -460,6 +462,30 @@ export const finishCurrentTrack = async() => {
   await advance
 }
 
+/**
+ * 查找已播放历史中与当前歌曲相邻的有效条目，并清理当前播放列表里已删除的失效条目。
+ * 先扫描收集要删除的下标，再按降序统一移除，避免边遍历边 splice 后跳过紧随其后的有效历史。
+ */
+const getPlayedListNeighbor = (direction: 1 | -1, currentListId: string, currentList: Array<{ id: string }>, currentId?: string): LX.Player.PlayMusicInfo | null => {
+  const playedList = playerState.playedList
+  let index = playedList.findIndex(m => m.musicInfo.id === currentId) + direction
+  const removedIndexes: number[] = []
+  let neighbor: LX.Player.PlayMusicInfo | null = null
+  while (index > -1 && index < playedList.length) {
+    const item = playedList[index]
+    if (item.listId == currentListId && !currentList.some(m => m.id === item.musicInfo.id)) {
+      removedIndexes.push(index)
+      index += direction
+      continue
+    }
+    neighbor = item
+    break
+  }
+  // 从后往前删除，保证前面的下标仍然有效
+  removedIndexes.sort((a, b) => b - a).forEach(index => { removePlayedList(index) })
+  return neighbor
+}
+
 export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | null> => {
   if (playerState.tempPlayList.length) { // 如果稍后播放列表存在歌曲则直接播放改列表的歌曲
     const playMusicInfo = playerState.tempPlayList[0]
@@ -480,7 +506,7 @@ export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | n
 
   const playedList = playerState.playedList
   if (playedList.length) { // 移除已播放列表内不存在原列表的歌曲
-    let currentId: string
+    let currentId: string | undefined
     if (playMusicInfo.isTempPlay) {
       const musicInfo = currentList[playInfo.playerPlayIndex]
       if (musicInfo) currentId = musicInfo.id
@@ -488,18 +514,8 @@ export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | n
       currentId = playMusicInfo.musicInfo!.id
     }
     // 从已播放列表移除播放列表已删除的歌曲
-    let index
-    for (index = playedList.findIndex(m => m.musicInfo.id === currentId) + 1; index < playedList.length; index++) {
-      const playMusicInfo = playedList[index]
-      const currentId = playMusicInfo.musicInfo.id
-      if (playMusicInfo.listId == currentListId && !currentList.some(m => m.id === currentId)) {
-        removePlayedList(index)
-        continue
-      }
-      break
-    }
-
-    if (index < playedList.length) return playedList[index]
+    const nextPlayMusicInfo = getPlayedListNeighbor(1, currentListId, currentList, currentId)
+    if (nextPlayMusicInfo) return nextPlayMusicInfo
   }
   // const isCheckFile = findNum > 2 // 针对下载列表，如果超过两次都碰到无效歌曲，则过滤整个列表内的无效歌曲
   let { filteredList, playerIndex } = await filterList({ // 过滤已播放歌曲
@@ -586,7 +602,7 @@ export const playNext = async(isAutoToggle = false): Promise<void> => {
   const playedList = playerState.playedList
 
   if (playedList.length) { // 移除已播放列表内不存在原列表的歌曲
-    let currentId: string
+    let currentId: string | undefined
     if (playMusicInfo.isTempPlay) {
       const musicInfo = currentList[playInfo.playerPlayIndex]
       if (musicInfo) currentId = musicInfo.id
@@ -594,19 +610,9 @@ export const playNext = async(isAutoToggle = false): Promise<void> => {
       currentId = playMusicInfo.musicInfo.id
     }
     // 从已播放列表移除播放列表已删除的歌曲
-    let index
-    for (index = playedList.findIndex(m => m.musicInfo.id === currentId) + 1; index < playedList.length; index++) {
-      const playMusicInfo = playedList[index]
-      const currentId = playMusicInfo.musicInfo.id
-      if (playMusicInfo.listId == currentListId && !currentList.some(m => m.id === currentId)) {
-        removePlayedList(index)
-        continue
-      }
-      break
-    }
-
-    if (index < playedList.length) {
-      await handlePlayNext(playedList[index])
+    const nextPlayMusicInfo = getPlayedListNeighbor(1, currentListId, currentList, currentId)
+    if (nextPlayMusicInfo) {
+      await handlePlayNext(nextPlayMusicInfo)
       return
     }
   }
@@ -681,7 +687,7 @@ export const playPrev = async(isAutoToggle = false): Promise<void> => {
 
   const playedList = playerState.playedList
   if (playedList.length) {
-    let currentId: string
+    let currentId: string | undefined
     if (playMusicInfo.isTempPlay) {
       const musicInfo = currentList[playInfo.playerPlayIndex]
       if (musicInfo) currentId = musicInfo.id
@@ -689,19 +695,9 @@ export const playPrev = async(isAutoToggle = false): Promise<void> => {
       currentId = playMusicInfo.musicInfo.id
     }
     // 从已播放列表移除播放列表已删除的歌曲
-    let index
-    for (index = playedList.findIndex(m => m.musicInfo.id === currentId) - 1; index > -1; index--) {
-      const playMusicInfo = playedList[index]
-      const currentId = playMusicInfo.musicInfo.id
-      if (playMusicInfo.listId == currentListId && !currentList.some(m => m.id === currentId)) {
-        removePlayedList(index)
-        continue
-      }
-      break
-    }
-
-    if (index > -1) {
-      await handlePlayNext(playedList[index])
+    const prevPlayMusicInfo = getPlayedListNeighbor(-1, currentListId, currentList, currentId)
+    if (prevPlayMusicInfo) {
+      await handlePlayNext(prevPlayMusicInfo)
       return
     }
   }

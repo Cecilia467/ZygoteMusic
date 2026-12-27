@@ -1,5 +1,7 @@
 import { temporaryDirectoryPath, readDir, unlink, extname } from '@/utils/fs'
 import { readPic as _readPic } from 'react-native-local-media-metadata'
+import * as _localMedia from 'react-native-local-media-metadata'
+import type { MusicMetadata } from 'react-native-local-media-metadata'
 export {
   type MusicMetadata,
   type MusicMetadataFull,
@@ -9,6 +11,29 @@ export {
   readLyric,
   writeLyric,
 } from 'react-native-local-media-metadata'
+
+export interface MediaTagsPatch {
+  metadata?: MusicMetadata
+  picturePath?: string
+  lyric?: string
+}
+
+/**
+ * Web/UWP: one whole-file read + atomic rewrite (writeMediaTags in the shim).
+ * Android: the native module has no batch writer, so fall back to the three
+ * individual jaudiotagger-backed calls.
+ */
+export const writeMediaTags = async(filePath: string, patch: MediaTagsPatch): Promise<boolean | undefined> => {
+  const mod: any = _localMedia
+  if (typeof mod.writeMediaTags === 'function') {
+    // Web/UWP shim returns true when tags were embedded, false when it wrote a
+    // sidecar next to the temporary file instead (raw ADTS / unsupported / failed).
+    return await mod.writeMediaTags(filePath, patch)
+  }
+  if (patch.metadata) await mod.writeMetadata(filePath, patch.metadata)
+  if (patch.picturePath) await mod.writePic(filePath, patch.picturePath)
+  if (patch.lyric !== undefined) await mod.writeLyric(filePath, patch.lyric)
+}
 
 let cleared = false
 const picCachePath = temporaryDirectoryPath + '/local-media-metadata'
@@ -78,4 +103,3 @@ export const readPic = async(dirPath: string): Promise<string> => {
 // export const readLyric = async(filePath: string): Promise<string> => {
 //   return LocalMediaModule.readLyric(filePath)
 // }
-

@@ -163,15 +163,30 @@ public class Lyric extends LyricPlayer {
   }
 
   public void showDesktopLyric(Bundle options, Promise promise) {
-    if (isShowLyricView) return;
-    if (lyricEvent == null) lyricEvent = new LyricEvent(reactAppContext);
-    isShowLyricView = true;
-    if (lyricView == null) lyricView = new LyricView(reactAppContext, lyricEvent);
+    // 已经显示时也要让 Promise settle，否则 JS 侧 await 会永久挂起
+    if (isShowLyricView) {
+      promise.resolve(null);
+      return;
+    }
     try {
+      if (lyricEvent == null) lyricEvent = new LyricEvent(reactAppContext);
+      if (lyricView == null) lyricView = new LyricView(reactAppContext, lyricEvent);
+      isShowLyricView = true;
       lyricView.showLyricView(options);
     } catch (Exception e) {
+      // 显示失败必须回滚状态并清理半初始化的悬浮窗，否则后续请求会命中 isShowLyricView 永远挂起
+      isShowLyricView = false;
+      isRunPlayer = false;
+      if (lyricView != null) {
+        try {
+          lyricView.destroy();
+        } catch (Exception destroyError) {
+          Log.w("Lyric", "Failed to clean up lyric view: " + String.valueOf(destroyError.getMessage()));
+        }
+      }
+      lyricView = null;
       promise.reject(e);
-      Log.e("Lyric", e.getMessage());
+      Log.e("Lyric", String.valueOf(e.getMessage()));
       return;
     }
     isRunPlayer = true;
@@ -182,9 +197,14 @@ public class Lyric extends LyricPlayer {
     if (!isShowLyricView) return;
     isShowLyricView = false;
     pausePlayer();
-    if (lyricView != null) {
-      lyricView.destroy();
-      lyricView = null;
+    LyricView view = lyricView;
+    lyricView = null;
+    if (view != null) {
+      try {
+        view.destroy();
+      } catch (Exception e) {
+        Log.w("Lyric", "Failed to destroy lyric view: " + String.valueOf(e.getMessage()));
+      }
     }
   }
 

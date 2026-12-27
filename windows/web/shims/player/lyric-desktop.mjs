@@ -37,10 +37,28 @@
 // in-app lyric view.
 
 import { installDesktopLyricOverlay } from './desktop-lyric-overlay.mjs'
+import { installNativeDesktopLyric } from './native-desktop-lyric.mjs'
+import { installNativeMedia } from './native-media.mjs'
 
+// UWP native integrations (no-ops in browsers / Node tests):
+//   * media: SMTC now-playing card, hardware media keys, extended-execution background playback.
+//   * desktop lyric: on UWP desktop a real always-on-top layered window is driven through the
+//     bridge; mobile and any host where the native window is unavailable keep the in-app overlay.
 try {
-  installDesktopLyricOverlay()
+  installNativeMedia()
 } catch (err) {}
+
+var nativeLyricInstalled = null
+try {
+  nativeLyricInstalled = installNativeDesktopLyric(typeof globalThis !== 'undefined' ? globalThis : undefined, installDesktopLyricOverlay)
+} catch (err) {
+  nativeLyricInstalled = null
+}
+if (!nativeLyricInstalled) {
+  try {
+    installDesktopLyricOverlay()
+  } catch (err) {}
+}
 
 function getGlobalObject() {
   if (typeof globalThis !== 'undefined') return globalThis

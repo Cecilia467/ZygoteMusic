@@ -1,5 +1,6 @@
 package cn.yamakiri.zygote.lyric;
 
+import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -67,14 +68,27 @@ public class LyricModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void showDesktopLyric(ReadableMap data, Promise promise) {
-    if (lyric == null) lyric = new Lyric(reactContext, isShowTranslation, isShowRoma, playbackRate);
-    lyric.showDesktopLyric(Arguments.toBundle(data), promise);
+    try {
+      if (lyric == null) lyric = new Lyric(reactContext, isShowTranslation, isShowRoma, playbackRate);
+      lyric.showDesktopLyric(Arguments.toBundle(data), promise);
+    } catch (Exception e) {
+      // 兜底：任何未预期异常都必须让 JS 侧的 Promise settle，避免调用方永久挂起
+      Log.e("Lyric", "showDesktopLyric failed", e);
+      try {
+        promise.reject(e);
+      } catch (Exception ignored) {}
+    }
   }
 
   @ReactMethod
   public void hideDesktopLyric(Promise promise) {
-    if (lyric != null) lyric.hideDesktopLyric();
-    promise.resolve(null);
+    try {
+      if (lyric != null) lyric.hideDesktopLyric();
+    } catch (Exception e) {
+      Log.e("Lyric", "hideDesktopLyric failed", e);
+    } finally {
+      promise.resolve(null);
+    }
   }
 
   @ReactMethod
@@ -192,17 +206,33 @@ public class LyricModule extends ReactContextBaseJavaModule {
   public void checkOverlayPermission(Promise promise) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(reactContext)) {
       promise.reject(new Exception("Permission denied"));
+      return;
     }
     promise.resolve(null);
   }
 
   @ReactMethod
   public void openOverlayPermissionActivity(Promise promise) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(reactContext)) {
-      Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + reactContext.getApplicationContext().getPackageName()));
-      reactContext.startActivityForResult(intent, 1, null);
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(reactContext)) {
+        Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + reactContext.getPackageName()));
+        // 目标页面属于系统设置，必须作为新任务启动；优先使用当前 Activity，避免从 Application Context
+        // 调 startActivityForResult 触发 AndroidRuntimeException 崩溃
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Activity currentActivity = reactContext.getCurrentActivity();
+        if (currentActivity != null) {
+          currentActivity.startActivity(intent);
+        } else {
+          reactContext.startActivity(intent);
+        }
+      }
+      promise.resolve(null);
+    } catch (Exception e) {
+      Log.e("Lyric", "openOverlayPermissionActivity failed", e);
+      try {
+        promise.reject(e);
+      } catch (Exception ignored) {}
     }
-    promise.resolve(null);
   }
 
 }

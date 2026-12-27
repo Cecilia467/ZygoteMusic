@@ -19,7 +19,7 @@ import {
   writeFile,
 } from '@/utils/fs'
 import { sizeFormate, throttle } from '@/utils/common'
-import { writeLyric, writeMetadata, writePic } from '@/utils/localMediaMetadata'
+import { writeLyric, writeMediaTags, writeMetadata, writePic } from '@/utils/localMediaMetadata'
 import { buildLyrics } from '@/utils/lrcTools'
 import type { I18n } from '@/lang'
 import { toast } from '@/utils/tools'
@@ -208,13 +208,22 @@ const getTaskUrl = async(task: LX.Download.ListItem, isRefresh: boolean) => {
 }
 
 /**
- * 根据链接更新文件扩展名与文件名
+ * 根据链接更新文件扩展名与文件名；若任务已生成保存路径（filePath），同步更新路径。
+ * @returns 扩展名/文件名是否发生变化
  */
 const updateFileInfoByUrl = (task: LX.Download.ListItem, url: string) => {
   const ext = getFileExt(url, task.metadata.quality)
-  if (ext == task.metadata.ext) return
+  if (ext == task.metadata.ext) return false
   task.metadata.ext = ext
   task.metadata.fileName = buildFileName(task.metadata.musicInfo, ext)
+  // 失败重试时刷新链接可能改变扩展名/文件名（如首次无扩展名按音质回退 mp3，刷新后为 flac）。
+  // filePath 必须同步重算，否则 copyFile 仍写到旧文件名，而任务记录、列表显示与
+  // getDownloadFilePath() 都使用新文件名，落盘文件与任务记录错位（F-07）。
+  if (task.metadata.filePath) {
+    const dir = getFileDir(task.metadata.filePath)
+    task.metadata.filePath = dir ? `${dir}/${task.metadata.fileName}` : task.metadata.fileName
+  }
+  return true
 }
 
 /**
@@ -258,48 +267,79 @@ const downloadPic = async(musicInfo: LX.Music.MusicInfoOnline) => {
   }
 }
 
+// 支持把歌词直接嵌入音频标签的容器（Web/UWP 批量写入器与原生写入器共同覆盖的格式）。
+// 其他容器（如 raw ADTS AAC、wma）无法嵌入歌词，需要在成品文件旁写 .lrc 侧车。
+const EMBEDDED_LYRIC_EXTS = ['mp3', 'flac', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'm4b', 'm4r', 'ape']
+
 /**
- * 写入歌曲元数据、封面、歌词
+ * 写入歌曲元数据、封面、歌词。
+ * Web/UWP 使用单次整文件读写的批量写入器 writeMediaTags（一次读 + 一次原子重写），
+ * Android 由包装函数退回原生 writeMetadata/writePic/writeLyric 三次写入。
+ * @returns 歌词是否已交付（已嵌入音频标签，或本次没有需要写入的歌词）；
+ *          false 表示容器不支持嵌入或嵌入失败，调用方需要在成品文件旁补写 .lrc 侧车。
  */
-const embedMeta = async(tempFilePath: string, task: LX.Download.ListItem, lyricInfo: LX.Player.LyricInfo | null) => {
+const embedMeta = async(tempFilePath: string, task: LX.Download.ListItem, lyricInfo: LX.Player.LyricInfo | null): Promise<boolean> => {
   const setting = settingState.setting
   const musicInfo = task.metadata.musicInfo
-
-  await writeMetadata(tempFilePath, {
+  const metadata = {
     name: musicInfo.name,
     singer: musicInfo.singer.replace(/、/g, ';'),
     albumName: musicInfo.meta.albumName,
-  }).catch((err: any) => {
-    log.warn('write metadata failed: ' + (err?.message ?? ''))
-  })
-
-  if (setting['download.isEmbedPic']) {
-    let picPath: string | null = null
-    try {
-      picPath = await downloadPic(musicInfo)
-      if (picPath) {
-        await writePic(tempFilePath, picPath).catch((err: any) => {
-          log.warn('write pic failed: ' + (err?.message ?? ''))
-        })
-      }
-    } catch (err: any) {
-      log.warn('download pic failed: ' + (err?.message ?? ''))
-    } finally {
-      if (picPath) await unlink(picPath).catch(() => {})
-    }
   }
-
+  let lyric: string | undefined
   if (setting['download.isEmbedLyric'] && lyricInfo?.lyric) {
-    const lyric = buildLyrics(
+    const builtLyric = buildLyrics(
       lyricInfo,
       setting['download.isEmbedLyricT'],
       setting['download.isEmbedLyricR'],
     )
-    if (lyric) {
-      await writeLyric(tempFilePath, lyric).catch((err: any) => {
-        log.warn('write lyric failed: ' + (err?.message ?? ''))
-      })
+    if (builtLyric) lyric = builtLyric
+  }
+
+  // 先下载封面（临时文件），再一次性把元数据 + 封面 + 歌词交给写入器；最后清理封面临时文件
+  let picPath: string | null = null
+  try {
+    if (setting['download.isEmbedPic']) {
+      try {
+        picPath = await downloadPic(musicInfo)
+      } catch (err: any) {
+        log.warn('download pic failed: ' + (err?.message ?? ''))
+      }
     }
+    try {
+      const result = (await writeMediaTags(tempFilePath, {
+        metadata,
+        picturePath: picPath ?? undefined,
+        lyric,
+      })) as unknown
+      // 批量写入器（Web/UWP）返回 true=标签/歌词已嵌入；false=容器不支持或写入失败，
+      // 已在临时文件旁写了 .lrc 侧车（由 finally 清理，成品侧车在 copyFile 后补写）。
+      if (typeof result == 'boolean') return result || !lyric
+      // 包装函数未返回结果（旧版包装或 Android 原生三步写入）：按容器是否支持嵌入判断
+      const ext = tempFilePath.split('.').pop()?.toLowerCase() ?? ''
+      return !lyric || EMBEDDED_LYRIC_EXTS.includes(ext)
+    } catch (err: any) {
+      log.warn('write media tags failed: ' + (err?.message ?? ''))
+      if (Platform.OS != 'web') {
+        // Android 原生包装在任一步失败时会中断；退回逐个 best-effort 写入，保留原有容错
+        await writeMetadata(tempFilePath, metadata).catch((e: any) => {
+          log.warn('write metadata failed: ' + (e?.message ?? ''))
+        })
+        if (picPath) {
+          await writePic(tempFilePath, picPath).catch((e: any) => {
+            log.warn('write pic failed: ' + (e?.message ?? ''))
+          })
+        }
+        if (lyric) {
+          await writeLyric(tempFilePath, lyric).catch((e: any) => {
+            log.warn('write lyric failed: ' + (e?.message ?? ''))
+          })
+        }
+      }
+      return !lyric
+    }
+  } finally {
+    if (picPath) await unlink(picPath).catch(() => {})
   }
 }
 
@@ -319,6 +359,11 @@ const handleError = (task: LX.Download.ListItem, err: any) => {
  */
 const startDownload = async(task: LX.Download.ListItem, job: DownloadJob, tempFilePath: string): Promise<void> => {
   return new Promise<void>((resolve, reject) => {
+    // 暂停/移除可能发生在刷新链接或两次重试的间隙，已停止的任务不再发起新的下载（F-08）
+    if (job.stopped) {
+      reject(createDownloadError('DOWNLOAD_STOPPED', 'download stopped'))
+      return
+    }
     let lastTime = Date.now()
     let lastBytes = 0
     const result = downloadFile(task.metadata.url!, tempFilePath, {
@@ -359,23 +404,37 @@ const startDownload = async(task: LX.Download.ListItem, job: DownloadJob, tempFi
  * 下载歌曲到临时文件，失败时重试并刷新链接
  */
 const downloadToTemp = async(task: LX.Download.ListItem, job: DownloadJob, tempFilePath: string) => {
+  let currentTempFilePath = tempFilePath
   let retryNum = 0
   while (true) {
+    // 暂停/移除可能发生在上一轮失败与重试之间，此时不能再发起新一轮下载（F-08）
+    if (job.stopped) throw createDownloadError('DOWNLOAD_STOPPED', 'download stopped')
     try {
-      await startDownload(task, job, tempFilePath)
+      await startDownload(task, job, currentTempFilePath)
       return
     } catch (err: any) {
       if (job.stopped || err?.code == 'DOWNLOAD_STOPPED') throw err
 
-      await unlink(tempFilePath).catch(() => {})
+      await unlink(currentTempFilePath).catch(() => {})
       retryNum++
       if (retryNum > maxRetryNum) throw err
 
       setStatusText(task, global.i18n.t('download_status_error_refresh_url'))
       const url = await getTaskUrl(task, true).catch(() => '')
+      // 等待刷新链接期间任务可能已被暂停/移除：此时旧 job.jobId 指向的是已结束的上一轮下载，
+      // 暂停时 stopDownload 无法中止新一轮 downloadFile，必须在这里主动放弃，
+      // 否则仍会把整首歌曲下载到临时文件再静默删除（F-08）。
+      if (job.stopped) throw createDownloadError('DOWNLOAD_STOPPED', 'download stopped')
       if (!url) throw err
       task.metadata.url = url
-      updateFileInfoByUrl(task, url)
+      if (updateFileInfoByUrl(task, url)) {
+        // 扩展名变化时临时文件也换用新扩展名，避免后续按错误容器格式写入标签
+        const nextTempFilePath = currentTempFilePath.replace(/\.[^./\\]+$/, `.${task.metadata.ext}`)
+        if (nextTempFilePath != currentTempFilePath) {
+          currentTempFilePath = nextTempFilePath
+          job.tempFilePath = nextTempFilePath
+        }
+      }
     }
   }
 }
@@ -410,13 +469,15 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
     if (job.stopped) return
 
     await mkdir(downloadTempDir).catch(() => {})
-    const tempFilePath = `${downloadTempDir}/${Date.now()}_${Math.random().toString(36).substring(2)}.${task.metadata.ext}`
+    let tempFilePath = `${downloadTempDir}/${Date.now()}_${Math.random().toString(36).substring(2)}.${task.metadata.ext}`
     job.tempFilePath = tempFilePath
 
     // 与桌面端保持一致：真正开始下载后将状态文案从“获取链接/开始下载”切换为“正在下载”
     setStatus(task, DOWNLOAD_STATUS.RUN)
     await downloadToTemp(task, job, tempFilePath)
     if (job.stopped) return
+    // 刷新链接后扩展名可能变化，downloadToTemp 会同步更新 job.tempFilePath，后续写入/拷贝需使用最新临时文件
+    tempFilePath = job.tempFilePath
 
     let lyricInfo: LX.Player.LyricInfo | null = null
     if (settingState.setting['download.isEmbedLyric'] || settingState.setting['download.isDownloadLrc']) {
@@ -432,10 +493,9 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
     if (job.stopped) return
 
     setStatusText(task, global.i18n.t('download_status_write_queue', { num: 1 }))
-    // 与桌面端保持一致：APE 文件跳过元数据写入，避免写坏文件
-    if (task.metadata.quality != 'ape') {
-      await embedMeta(tempFilePath, task, lyricInfo)
-    }
+    // 元数据/封面/歌词一次写入（APE 也支持 APEv2 写入；容器不支持嵌入歌词时 embedMeta 返回 false，
+    // 由下方在成品文件旁补写 .lrc 侧车）
+    const lyricEmbedded = await embedMeta(tempFilePath, task, lyricInfo)
     if (job.stopped) return
 
     // 下载期间可能有其他同名任务已经完成，写文件前再检查一次
@@ -455,11 +515,10 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
         log.warn('save lrc file failed: ' + (err?.message ?? ''))
       })
     }
-    const finishedExt = task.metadata.filePath.split('.').pop()?.toLowerCase() ?? ''
-    if (Platform.OS === 'web' && finishedExt !== 'mp3' && finishedExt !== 'flac' && settingState.setting['download.isEmbedLyric'] && lyricInfo?.lyric) {
-      // MP3/FLAC lyrics are embedded into the audio tags by writeLyric. Other
-      // containers still get an .lrc sidecar beside the finished file instead
-      // of leaving it next to the temporary audio (which is deleted below).
+    if (Platform.OS === 'web' && !lyricEmbedded && settingState.setting['download.isEmbedLyric'] && lyricInfo?.lyric) {
+      // 容器不支持嵌入歌词（如 raw ADTS AAC、wma）或嵌入失败时，writeMediaTags 只在临时文件旁
+      // 写了 .lrc（会被 finally 清理）；这里把歌词写到成品文件旁，避免成品缺少歌词。
+      // 支持嵌入的容器（mp3/flac/ogg/oga/opus/wav/m4a/m4b/m4r/ape）已嵌入标签，不再重复写侧车。
       const lyric = buildLyrics(
         lyricInfo,
         settingState.setting['download.isEmbedLyricT'],
@@ -475,13 +534,21 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
 
     setStatus(task, DOWNLOAD_STATUS.COMPLETED)
   } catch (err: any) {
-    if (job.stopped || err?.code == 'DOWNLOAD_STOPPED' || isCanceledError(err)) return
+    if (job.stopped || err?.code == 'DOWNLOAD_STOPPED') return
+    if (isCanceledError(err)) {
+      // 用户取消选择保存目录：任务并未真正开始（没有运行中的 job），必须恢复为暂停状态，
+      // 否则任务永久停在“正在下载”且无法通过继续/重试恢复（F-06）。
+      setStatus(task, DOWNLOAD_STATUS.PAUSE)
+      toast(err.message, 'long')
+      return
+    }
     handleError(task, err)
   } finally {
     if (job.tempFilePath) {
       await unlink(job.tempFilePath).catch(() => {})
-      // On web/UWP writeLyric writes a sidecar next to the temporary audio;
-      // remove it so temp doesn't accumulate orphan .lrc files.
+      // On web/UWP writeMediaTags may write a sidecar next to the temporary audio when the
+      // container cannot embed lyrics; remove it so temp doesn't accumulate orphan .lrc files.
+      // The final sidecar is written beside the finished file after copyFile above.
       await unlink(job.tempFilePath.replace(/\.[^./\\]+$/, '.lrc')).catch(() => {})
     }
     if (runningTasks.get(task.id) === job) runningTasks.delete(task.id)

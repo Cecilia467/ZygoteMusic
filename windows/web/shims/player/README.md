@@ -79,7 +79,7 @@ fork's JS wrapper — `getState().then(...)` is used by `src/plugins/player/hook
 - Playback: `play`, `pause`, `stop`, `seekTo`, `setVolume`, `setRate`, `setRepeatMode`
 - Control center / metadata: `updateOptions`, `updateMetadataForTrack`, `clearNowPlayingMetadata`, `updateNowPlayingMetadata`, `updateNowPlayingTitles`
 - Getters (all Promise-returning): `getVolume`, `getRate`, `getTrack`, `getQueue`, `getCurrentTrack`, `getDuration`, `getBufferedPosition`, `getPosition`, `getState`, `getRepeatMode`
-- Cache: `isCached` (always `false`), `getCacheSize` (`0`), `clearCache` (no-op)
+- Cache: `isCached`, `getCacheSize`, `clearCache` — real on UWP via `__ZYGOTE_MEDIA_CACHE__` (`cache:/audio`, enabled when `player.cacheSize` MB > 0); pure browser has no hook and keeps `false`/`0`/no-op
 
 Not present in this fork and not used by `src` (so not implemented): upstream
 v3+/v4 names such as `PlaybackActiveTrackChanged`, `PlaybackProgressUpdated`,
@@ -475,10 +475,18 @@ Evidence from the last run on this machine:
   audio URLs are blocked by the WebView. Serve the bundle from
   `http://localhost` / an http app host (or allow insecure content in the
   host) for LX sources that return http URLs.
-- **No native disk cache.** `isCached()` is always `false`, `getCacheSize()` is
-  `0`, `clearCache()` is a no-op; the browser HTTP cache still avoids
-  re-downloading on repeat plays. `preloadNextMusic.ts` falls back to
-  `checkUrl()` when `isCached` is false, so it keeps working. The native
+- **Native disk cache on UWP only.** `cache-module.ts` exposes
+  `window.__ZYGOTE_MEDIA_CACHE__` backed by `cache:/audio/<hash>.<ext>` through the
+  bridge (`files.download` to `.part` → size verify → atomic `files.move`; max 3
+  concurrent, oldest-first eviction, 45 s timeout). After a remote track actually
+  starts `playing`, the engine stores it; on later plays `lookup()` returns the
+  cached path, which is resolved to a blob URL through the local-media resolver
+  (a corrupt cache entry is removed and the remote URL is streamed once).
+  `isCached/getCacheSize/clearCache` delegate to that hook; `getAppCacheSize`
+  excludes `cache:/audio` so Resource Cache does not double count. Pure browsers
+  have no hook and keep `false`/`0`/no-op; the browser HTTP cache still avoids
+  re-downloading. `preloadNextMusic.ts` falls back to `checkUrl()` when
+  `isCached` is false. The native
   `migratePlayerCache` file-move in `src/plugins/player/utils.ts` goes through
   the fs shim (outside this scope) and is a no-op when those directories do not
   exist.

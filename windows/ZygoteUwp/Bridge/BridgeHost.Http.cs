@@ -35,6 +35,12 @@ namespace ZygoteUwp
         private const long DefaultMaxFetchBytes = 32L * 1024 * 1024;
         private const int DownloadChunkSize = 32 * 1024;
         private const int DownloadProgressIntervalMs = 400;
+        // files.download transport policy (audit S-03): a safe https GET probes the
+        // plain-HTTP equivalent first with a bounded timeout, then falls back to
+        // System.Net.Http over TLS. The TLS fallback after an unusable HTTP probe only
+        // waits this long for response headers; the body keeps the job's remaining time.
+        private const long DownloadHttpProbeTimeoutMs = 15000;
+        private const long DownloadTlsFallbackHeaderTimeoutMs = 12000;
 
         private readonly Dictionary<string, CancellationTokenSource> _httpRequests =
             new Dictionary<string, CancellationTokenSource>(StringComparer.Ordinal);
@@ -50,6 +56,10 @@ namespace ZygoteUwp
         {
             public string JobId;
             public CancellationTokenSource Cancel;
+            // Set by the download transport helper that created the destination file;
+            // the outer handler deletes it when the job did not complete (audit S-03).
+            public StorageFile DestFile;
+            public bool Completed;
         }
 
         private void RegisterHttpHandlers()
@@ -149,6 +159,40 @@ namespace ZygoteUwp
             string lower = name.ToLowerInvariant();
             return lower.StartsWith("content-", StringComparison.Ordinal)
                 || lower == "expires" || lower == "last-modified" || lower == "allow";
+        }
+
+        /// <summary>Case-insensitive header lookup on the bridge's JSON headers object (audit S-23).</summary>
+        private static string GetHeaderValue(JObject headers, string name)
+        {
+            if (headers == null)
+            {
+                return null;
+            }
+            foreach (JProperty prop in headers.Properties())
+            {
+                if (prop.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return prop.Value == null || prop.Value.Type == JTokenType.Null
+                        ? ""
+                        : (prop.Value.Type == JTokenType.String ? (string)prop.Value : prop.Value.ToString(Formatting.None));
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Decode a UTF-8 response body the way browser Response.text() does: strip a
+        /// single leading BOM (U+FEFF) so JSON.parse works on BOM-prefixed responses
+        /// (audit S-15). Raw bytes for binary/base64 responses are never touched.
+        /// </summary>
+        private static string DecodeUtf8Body(byte[] bytes)
+        {
+            string text = Encoding.UTF8.GetString(bytes);
+            if (text.Length > 0 && text[0] == '\uFEFF')
+            {
+                text = text.Substring(1);
+            }
+            return text;
         }
 
         private static void ApplyRequestHeaders(HttpRequestMessage request, JObject headers, ref string contentType)
@@ -350,10 +394,9 @@ namespace ZygoteUwp
                 {
                     string contentType = null;
                     bool hasBody = body != null && method != "GET" && method != "HEAD";
-                    if (headers != null && headers["content-type"] != null)
-                    {
-                        contentType = headers["content-type"].Type == JTokenType.String ? (string)headers["content-type"] : headers["content-type"].ToString(Formatting.None);
-                    }
+                    // Case-insensitive lookup: direct bridge.http.fetch callers use
+                    // `Content-Type` (capitalised), while the proxy lowercases (audit S-23).
+                    contentType = GetHeaderValue(headers, "content-type");
                     if (hasBody)
                     {
                         byte[] bodyBytes;
@@ -387,7 +430,7 @@ namespace ZygoteUwp
                             }
                         }
                     }
-                    if (headers == null || headers["user-agent"] == null)
+                    if (GetHeaderValue(headers, "user-agent") == null)
                     {
                         try { request.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent); } catch { }
                     }
@@ -474,7 +517,7 @@ namespace ZygoteUwp
                                 || ctLower.Contains("graphql");
                             encoding = (textual || bytes.Length == 0) ? "utf8" : "base64";
                         }
-                        string bodyText = encoding == "base64" ? Convert.ToBase64String(bytes) : Encoding.UTF8.GetString(bytes);
+                        string bodyText = encoding == "base64" ? Convert.ToBase64String(bytes) : DecodeUtf8Body(bytes);
                         return new JObject
                         {
                             ["ok"] = status >= 200 && status < 300,
@@ -536,16 +579,14 @@ namespace ZygoteUwp
                         string contentType = null;
                         bool hasBody = body != null && method != "GET" && method != "HEAD";
                         // Extract content-type first (needed to build content), then apply all headers.
-                        if (headers != null && headers["content-type"] != null)
-                        {
-                            contentType = headers["content-type"].Type == JTokenType.String ? (string)headers["content-type"] : headers["content-type"].ToString(Formatting.None);
-                        }
+                        // Case-insensitive so direct callers passing `Content-Type` keep it (audit S-23).
+                        contentType = GetHeaderValue(headers, "content-type");
                         if (hasBody)
                         {
                             request.Content = BuildRequestBody(body, bodyEncoding, contentType);
                         }
                         ApplyRequestHeaders(request, headers, ref contentType);
-                        if (headers == null || headers["user-agent"] == null)
+                        if (GetHeaderValue(headers, "user-agent") == null)
                         {
                             try
                             {
@@ -658,7 +699,7 @@ namespace ZygoteUwp
 
                             string bodyText = encoding == "base64"
                                 ? Convert.ToBase64String(bytes)
-                                : Encoding.UTF8.GetString(bytes);
+                                : DecodeUtf8Body(bytes);
 
                             return new JObject
                             {
@@ -691,6 +732,16 @@ namespace ZygoteUwp
                 {
                     AppendLog("http: exception for " + uri.Host + ": " + ex.Message);
                     return HttpError("Network request failed: " + ex.Message);
+                }
+                finally
+                {
+                    // Per-request WinRT client/filter: dispose it so long sessions do not
+                    // leak HttpClient/COM resources (audit S-22). The Net path already
+                    // disposes its client in NetHttpFetchCoreAsync's finally.
+                    if (client != null)
+                    {
+                        try { client.Dispose(); } catch { }
+                    }
                 }
         }
 
@@ -888,6 +939,614 @@ namespace ZygoteUwp
             return "local:/downloads/" + file.Name;
         }
 
+        // ------------------------------------------------------------------------------------------------
+        // files.download transport helpers (audit S-03)
+        // ------------------------------------------------------------------------------------------------
+
+        private static readonly HashSet<string> SensitiveDownloadHeaderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "authorization", "proxy-authorization", "cookie", "cookie2", "set-cookie",
+            "www-authenticate", "proxy-authenticate", "x-api-key", "api-key", "apikey",
+            "x-auth-token", "x-access-token", "x-token", "x-csrf-token", "x-xsrf-token",
+            "x-session-token", "x-amz-security-token", "x-client-secret", "x-signature",
+            "x-sign", "x-cookie", "x-credential"
+        };
+
+        private static readonly string[] SensitiveDownloadHeaderTokens =
+        {
+            "auth", "authorization", "token", "secret", "password", "passwd", "passphrase",
+            "cookie", "session", "credential", "signature", "sign", "apikey", "api-key",
+            "api_key", "access-key", "access_key", "private-key", "private_key"
+        };
+
+        private static readonly HashSet<string> SensitiveDownloadQueryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "token", "access_token", "refresh_token", "id_token", "auth_token", "authtoken", "tokenid",
+            "auth", "authorization", "auth_key", "authkey", "key", "api_key", "apikey", "access_key",
+            "accesskey", "secret", "secret_key", "client_secret", "app_secret", "password", "passwd",
+            "pwd", "cookie", "cookies", "ck", "session", "sessionid", "session_id", "jsessionid",
+            "phpsessid", "sid", "credential", "credentials", "signature", "sign", "sig", "ticket",
+            "sso", "sso_token", "csrf", "csrf_token", "xsrf", "xsrf_token", "_xsrf", "skey", "p_skey", "pskey"
+        };
+
+        /// <summary>Mirror of the fetch-proxy sensitive-header rule (audit S-02/S-03).</summary>
+        private static bool IsSensitiveDownloadHeaderName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+            string lower = name.Trim().ToLowerInvariant();
+            if (SensitiveDownloadHeaderNames.Contains(lower))
+            {
+                return true;
+            }
+            foreach (string token in SensitiveDownloadHeaderTokens)
+            {
+                if (lower == token
+                    || lower.StartsWith(token + "-", StringComparison.Ordinal)
+                    || lower.StartsWith(token + "_", StringComparison.Ordinal)
+                    || lower.EndsWith("-" + token, StringComparison.Ordinal)
+                    || lower.EndsWith("_" + token, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+            return lower.EndsWith("token", StringComparison.Ordinal)
+                || lower.EndsWith("secret", StringComparison.Ordinal)
+                || lower.EndsWith("password", StringComparison.Ordinal)
+                || lower.EndsWith("signature", StringComparison.Ordinal)
+                || lower.EndsWith("cookie", StringComparison.Ordinal)
+                || lower.EndsWith("credential", StringComparison.Ordinal);
+        }
+
+        /// <summary>Mirror of the fetch-proxy credential-like query parameter rule.</summary>
+        private static bool IsSensitiveDownloadQueryName(string rawName)
+        {
+            string name = (rawName ?? "").Trim().ToLowerInvariant();
+            try
+            {
+                name = Uri.UnescapeDataString(name.Replace("+", " "));
+            }
+            catch
+            {
+            }
+            if (SensitiveDownloadQueryNames.Contains(name))
+            {
+                return true;
+            }
+            if (name.EndsWith("token", StringComparison.Ordinal)
+                || name.EndsWith("secret", StringComparison.Ordinal)
+                || name.EndsWith("password", StringComparison.Ordinal)
+                || name.EndsWith("signature", StringComparison.Ordinal))
+            {
+                return true;
+            }
+            foreach (string token in new[] { "token", "secret", "password", "passwd", "signature", "credential" })
+            {
+                if (name.StartsWith(token + "_", StringComparison.Ordinal)
+                    || name.EndsWith("_" + token, StringComparison.Ordinal)
+                    || name.EndsWith("-" + token, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Whether an https download URL may be probed over plain HTTP first: GET only
+        /// (files.download is always GET), no userinfo, no credential-like headers and
+        /// no credential-like query parameters. Anything else goes straight to TLS.
+        /// </summary>
+        private static bool IsSafeDownloadForHttpProbe(Uri uri, JObject headers)
+        {
+            if (uri == null || !string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            if (!string.IsNullOrEmpty(uri.UserInfo))
+            {
+                return false;
+            }
+            if (headers != null)
+            {
+                foreach (JProperty prop in headers.Properties())
+                {
+                    if (IsSensitiveDownloadHeaderName(prop.Name))
+                    {
+                        return false;
+                    }
+                }
+            }
+            string query = uri.Query ?? "";
+            if (query.Length > 1)
+            {
+                foreach (string pair in query.TrimStart('?').Split('&'))
+                {
+                    if (pair.Length == 0)
+                    {
+                        continue;
+                    }
+                    int eq = pair.IndexOf('=');
+                    string rawName = eq >= 0 ? pair.Substring(0, eq) : pair;
+                    if (IsSensitiveDownloadQueryName(rawName))
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        private static void ApplyNetDownloadHeaders(NetHttpRequestMessage request, JObject headers)
+        {
+            if (headers != null)
+            {
+                foreach (JProperty prop in headers.Properties())
+                {
+                    string name = prop.Name;
+                    if (name.Equals("content-length", StringComparison.OrdinalIgnoreCase) || name.Equals("content-type", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    string value = prop.Value == null || prop.Value.Type == JTokenType.Null
+                        ? ""
+                        : (prop.Value.Type == JTokenType.String ? (string)prop.Value : prop.Value.ToString(Formatting.None));
+                    try { request.Headers.TryAddWithoutValidation(name, value); } catch { }
+                }
+            }
+            if (GetHeaderValue(headers, "user-agent") == null)
+            {
+                try { request.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent); } catch { }
+            }
+        }
+
+        private static JObject DownloadErrorResult(string jobId, string suggestedName, int statusCode, string error, bool cancelled)
+        {
+            var result = new JObject
+            {
+                ["statusCode"] = statusCode,
+                ["bytesWritten"] = 0,
+                ["path"] = JValue.CreateNull(),
+                ["name"] = suggestedName ?? "",
+                ["jobId"] = jobId,
+                ["error"] = error
+            };
+            if (cancelled)
+            {
+                result["cancelled"] = true;
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Stream a download through System.Net.Http. Used for HTTPS downloads (WinRT's TLS
+        /// stalls after the first handshake on the target UWP build) and for the bounded
+        /// plain-HTTP probe of a safe https GET. Mirrors the WinRT path's progress events,
+        /// cancellation and timeout semantics; the client is disposed in finally.
+        /// </summary>
+        private async Task<JObject> DownloadViaNetAsync(Uri uri, bool followRedirects, JObject p, DownloadJob job, string jobId,
+            JObject headers, string suggestedName, long timeoutMs, long headerTimeoutMs)
+        {
+            NetHttpClient netClient = null;
+            StorageFile destFile = null;
+            bool completed = false;
+            CancellationToken token = job.Cancel.Token;
+            try
+            {
+                var netHandler = new NetHttpClientHandler();
+                netHandler.UseProxy = false;
+                netHandler.AllowAutoRedirect = followRedirects;
+                // Store audio/cover bytes verbatim: no automatic decompression, so
+                // Content-Length and the progress total match the bytes written.
+                netHandler.AutomaticDecompression = NetDecompressionMethods.None;
+                try { netHandler.CheckCertificateRevocationList = false; } catch { }
+                try { netHandler.MaxConnectionsPerServer = 8; } catch { }
+                netClient = new NetHttpClient(netHandler);
+                netClient.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
+                using (var request = new NetHttpRequestMessage(NetHttpMethod.Get, uri))
+                {
+                    ApplyNetDownloadHeaders(request, headers);
+                    AppendLog("download(net): send " + uri.Host + " (" + uri.Scheme + ")");
+                    NetHttpResponseMessage response;
+                    using (var headerCts = CancellationTokenSource.CreateLinkedTokenSource(token))
+                    {
+                        if (headerTimeoutMs > 0)
+                        {
+                            headerCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Min(headerTimeoutMs, int.MaxValue)));
+                        }
+                        try
+                        {
+                            response = await netClient.SendAsync(request, NetHttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(true);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            if (token.IsCancellationRequested)
+                            {
+                                throw;
+                            }
+                            // Only the per-attempt header timeout fired (e.g. the HTTP probe
+                            // or the bounded TLS fallback): report a non-cancelled failure so
+                            // the caller can try the next transport.
+                            return DownloadErrorResult(jobId, suggestedName, 0, "Download request timed out", false);
+                        }
+                    }
+                    using (response)
+                    {
+                        int status = (int)response.StatusCode;
+                        string name = suggestedName;
+                        try
+                        {
+                            if (!string.IsNullOrWhiteSpace(suggestedName))
+                            {
+                                name = SanitizeFileName(suggestedName);
+                            }
+                            else
+                            {
+                                string fileName = null;
+                                var cd = response.Content.Headers.ContentDisposition;
+                                if (cd != null)
+                                {
+                                    fileName = cd.FileNameStar;
+                                    if (string.IsNullOrWhiteSpace(fileName))
+                                    {
+                                        fileName = cd.FileName;
+                                    }
+                                }
+                                name = !string.IsNullOrWhiteSpace(fileName) ? SanitizeFileName(fileName) : NameFromUrl(uri);
+                            }
+                        }
+                        catch
+                        {
+                            name = string.IsNullOrWhiteSpace(suggestedName) ? NameFromUrl(uri) : SanitizeFileName(suggestedName);
+                        }
+                        if (status < 200 || status >= 300)
+                        {
+                            return new JObject
+                            {
+                                ["statusCode"] = status,
+                                ["bytesWritten"] = 0,
+                                ["path"] = JValue.CreateNull(),
+                                ["name"] = name,
+                                ["jobId"] = jobId,
+                                ["error"] = "HTTP " + status + " " + (response.ReasonPhrase ?? "")
+                            };
+                        }
+
+                        destFile = await CreateDownloadFileAsync(p, name, jobId).ConfigureAwait(true);
+                        job.DestFile = destFile;
+                        string virtualPath = VirtualPathForDownload(p, destFile);
+                        long? contentLength = null;
+                        try
+                        {
+                            if (response.Content.Headers.ContentLength.HasValue)
+                            {
+                                contentLength = response.Content.Headers.ContentLength.Value;
+                            }
+                        }
+                        catch
+                        {
+                        }
+
+                        long total = 0;
+                        var sw = Stopwatch.StartNew();
+                        long lastReport = 0;
+                        using (System.IO.Stream input = await response.Content.ReadAsStreamAsync().ConfigureAwait(true))
+                        using (IRandomAccessStream fileStream = await destFile.OpenAsync(FileAccessMode.ReadWrite).AsTask().ConfigureAwait(true))
+                        {
+                            fileStream.Size = 0;
+                            using (IOutputStream output = fileStream.GetOutputStreamAt(0))
+                            {
+                                var writer = new DataWriter(output);
+                                try
+                                {
+                                    byte[] buffer = new byte[DownloadChunkSize];
+                                    while (true)
+                                    {
+                                        token.ThrowIfCancellationRequested();
+                                        int loaded = await input.ReadAsync(buffer, 0, buffer.Length, token).ConfigureAwait(true);
+                                        if (loaded <= 0)
+                                        {
+                                            break;
+                                        }
+                                        byte[] chunk = new byte[loaded];
+                                        Array.Copy(buffer, 0, chunk, 0, loaded);
+                                        writer.WriteBytes(chunk);
+                                        await writer.StoreAsync().AsTask(token).ConfigureAwait(true);
+                                        total += loaded;
+
+                                        long now = sw.ElapsedMilliseconds;
+                                        if (now - lastReport >= DownloadProgressIntervalMs)
+                                        {
+                                            lastReport = now;
+                                            var progress = new JObject
+                                            {
+                                                ["jobId"] = jobId,
+                                                ["bytesWritten"] = total,
+                                                ["contentLength"] = contentLength.HasValue ? (JToken)contentLength.Value : JValue.CreateNull()
+                                            };
+                                            _ = EmitEventAsync("download.progress", progress);
+                                        }
+                                    }
+                                    await writer.FlushAsync().AsTask(token).ConfigureAwait(true);
+                                }
+                                finally
+                                {
+                                    try
+                                    {
+                                        writer.DetachStream();
+                                    }
+                                    catch
+                                    {
+                                    }
+                                }
+                            }
+                        }
+
+                        completed = true;
+                        job.Completed = true;
+                        var finalProgress = new JObject
+                        {
+                            ["jobId"] = jobId,
+                            ["bytesWritten"] = total,
+                            ["contentLength"] = contentLength.HasValue ? (JToken)contentLength.Value : JValue.CreateNull()
+                        };
+                        _ = EmitEventAsync("download.progress", finalProgress);
+
+                        return new JObject
+                        {
+                            ["statusCode"] = status,
+                            ["bytesWritten"] = total,
+                            ["path"] = virtualPath,
+                            ["name"] = destFile.Name,
+                            ["jobId"] = jobId,
+                            ["contentLength"] = contentLength.HasValue ? (JToken)contentLength.Value : JValue.CreateNull()
+                        };
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                bool timedOut = timeoutMs > 0 && token.IsCancellationRequested;
+                return DownloadErrorResult(jobId, suggestedName, 0, timedOut ? "Download cancelled or timed out" : "Download cancelled", true);
+            }
+            catch (BridgeException ex)
+            {
+                return DownloadErrorResult(jobId, suggestedName, 0, ex.Message, false);
+            }
+            catch (Exception ex)
+            {
+                return DownloadErrorResult(jobId, suggestedName, 0, "Download failed: " + ex.Message, false);
+            }
+            finally
+            {
+                if (netClient != null)
+                {
+                    try { netClient.Dispose(); } catch { }
+                }
+                if (!completed && destFile != null)
+                {
+                    try
+                    {
+                        await destFile.DeleteAsync(StorageDeleteOption.PermanentDelete).AsTask().ConfigureAwait(true);
+                    }
+                    catch
+                    {
+                    }
+                    if (ReferenceEquals(job.DestFile, destFile))
+                    {
+                        job.DestFile = null;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Stream a download through the WinRT HttpClient. Kept for plain http:// URLs
+        /// (including the bounded plain-HTTP probe of a safe https GET) and for
+        /// useProxy:true (the WinRT filter honours the system proxy); https downloads
+        /// use DownloadViaNetAsync instead (audit S-03).
+        /// </summary>
+        private async Task<JObject> DownloadViaWinRtAsync(Uri uri, bool followRedirects, JObject p, DownloadJob job, string jobId,
+            JObject headers, string suggestedName, long timeoutMs, bool useProxy, long headerTimeoutMs = 0)
+        {
+            StorageFile destFile = null;
+            bool completed = false;
+            CancellationToken token = job.Cancel.Token;
+            try
+            {
+                var filter = new HttpBaseProtocolFilter();
+                filter.AllowAutoRedirect = followRedirects;
+                filter.UseProxy = useProxy;
+                using (var client = new HttpClient(filter))
+                using (var request = new HttpRequestMessage(HttpMethod.Get, uri))
+                {
+                    string contentType = null;
+                    ApplyRequestHeaders(request, headers, ref contentType);
+                    if (GetHeaderValue(headers, "user-agent") == null)
+                    {
+                        try
+                        {
+                            request.Headers.TryAppendWithoutValidation("User-Agent", DefaultUserAgent);
+                        }
+                        catch
+                        {
+                        }
+                    }
+
+                    HttpResponseMessage response;
+                    using (var headerCts = CancellationTokenSource.CreateLinkedTokenSource(token))
+                    {
+                        if (headerTimeoutMs > 0)
+                        {
+                            headerCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Min(headerTimeoutMs, int.MaxValue)));
+                        }
+                        try
+                        {
+                            response = await client.SendRequestAsync(request, HttpCompletionOption.ResponseHeadersRead).AsTask(headerCts.Token).ConfigureAwait(true);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            if (token.IsCancellationRequested)
+                            {
+                                throw;
+                            }
+                            // Only the per-attempt header timeout fired (the bounded HTTP
+                            // probe): report a non-cancelled failure so the caller can fall
+                            // back to TLS.
+                            return DownloadErrorResult(jobId, suggestedName, 0, "Download request timed out", false);
+                        }
+                    }
+                    using (response)
+                    {
+                        int status = (int)response.StatusCode;
+                        string name = NameFromResponse(response, uri, suggestedName);
+                        if (status < 200 || status >= 300)
+                        {
+                            return new JObject
+                            {
+                                ["statusCode"] = status,
+                                ["bytesWritten"] = 0,
+                                ["path"] = JValue.CreateNull(),
+                                ["name"] = name,
+                                ["jobId"] = jobId,
+                                ["error"] = "HTTP " + status + " " + (response.ReasonPhrase ?? "")
+                            };
+                        }
+
+                        destFile = await CreateDownloadFileAsync(p, name, jobId).ConfigureAwait(true);
+                        job.DestFile = destFile;
+                        string virtualPath = VirtualPathForDownload(p, destFile);
+                        long? contentLength = null;
+                        try
+                        {
+                            if (response.Content.Headers.ContentLength.HasValue)
+                            {
+                                contentLength = (long)response.Content.Headers.ContentLength.Value;
+                            }
+                        }
+                        catch
+                        {
+                        }
+
+                        long total = 0;
+                        var sw = Stopwatch.StartNew();
+                        long lastReport = 0;
+
+                        using (IInputStream input = await response.Content.ReadAsInputStreamAsync().AsTask(token).ConfigureAwait(true))
+                        using (IRandomAccessStream fileStream = await destFile.OpenAsync(FileAccessMode.ReadWrite).AsTask().ConfigureAwait(true))
+                        {
+                            fileStream.Size = 0;
+                            using (IOutputStream output = fileStream.GetOutputStreamAt(0))
+                            {
+                                var writer = new DataWriter(output);
+                                var reader = new DataReader(input);
+                                try
+                                {
+                                    while (true)
+                                    {
+                                        token.ThrowIfCancellationRequested();
+                                        uint loaded = await reader.LoadAsync(DownloadChunkSize).AsTask(token).ConfigureAwait(true);
+                                        if (loaded == 0)
+                                        {
+                                            break;
+                                        }
+                                        byte[] chunk = new byte[loaded];
+                                        reader.ReadBytes(chunk);
+                                        writer.WriteBytes(chunk);
+                                        await writer.StoreAsync().AsTask(token).ConfigureAwait(true);
+                                        total += loaded;
+
+                                        long now = sw.ElapsedMilliseconds;
+                                        if (now - lastReport >= DownloadProgressIntervalMs)
+                                        {
+                                            lastReport = now;
+                                            var progress = new JObject
+                                            {
+                                                ["jobId"] = jobId,
+                                                ["bytesWritten"] = total,
+                                                ["contentLength"] = contentLength.HasValue ? (JToken)contentLength.Value : JValue.CreateNull()
+                                            };
+                                            _ = EmitEventAsync("download.progress", progress);
+                                        }
+                                    }
+                                    await writer.FlushAsync().AsTask(token).ConfigureAwait(true);
+                                }
+                                finally
+                                {
+                                    try
+                                    {
+                                        writer.DetachStream();
+                                    }
+                                    catch
+                                    {
+                                    }
+                                    try
+                                    {
+                                        reader.DetachStream();
+                                    }
+                                    catch
+                                    {
+                                    }
+                                }
+                            }
+                        }
+
+                        completed = true;
+                        job.Completed = true;
+                        var finalProgress = new JObject
+                        {
+                            ["jobId"] = jobId,
+                            ["bytesWritten"] = total,
+                            ["contentLength"] = contentLength.HasValue ? (JToken)contentLength.Value : JValue.CreateNull()
+                        };
+                        _ = EmitEventAsync("download.progress", finalProgress);
+
+                        return new JObject
+                        {
+                            ["statusCode"] = status,
+                            ["bytesWritten"] = total,
+                            ["path"] = virtualPath,
+                            ["name"] = destFile.Name,
+                            ["jobId"] = jobId,
+                            ["contentLength"] = contentLength.HasValue ? (JToken)contentLength.Value : JValue.CreateNull()
+                        };
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                bool timedOut = timeoutMs > 0 && token.IsCancellationRequested;
+                return DownloadErrorResult(jobId, suggestedName, 0, timedOut ? "Download cancelled or timed out" : "Download cancelled", true);
+            }
+            catch (BridgeException ex)
+            {
+                return DownloadErrorResult(jobId, suggestedName, 0, ex.Message, false);
+            }
+            catch (Exception ex)
+            {
+                return DownloadErrorResult(jobId, suggestedName, 0, "Download failed: " + ex.Message, false);
+            }
+            finally
+            {
+                if (!completed && destFile != null)
+                {
+                    try
+                    {
+                        await destFile.DeleteAsync(StorageDeleteOption.PermanentDelete).AsTask().ConfigureAwait(true);
+                    }
+                    catch
+                    {
+                    }
+                    if (ReferenceEquals(job.DestFile, destFile))
+                    {
+                        job.DestFile = null;
+                    }
+                }
+            }
+        }
+
         private async Task<JToken> HandleFilesDownloadAsync(JObject p)
         {
             string url = GetString(p, "url", null);
@@ -921,143 +1580,52 @@ namespace ZygoteUwp
                 _downloads[jobId] = job;
             }
 
-            StorageFile destFile = null;
             bool completed = false;
             try
             {
-                var filter = new HttpBaseProtocolFilter();
-                filter.AllowAutoRedirect = true;
-                filter.UseProxy = useProxy;
-                using (var client = new HttpClient(filter))
-                using (var request = new HttpRequestMessage(HttpMethod.Get, uri))
+                bool isHttps = string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase);
+                // Transport selection (audit S-03), mirroring the fetch-proxy policy:
+                //  - useProxy: keep the WinRT client (it honours the system proxy).
+                //  - plain http: keep the existing WinRT download path.
+                //  - https: System.Net.Http (WinRT TLS stalls after the first handshake
+                //    on the target UWP build). For a safe GET (no credential-like
+                //    headers / URL secrets) probe the plain-HTTP equivalent first with
+                //    redirects disabled; only fall back to TLS when that probe did not
+                //    stream a 2xx body.
+                if (useProxy || !isHttps)
                 {
-                    string contentType = null;
-                    ApplyRequestHeaders(request, headers, ref contentType);
-                    if (headers == null || headers["user-agent"] == null)
-                    {
-                        try
-                        {
-                            request.Headers.TryAppendWithoutValidation("User-Agent", DefaultUserAgent);
-                        }
-                        catch
-                        {
-                        }
-                    }
-
-                    using (HttpResponseMessage response = await client.SendRequestAsync(request, HttpCompletionOption.ResponseHeadersRead).AsTask(job.Cancel.Token).ConfigureAwait(true))
-                    {
-                        int status = (int)response.StatusCode;
-                        string name = NameFromResponse(response, uri, suggestedName);
-                        if (status < 200 || status >= 300)
-                        {
-                            return new JObject
-                            {
-                                ["statusCode"] = status,
-                                ["bytesWritten"] = 0,
-                                ["path"] = JValue.CreateNull(),
-                                ["name"] = name,
-                                ["jobId"] = jobId,
-                                ["error"] = "HTTP " + status + " " + (response.ReasonPhrase ?? "")
-                            };
-                        }
-
-                        destFile = await CreateDownloadFileAsync(p, name, jobId).ConfigureAwait(true);
-                        string virtualPath = VirtualPathForDownload(p, destFile);
-                        long? contentLength = null;
-                        try
-                        {
-                            if (response.Content.Headers.ContentLength.HasValue)
-                            {
-                                contentLength = (long)response.Content.Headers.ContentLength.Value;
-                            }
-                        }
-                        catch
-                        {
-                        }
-
-                        long total = 0;
-                        var sw = Stopwatch.StartNew();
-                        long lastReport = 0;
-
-                        using (IInputStream input = await response.Content.ReadAsInputStreamAsync().AsTask(job.Cancel.Token).ConfigureAwait(true))
-                        using (IRandomAccessStream fileStream = await destFile.OpenAsync(FileAccessMode.ReadWrite).AsTask().ConfigureAwait(true))
-                        {
-                            fileStream.Size = 0;
-                            using (IOutputStream output = fileStream.GetOutputStreamAt(0))
-                            {
-                                var writer = new DataWriter(output);
-                                var reader = new DataReader(input);
-                                try
-                                {
-                                    while (true)
-                                    {
-                                        job.Cancel.Token.ThrowIfCancellationRequested();
-                                        uint loaded = await reader.LoadAsync(DownloadChunkSize).AsTask(job.Cancel.Token).ConfigureAwait(true);
-                                        if (loaded == 0)
-                                        {
-                                            break;
-                                        }
-                                        byte[] chunk = new byte[loaded];
-                                        reader.ReadBytes(chunk);
-                                        writer.WriteBytes(chunk);
-                                        await writer.StoreAsync().AsTask(job.Cancel.Token).ConfigureAwait(true);
-                                        total += loaded;
-
-                                        long now = sw.ElapsedMilliseconds;
-                                        if (now - lastReport >= DownloadProgressIntervalMs)
-                                        {
-                                            lastReport = now;
-                                            var progress = new JObject
-                                            {
-                                                ["jobId"] = jobId,
-                                                ["bytesWritten"] = total,
-                                                ["contentLength"] = contentLength.HasValue ? (JToken)contentLength.Value : JValue.CreateNull()
-                                            };
-                                            _ = EmitEventAsync("download.progress", progress);
-                                        }
-                                    }
-                                    await writer.FlushAsync().AsTask(job.Cancel.Token).ConfigureAwait(true);
-                                }
-                                finally
-                                {
-                                    try
-                                    {
-                                        writer.DetachStream();
-                                    }
-                                    catch
-                                    {
-                                    }
-                                    try
-                                    {
-                                        reader.DetachStream();
-                                    }
-                                    catch
-                                    {
-                                    }
-                                }
-                            }
-                        }
-
-                        completed = true;
-                        var finalProgress = new JObject
-                        {
-                            ["jobId"] = jobId,
-                            ["bytesWritten"] = total,
-                            ["contentLength"] = contentLength.HasValue ? (JToken)contentLength.Value : JValue.CreateNull()
-                        };
-                        _ = EmitEventAsync("download.progress", finalProgress);
-
-                        return new JObject
-                        {
-                            ["statusCode"] = status,
-                            ["bytesWritten"] = total,
-                            ["path"] = virtualPath,
-                            ["name"] = destFile.Name,
-                            ["jobId"] = jobId,
-                            ["contentLength"] = contentLength.HasValue ? (JToken)contentLength.Value : JValue.CreateNull()
-                        };
-                    }
+                    JObject winrtResult = await DownloadViaWinRtAsync(uri, true, p, job, jobId, headers, suggestedName, timeoutMs, useProxy).ConfigureAwait(true);
+                    completed = job.Completed;
+                    return winrtResult;
                 }
+                if (IsSafeDownloadForHttpProbe(uri, headers))
+                {
+                    string absolute = uri.AbsoluteUri;
+                    Uri httpUri = new Uri("http://" + absolute.Substring("https://".Length));
+                    AppendLog("download: http probe " + httpUri.Host);
+                    // Plain HTTP uses the WinRT stack (reliable for cleartext, same as
+                    // http.fetch); the probe is bounded by a header timeout so a dead
+                    // HTTP port falls through to TLS instead of waiting for the job timeout.
+                    JObject probeResult = await DownloadViaWinRtAsync(httpUri, false, p, job, jobId, headers, suggestedName, DownloadHttpProbeTimeoutMs, false, DownloadHttpProbeTimeoutMs).ConfigureAwait(true);
+                    if (job.Completed)
+                    {
+                        completed = true;
+                        return probeResult;
+                    }
+                    if (job.Cancel.IsCancellationRequested)
+                    {
+                        // User cancel / overall timeout while probing: do not start a TLS attempt.
+                        completed = job.Completed;
+                        return probeResult;
+                    }
+                    AppendLog("download: http probe unusable for " + uri.Host + ", falling back to TLS");
+                    JObject tlsResult = await DownloadViaNetAsync(uri, true, p, job, jobId, headers, suggestedName, timeoutMs, DownloadTlsFallbackHeaderTimeoutMs).ConfigureAwait(true);
+                    completed = job.Completed;
+                    return tlsResult;
+                }
+                JObject directResult = await DownloadViaNetAsync(uri, true, p, job, jobId, headers, suggestedName, timeoutMs, 0).ConfigureAwait(true);
+                completed = job.Completed;
+                return directResult;
             }
             catch (OperationCanceledException)
             {
@@ -1075,27 +1643,11 @@ namespace ZygoteUwp
             }
             catch (BridgeException ex)
             {
-                return new JObject
-                {
-                    ["statusCode"] = 0,
-                    ["bytesWritten"] = 0,
-                    ["path"] = JValue.CreateNull(),
-                    ["name"] = suggestedName ?? "",
-                    ["jobId"] = jobId,
-                    ["error"] = ex.Message
-                };
+                return DownloadErrorResult(jobId, suggestedName, 0, ex.Message, false);
             }
             catch (Exception ex)
             {
-                return new JObject
-                {
-                    ["statusCode"] = 0,
-                    ["bytesWritten"] = 0,
-                    ["path"] = JValue.CreateNull(),
-                    ["name"] = suggestedName ?? "",
-                    ["jobId"] = jobId,
-                    ["error"] = "Download failed: " + ex.Message
-                };
+                return DownloadErrorResult(jobId, suggestedName, 0, "Download failed: " + ex.Message, false);
             }
             finally
             {
@@ -1107,15 +1659,16 @@ namespace ZygoteUwp
                         _downloads.Remove(jobId);
                     }
                 }
-                if (!completed && destFile != null)
+                if (!completed && !job.Completed && job.DestFile != null)
                 {
                     try
                     {
-                        await destFile.DeleteAsync(StorageDeleteOption.PermanentDelete).AsTask().ConfigureAwait(true);
+                        await job.DestFile.DeleteAsync(StorageDeleteOption.PermanentDelete).AsTask().ConfigureAwait(true);
                     }
                     catch
                     {
                     }
+                    job.DestFile = null;
                 }
                 try
                 {

@@ -91,17 +91,50 @@ export const parseUrlParams = (str: string): Record<string, string> => {
  * @param delay 延迟
  * @returns
  */
+interface PendingThrottle {
+  run: () => void | Promise<void>
+}
+// 所有仍在等待节流定时器的回调，用于退出应用前立即 flush
+const pendingThrottles = new Set<PendingThrottle>()
+
 export function throttle<Args extends any[]>(fn: (...args: Args) => void | Promise<void>, delay = 100) {
   let timer: NodeJS.Timeout | null = null
   let _args: Args
+  const entry: PendingThrottle = {
+    run: async() => {
+      if (timer) {
+        clearTimeout(timer)
+        timer = null
+      }
+      await fn(..._args)
+    },
+  }
   return (...args: Args) => {
     _args = args
     if (timer) return
+    pendingThrottles.add(entry)
     timer = setTimeout(() => {
       timer = null
+      pendingThrottles.delete(entry)
       void fn(..._args)
     }, delay)
   }
+}
+
+/**
+ * 立即执行所有仍在等待节流定时器的回调（使用各自最后一次的参数），并等待它们返回的 Promise 完成。
+ * 用于退出应用前把还在节流窗口内的设置、下载列表、搜索历史等写入落盘。
+ */
+export const flushThrottled = async(): Promise<void> => {
+  const entries = [...pendingThrottles]
+  pendingThrottles.clear()
+  await Promise.all(entries.map(async(entry) => {
+    try {
+      await entry.run()
+    } catch (err) {
+      console.warn('flush throttled callback failed', err)
+    }
+  }))
 }
 
 /**

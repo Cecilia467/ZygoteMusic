@@ -7,7 +7,9 @@ import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
 import { updateSetting } from '@/core/common'
 
-const MAX_SIZE = 1024 * 1024 * 1024
+// Value is in MB (player.cacheSize); cap at 100 GB instead of the previous
+// effectively-unbounded 1 TB-worth-of-MB constant.
+const MAX_SIZE = 102400
 export default memo(() => {
   const t = useI18n()
   const cacheSize = useSettingValue('player.cacheSize')
@@ -50,4 +52,3 @@ const styles = createStyle({
     marginBottom: 4,
   },
 })
-

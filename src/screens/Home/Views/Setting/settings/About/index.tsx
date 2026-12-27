@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { Platform, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { openUrl } from '@/utils/tools'
 import appMetadata from '@/config/about.generated.json'
 import { APP_NAME } from '@/config/appInfo'
 import SubTitle from '../../components/SubTitle'
+import { formatUwpPlatform, formatUwpVersion, loadAppInfo, type AppInfoLike } from './runtimeInfo'
 
 const PROJECT_URL = 'https://github.com/Cecilia467/ZygoteMusic'
 const UPSTREAM_URL = 'https://github.com/lyswhut/lx-music-mobile'
@@ -34,12 +35,55 @@ const LinkButton = memo(({ label, url }: { label: string, url: string }) => (
   </Button>
 ))
 
+type WebInfoState =
+  | { status: 'loading' }
+  | { status: 'ready', info: AppInfoLike }
+  | { status: 'unavailable' }
+  | { status: 'error' }
+
 export default memo(() => {
   const t = useI18n()
   const [showLicense, setShowLicense] = useState(false)
-  const runtimePlatform = Platform.OS === 'android'
-    ? `Android ${Platform.constants.Release} (API ${Platform.Version})`
-    : `${Platform.OS === 'ios' ? Platform.constants.systemName : Platform.OS} ${Platform.Version}`
+  const isWeb = Platform.OS === 'web'
+  const [webInfo, setWebInfo] = useState<WebInfoState>({ status: 'loading' })
+
+  useEffect(() => {
+    if (!isWeb) return
+    let active = true
+    void loadAppInfo().then(info => {
+      if (!active) return
+      setWebInfo(info ? { status: 'ready', info } : { status: 'unavailable' })
+    }).catch(() => {
+      if (active) setWebInfo({ status: 'error' })
+    })
+    return () => { active = false }
+  }, [isWeb])
+
+  let versionText: string
+  let runtimePlatform: string
+  if (Platform.OS === 'android') {
+    // Android keeps the generated app metadata (versionName/versionCode).
+    versionText = `${appMetadata.appVersion}${appMetadata.appVersionCode == null ? '' : ` (${appMetadata.appVersionCode})`}`
+    runtimePlatform = `Android ${Platform.constants.Release} (API ${Platform.Version})`
+  } else if (Platform.OS === 'ios') {
+    versionText = `${appMetadata.appVersion}${appMetadata.appVersionCode == null ? '' : ` (${appMetadata.appVersionCode})`}`
+    runtimePlatform = `${Platform.constants.systemName} ${Platform.Version}`
+  } else if (webInfo.status === 'ready') {
+    // Web/UWP: real package version + OS from the native shell (`app.info`),
+    // never the Android metadata generated at build time.
+    versionText = formatUwpVersion(webInfo.info) || t('about_version_unavailable')
+    runtimePlatform = formatUwpPlatform(webInfo.info)
+  } else if (webInfo.status === 'unavailable') {
+    // Plain browser dev preview (no native bridge).
+    versionText = appMetadata.packageVersion
+    runtimePlatform = t('about_platform_web')
+  } else if (webInfo.status === 'error') {
+    versionText = t('about_version_unavailable')
+    runtimePlatform = 'Windows (UWP)'
+  } else {
+    versionText = '…'
+    runtimePlatform = '…'
+  }
 
   return (
     <ScrollView overScrollMode="never" bounces={false} className="flex-1" contentContainerClassName="gap-3 p-4" keyboardShouldPersistTaps="handled">
@@ -51,7 +95,7 @@ export default memo(() => {
       </View>
 
       <SubTitle title={t('about_version_section')}>
-        <InfoRow label={t('about_app_version')} value={`${appMetadata.appVersion}${appMetadata.appVersionCode == null ? '' : ` (${appMetadata.appVersionCode})`}`} />
+        <InfoRow label={t('about_app_version')} value={versionText} />
         <InfoRow label={t('about_runtime_platform')} value={runtimePlatform} />
         <InfoRow label={t('about_react_native')} value={appMetadata.reactNativeVersion} />
       </SubTitle>

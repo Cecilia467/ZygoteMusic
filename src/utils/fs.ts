@@ -14,7 +14,8 @@ export type {
 
 // export const externalDirectoryPath = RNFS.ExternalDirectoryPath
 
-export const extname = (name: string) => name.lastIndexOf('.') > 0 ? name.substring(name.lastIndexOf('.') + 1) : ''
+// 统一返回小写扩展名（不含 `.`），使 `.MP3` / `.JS` / `.LXMC` 等大写扩展名也能按类型分发
+export const extname = (name: string) => name.lastIndexOf('.') > 0 ? name.substring(name.lastIndexOf('.') + 1).toLowerCase() : ''
 
 export const temporaryDirectoryPath = Dirs.CacheDir
 export const privateStorageDirectoryPath = Dirs.DocumentDir

@@ -15,7 +15,7 @@ export default forwardRef<ListImportExportType, {}>((props, ref) => {
   useImperativeHandle(ref, () => ({
     import() {
       void pick({ extensions: LXM_FILE_EXT_RXP, mimeTypes: ['*/*'] }).then(path => {
-        if (path) handleImportList(path)
+        if (path) void handleImportList(path)
       })
     },
     export() {

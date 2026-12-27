@@ -79,6 +79,28 @@ export interface ListMusicSortType {
 }
 const initSelectInfo = {}
 
+interface IdleDeadline {
+  didTimeout: boolean
+  timeRemaining: () => number
+}
+type IdleCallback = (deadline: IdleDeadline) => void
+
+/**
+ * 在浏览器空闲时执行排序任务。
+ * `requestIdleCallback` 是 Web-only API（仅 UWP 侧有 polyfill），Android RN/Hermes 上不存在，
+ * 直接调用会抛 ReferenceError 导致排序不执行、fetching 状态永久不复位；这里统一做安全降级。
+ */
+const runWhenIdle = (callback: () => void) => {
+  const requestIdle = (globalThis as {
+    requestIdleCallback?: (cb: IdleCallback, options?: { timeout: number }) => number
+  }).requestIdleCallback
+  if (typeof requestIdle == 'function') {
+    requestIdle(callback, { timeout: 1000 })
+    return
+  }
+  setTimeout(callback, 0)
+}
+
 // const getName = (id: string, name: string) => {
 //   switch (id) {
 //     case LIST_IDS.DEFAULT:
@@ -119,17 +141,32 @@ export default forwardRef<ListMusicSortType, {}>((props, ref) => {
     // console.log(type, name)
     if (!type || (!name && type != 'random')) return
     const id = selectedListInfo.current.id
-    let list = [...(await getListMusics(id))]
-    setFetchingListStatus(id, true)
-    requestAnimationFrame(() => {
-      requestIdleCallback(() => {
-        list = sortListMusicInfo(list, type, name!, global.i18n.locale)
-        void updateListMusicPosition(id, 0, list.map(m => m.id))
-        setFetchingListStatus(id, false)
-      }, { timeout: 1000 })
-    })
-
     alertRef.current?.setVisible(false)
+    setFetchingListStatus(id, true)
+    try {
+      let list = [...(await getListMusics(id))]
+      await new Promise<void>(resolve => {
+        requestAnimationFrame(() => {
+          runWhenIdle(() => {
+            try {
+              list = sortListMusicInfo(list, type, name!, global.i18n.locale)
+              void updateListMusicPosition(id, 0, list.map(m => m.id)).catch((err: any) => {
+                console.error('sort list music failed', err)
+              }).finally(resolve)
+            } catch (err) {
+              console.error('sort list music failed', err)
+              resolve()
+            }
+          })
+        })
+      })
+    } catch (err) {
+      console.error('sort list music failed', err)
+    } finally {
+      // 无论排序/写入成功、失败还是中途异常，都要复位 fetching 状态，
+      // 否则列表会一直显示 Loading，且导入/同步/清空菜单被永久禁用（F-02）。
+      setFetchingListStatus(id, false)
+    }
   }
 
   return (

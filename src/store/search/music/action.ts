@@ -44,7 +44,7 @@ const setLists = (results: SearchResult[], page: number, text: string): LX.Music
     pages.push(source.allPage)
     totals.push(source.total)
   }
-  list = handleSortList(list.map(s => toNewMusicInfo(s) as LX.Music.MusicInfoOnline), text)
+  list = list.map(s => toNewMusicInfo(s) as LX.Music.MusicInfoOnline)
   let listInfo = state.listInfos.all
   listInfo.maxPage = Math.max(0, ...pages)
   const total = Math.max(0, ...totals)
@@ -52,7 +52,8 @@ const setLists = (results: SearchResult[], page: number, text: string): LX.Music
   else listInfo.total = limit * page
   // listInfo.limit = limit
   listInfo.page = page
-  listInfo.list = deduplicationList(page > 1 ? [...listInfo.list, ...list] : list)
+  // 先合并去重，再对完整结果按相似度排序：第 2 页起不能只排当页再追加，否则跨页相关度会倒挂
+  listInfo.list = handleSortList(deduplicationList(page > 1 ? [...listInfo.list, ...list] : list), text)
   state.source = 'all'
 
   return listInfo.list

@@ -18,29 +18,40 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
   const listRef = useRef<SonglistType>(null)
   const searchInfoRef = useRef<{ text: string, source: Source }>({ text: '', source: 'kw' })
   const isUnmountedRef = useRef(false)
+  // 同 MusicList：只有最新一次加载/刷新/加载更多的回包才能更新列表（F-03）。
+  const requestSeqRef = useRef(0)
+  const isLatest = (seq: number) => !isUnmountedRef.current && seq === requestSeqRef.current
+  const isEnd = (source: Source, page: number) => {
+    const maxPage = searchSonglistState.maxPages[source]
+    return typeof maxPage == 'number' && maxPage > 0 && page >= maxPage
+  }
+
   useImperativeHandle(ref, () => ({
     async loadList(text, source) {
       // const listDetailInfo = searchSonglistState.listDetailInfo
+      const seq = ++requestSeqRef.current
       searchInfoRef.current = { text, source }
       listRef.current?.setList([], source == 'all')
       const cached = searchSonglistState.listInfos[source]!
       if (searchSonglistState.searchText == text && searchSonglistState.source == source && cached.list.length) {
         requestAnimationFrame(() => {
+          if (!isLatest(seq)) return
           listRef.current?.setList(cached.list, source == 'all')
-          const maxPage = searchSonglistState.maxPages[source]
-          listRef.current?.setStatus(maxPage != null && cached.page >= maxPage ? 'end' : 'idle')
+          listRef.current?.setStatus(isEnd(source, cached.page) ? 'end' : 'idle')
         })
       } else {
         listRef.current?.setStatus('loading')
         const page = 1
         return search(text, page, source).then((list) => {
           // const result = setListInfo(listDetail, id, page)
-          if (isUnmountedRef.current) return
+          if (!isLatest(seq)) return
           requestAnimationFrame(() => {
+            if (!isLatest(seq)) return
             listRef.current?.setList(list, source == 'all')
-            listRef.current?.setStatus(searchSonglistState.maxPages[searchSonglistState.source] == page ? 'end' : 'idle')
+            listRef.current?.setStatus(isEnd(source, page) ? 'end' : 'idle')
           })
         }).catch(() => {
+          if (!isLatest(seq)) return
           listRef.current?.setStatus('error')
         })
       }
@@ -57,26 +68,32 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
 
   const handleRefresh: SonglistProps['onRefresh'] = () => {
     const page = 1
+    const { text, source } = searchInfoRef.current
+    const seq = ++requestSeqRef.current
     listRef.current?.setStatus('refreshing')
-    search(searchInfoRef.current.text, page, searchInfoRef.current.source).then((list) => {
+    search(text, page, source, true).then((list) => {
       // const result = setListInfo(listDetail, searchSonglistState.listDetailInfo.id, page)
-      if (isUnmountedRef.current) return
-      listRef.current?.setList(list, searchInfoRef.current.source == 'all')
-      listRef.current?.setStatus(searchSonglistState.maxPages[searchSonglistState.source] == page ? 'end' : 'idle')
+      if (!isLatest(seq)) return
+      listRef.current?.setList(list, source == 'all')
+      listRef.current?.setStatus(isEnd(source, page) ? 'end' : 'idle')
     }).catch(() => {
+      if (!isLatest(seq)) return
       listRef.current?.setStatus('error')
     })
   }
   const handleLoadMore: SonglistProps['onLoadMore'] = () => {
+    const { text, source } = searchInfoRef.current
+    const seq = ++requestSeqRef.current
     listRef.current?.setStatus('loading')
-    const info = searchSonglistState.listInfos[searchInfoRef.current.source]!
+    const info = searchSonglistState.listInfos[source]!
     const page = info.list.length ? info.page + 1 : 1
-    search(searchInfoRef.current.text, page, searchInfoRef.current.source).then((list) => {
+    search(text, page, source).then((list) => {
       // const result = setListInfo(listDetail, searchSonglistState.listDetailInfo.id, page)
-      if (isUnmountedRef.current) return
-      listRef.current?.setList(list, searchInfoRef.current.source == 'all')
-      listRef.current?.setStatus(searchSonglistState.maxPages[searchSonglistState.source] == page ? 'end' : 'idle')
+      if (!isLatest(seq)) return
+      listRef.current?.setList(list, source == 'all')
+      listRef.current?.setStatus(isEnd(source, page) ? 'end' : 'idle')
     }).catch(() => {
+      if (!isLatest(seq)) return
       listRef.current?.setStatus('error')
     })
   }
@@ -87,4 +104,3 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     onLoadMore={handleLoadMore}
   />
 })
-

@@ -7,8 +7,10 @@
 // imports/exports that round-trip through the picker / download paths.
 import { gzip as pakoGzip, ungzip as pakoUngzip } from 'pako'
 import CryptoJS from 'crypto-js'
-import { bridge } from '@web/bridge'
-import { base64ToBytes, bytesToBase64, utf8Decode, utf8Encode } from '@web/bridge/codec'
+// Relative imports (not the `@web/*` Vite alias) so this module can also be
+// imported directly by `node --test` for the playable-url / download tests.
+import { bridge } from '../../bridge/index.ts'
+import { base64ToBytes, bytesToBase64, utf8Decode, utf8Encode } from '../../bridge/codec.ts'
 
 export type Encoding = 'base64' | 'utf8'
 export type HashAlgorithm = 'md5' | 'sha1' | 'sha224' | 'sha256' | 'sha384' | 'sha512'

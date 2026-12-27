@@ -271,6 +271,7 @@ export const getListMusics = async(listId: string): Promise<LX.Music.MusicInfo[]
  * @param listData 列表数据
  */
 export const saveListMusics = async(listData: Array<{ id: string, musics: LX.Music.MusicInfo[] }>) => {
+  if (!listData.length) return
   if (listData.length > 1) {
     await saveDataMultiple(listData.map(list => ([listPrefix + list.id, list.musics])))
   } else {
@@ -284,6 +285,7 @@ export const saveListMusics = async(listData: Array<{ id: string, musics: LX.Mus
  * @param ids
  */
 export const removeListMusics = async(ids: string[]): Promise<void> => {
+  if (!ids.length) return
   if (ids.length > 1) {
     await removeDataMultiple(ids.map(id => {
       // delete global.lx.listScrollPosition[id]
@@ -434,12 +436,13 @@ const queueUserApiTask = async <T>(task: () => Promise<T>): Promise<T> => {
   userApiTask = result.then(() => {}, () => {})
   return result
 }
-export const getUserApiList = async() => queueUserApiTask(async() => {
-  userApis = await getData<LX.UserApi.UserApiInfo[]>(userApiPrefix) ?? []
+// 从存储读取音源列表并清理旧版本遗留的数据（不进入队列，供队列任务内部调用）
+const loadUserApiList = async(): Promise<LX.UserApi.UserApiInfo[]> => {
+  let list = await getData<LX.UserApi.UserApiInfo[]>(userApiPrefix) ?? []
 
   // 移除 1.7.1 及之前版本的脚本数据被意外存储到列表中的问题
   let updated = false
-  for (const info of userApis) {
+  for (const info of list) {
     if ((info as LX.UserApi.UserApiInfo & { script?: string }).script != null) {
       delete (info as LX.UserApi.UserApiInfo & { script?: string }).script
       updated = true
@@ -448,18 +451,21 @@ export const getUserApiList = async() => queueUserApiTask(async() => {
 
   // 清理旧版本从远端预置源（pdone/lx-music-source）自动导入的音源，
   // 本版本不再内置或自动拉取任何音源，仅保留用户手动导入的自定义源。
-  const legacyPresetIds = userApis
+  const legacyPresetIds = list
     .filter(api => (api as { isPreset?: boolean }).isPreset === true)
     .map(api => api.id)
   if (legacyPresetIds.length) {
     const removeIds = new Set(legacyPresetIds)
-    userApis = userApis.filter(api => !removeIds.has(api.id))
+    list = list.filter(api => !removeIds.has(api.id))
     await removeDataMultiple(legacyPresetIds.map(id => `${userApiPrefix}${id}`))
     updated = true
   }
 
-  if (updated) await saveData(userApiPrefix, userApis)
-
+  if (updated) await saveData(userApiPrefix, list)
+  return list
+}
+export const getUserApiList = async() => queueUserApiTask(async() => {
+  userApis = await loadUserApiList()
   return [...userApis]
 })
 export const getUserApiScript = async(id: string): Promise<string> => {
@@ -524,6 +530,105 @@ export const addUserApi = async(script: string, options: AddUserApiOptions = {})
   ])
   return apiInfo
 })
+
+/** One custom source restored from an "All data" backup. */
+export interface ImportUserApiItem {
+  id?: string
+  name?: string
+  description?: string
+  author?: string
+  homepage?: string
+  version?: string
+  allowShowUpdateAlert?: boolean
+  script: string
+}
+
+export interface ImportUserApiResult {
+  list: LX.UserApi.UserApiInfo[]
+  /** Newly added sources. */
+  added: number
+  /** Existing sources (same id) whose script/metadata were overwritten. */
+  updated: number
+}
+
+const USER_API_ID_RXP = /^[A-Za-z0-9_.:-]{1,160}$/
+const USER_API_SCRIPT_HEADER_RXP = /^\/\*[\S|\s]+?\*\//
+
+/**
+ * Restore a batch of custom sources (from an "All data" backup).
+ *
+ * - Scripts are validated up front; one invalid script aborts the whole batch
+ *   before anything is written, so a broken backup cannot leave a half-imported
+ *   source list behind.
+ * - Sources are matched by their original id: an existing source with the same
+ *   id is overwritten in place (idempotent re-import, no duplicates), a new id
+ *   is appended. Missing/invalid ids fall back to a freshly generated id.
+ * - Scripts are written before the index; in-memory state is updated only after
+ *   both writes succeeded.
+ */
+export const importUserApiList = async(items: ImportUserApiItem[]): Promise<ImportUserApiResult> => queueUserApiTask(async() => {
+  if (!Array.isArray(items)) throw new Error('Invalid custom source list')
+  const current = await loadUserApiList()
+  const usedIds = new Set(current.map(api => api.id))
+  const preparedMap = new Map<string, { info: LX.UserApi.UserApiInfo, script: string }>()
+
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index]
+    if (item == null || typeof item !== 'object') throw new Error(`Invalid custom source entry at index ${index}`)
+    const script = String(item.script ?? '').replace(/^\uFEFF/, '').trimStart()
+    const result = USER_API_SCRIPT_HEADER_RXP.exec(script)
+    if (!result) {
+      const label = typeof item.name === 'string' && item.name ? ` "${item.name}"` : ` #${index + 1}`
+      throw new Error(`${global.i18n.t('user_api_add_failed_tip')}:${label}`)
+    }
+    const scriptInfo = matchInfo(result[0])
+    let id = typeof item.id === 'string' && USER_API_ID_RXP.test(item.id) ? item.id : ''
+    if (!id) {
+      do {
+        id = `user_api_${Math.random().toString().substring(2, 5)}_${Date.now()}_${index}`
+      } while (usedIds.has(id) || preparedMap.has(id))
+    }
+    usedIds.add(id)
+    const info: LX.UserApi.UserApiInfo = {
+      id,
+      name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : (scriptInfo.name || `user_api_${new Date().toLocaleString()}`),
+      description: typeof item.description === 'string' ? item.description : scriptInfo.description,
+      author: typeof item.author === 'string' ? item.author : scriptInfo.author,
+      homepage: typeof item.homepage === 'string' ? item.homepage : scriptInfo.homepage,
+      version: typeof item.version === 'string' ? item.version : scriptInfo.version,
+      allowShowUpdateAlert: typeof item.allowShowUpdateAlert === 'boolean' ? item.allowShowUpdateAlert : true,
+    }
+    preparedMap.set(id, { info, script })
+  }
+
+  const prepared = [...preparedMap.values()]
+  if (!prepared.length) {
+    userApis = current
+    return { list: [...userApis], added: 0, updated: 0 }
+  }
+
+  const nextList = current.map(info => ({ ...info }))
+  let added = 0
+  let updated = 0
+  const scripts: Array<[string, string]> = []
+  for (const { info, script } of prepared) {
+    const targetIndex = nextList.findIndex(api => api.id === info.id)
+    if (targetIndex > -1) {
+      nextList[targetIndex] = info
+      updated++
+    } else {
+      nextList.push(info)
+      added++
+    }
+    scripts.push([`${userApiPrefix}${info.id}`, script])
+  }
+
+  // Scripts first, then the index; only update the cache after both succeeded.
+  await saveDataMultiple([...scripts, [userApiPrefix, nextList]])
+  userApis = nextList
+  return { list: [...userApis], added, updated }
+})
+
 export const removeUserApi = async(ids: string[]): Promise<LX.UserApi.UserApiInfo[]> => queueUserApiTask(async() => {
   if (!userApis) return []
   const removeIds = new Set(ids)

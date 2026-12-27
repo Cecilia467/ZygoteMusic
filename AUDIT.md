@@ -184,3 +184,54 @@
 - 根测试 70/70；Windows 测试 **225/225**（新增 `audio-tag-writer.test.mjs` 3 项；`bridge.test.mjs` 更新 HTTPS→HTTP 优先断言）。
 - E2E 88/88（恢复“嵌入歌曲数据”标记）；Android `npm run pack`；UWP Release x64/x86/ARM + bundle + Debug 全架构重建；Release x64 静默启动、用户状态恢复。
 - 仍保留的未实现大项（前几轮记录，未在本轮声称完成）：U-4 完整“所有数据”备份/恢复、U-5 深链/文件关联、U-1/U-2/U-3 SMTC/后台/置顶歌词、U-6 原生缓存、U-7 全格式标签写回、U-8 insets、U-9 About 页、U-10 GBK/Ogg 封面；以及上面第 4 项的混淆源运行期兼容问题。
+
+---
+
+## 八、1.0.0.8 第三轮：UWP 大项收尾、移动端等价运行时、通透顶栏与 60 bug 审计
+
+用户要求（2026-12-27 下午）：UWP 大项全部做完；1:1 复刻移动端运行环境；修复顶栏不通透；再抓 50 个 bug 列审计文档并一步步做。
+
+### 1. UWP 大项（原 U-1..U-10）— 全部落地（逐项与限制）
+
+| 原 ID | 状态 | 实现与真实 UWP 证据（Debug x64 EdgeHTML 18） |
+| --- | --- | --- |
+| U-1 SMTC/媒体键/锁屏信息/蓝牙歌词 | ✅ 已实现 | `Bridge/MediaSessionHost.cs` + `BridgeHost.Media.cs`（`media.update`/`media.getState`/`media.simulateButton`、`media.button` 事件）+ `native-media.mjs`。真实 SMTC 回读：`enabled=true, playbackStatus=Playing/Paused, type=Music, title/artist/album=七里香/周杰伦/七里香, hasThumbnail=true`，5 个控制全部启用；真实引擎 `何处山海万象生/铁痕电台-MSR、8:48/丹青渡OST` 元数据与封面进入 SMTC；`media.button` → 真实播放服务 remote*；`sendText` 把当前歌词写入 SMTC 标题（蓝牙歌词路径）。**限制**：非交互会话无法注入硬件/蓝牙媒体键（WinRT ButtonPressed 与 simulateButton 同一回调，已用后者验证）；data:/blob 封面跳过；真实音频输出/手机锁屏未验。 |
+| U-2 后台/锁屏播放 | ✅ 桌面已实现 | 播放/缓冲时请求 `ExtendedExecutionSession(Reason.Unspecified)`：真实日志 `requesting extended execution (playing)` → `result=Allowed keep=True`，后台存活 >30s 且 `media.update` 持续；暂停后 `released (playback paused)`，~80ms 后 `lifecycle: suspending`（证明会话生效）；`OnSuspending` 最小 deferral。**限制**：保证后台音频输出/移动锁屏需原生 MediaPlayer，当前是“保持 WebView/HTMLAudio 存活”；无真机/真实音频端点验证输出。 |
+| U-3 跨应用置顶桌面歌词 | ✅ 桌面已实现 | `Bridge/LyricWindow.cs`：真实 Win32 分层置顶窗口（AppContainer 可用），class `ZygoteLyricOverlayWindow`，ex `0x8080088`（TOPMOST\|LAYERED\|TOOLWINDOW\|NOACTIVATE），z-order 最顶；250% DPI 1008×704，PrintWindow 截图 28,829 黄色文字像素（4 行歌词+4 行翻译）；经应用 `desktopLyric` 桥驱动、5 次 `lyric.line`；拖动 → `set-position` 持久化；`toggleLock(true)` → WS_EX_TRANSPARENT 点击穿透；隐藏生效；失败回退应用内浮层。**限制**：仅桌面；切换行无淡入淡出；单行/对齐未逐像素验证；多显示器未测；移动版仍为应用内浮层。 |
+| U-4 完整所有数据备份/恢复 | ✅ 已实现 | `Backup/allData.ts` + `All.tsx` + `actions.ts`：`lx_all_data.lxmc`（gzip JSON `{type:'allData_v2', setting, playList, userApi:[{...info,script}]}`）；与桌面 allData_v2 双向兼容（额外含 userApi；桌面导出可导入且保留本地源）；兼容旧 `allData`；严格预校验、确认框、失败诚实提示；导入顺序 源→歌单→设置→激活源，`isAgreePact` 保留；不含下载文件/下载列表/搜索历史/播放状态/缓存/本地文件。真实 UWP 走查由 backup-deeplink 的 Playwright 22/22 + 单测 48 项覆盖；Release 启动后 UI 可用（见 evidence）。 |
+| U-5 深链/文件关联 | ✅ 已实现 | manifest 注册协议 `lxmusic`/`xyplayer` 与文件 `.lxmc/.json/.js/.mp3/.flac/.ogg/.wav`；`App.xaml.cs` `OnActivated`（协议/toast）+ **新增 `OnFileActivated`**（框架对 File 不调用通用 OnActivated，这是关键根因）；`BridgeHost.Launch.cs`（`app.getLaunchInfo`、`app.launch`、`handle=pick:<hex>`）；JS `deeplink/launch.ts` 消费 launchInfo/initialURL/launchArguments + 事件，去重；F-10 修复（>30 首歌单全量替换）；F-26 扩展名小写。真实 UWP：冷协议 `xyplayer://music/play?...` → EARLY OnActivated kind=Protocol，JS 提示 `调用失败：Unknown source: zz`；热协议 `lxmusic://player/play` → 同 PID `app.launch`；冷 gzip `.lxmc` 经 `IApplicationActivationManager::ActivateForFile` → `OnFileActivated files=1`、`files.stat/read` 成功（handle 与原始路径）、JS 弹出列表导入确认；热文件激活也到达 JS。**限制**：新配置无 `.lxmc` 默认 UserChoice 时资源管理器会弹“打开方式”（需用户选一次本应用）；`.json/.js/音频` 仅注册未逐一实机；toast 激活未测。另修复重叠导入共享 `tempFile.json` 竞态（tools.ts 改唯一临时名 + finally 清理）。 |
+| U-6 原生播放器磁盘缓存 | ✅ 已实现 | `cache-module.ts` `__ZYGOTE_MEDIA_CACHE__` + `engine.mjs`：`cache:/audio/<hash>.<ext>`；实际 `playing` 后后台 `files.download` 到 `.part` → 校验大小 → 原子 `files.move`；同 URL 去重、最多 3 并发、45s 超时+guard、超限/失败清理、最旧优先淘汰；命中时走本地 blob 解析播放，失败回退远程并移除坏缓存；`isCached/getCacheSize/clearCache` 真实；`getAppCacheSize` 不重复计 audio；`clearCache` 取消在途。`MaxCache` 在 UWP 放开（上限修正为 102400 MB）。**限制**：HTTPS 挂起时缓存失败但不影响流播；极端原生任务可能滞留至进程结束。 |
+| U-7 全格式标签/封面/歌词写回 | ✅ 已实现 | `audio-tag-writer.ts` 支持 MP3 ID3v2.3、FLAC、Ogg Vorbis/Opus（comments+PICTURE，跨页/CRC）、WAV（ID3 chunk+LIST INFO）、M4A/MP4（ilst ©nam/©ART/©alb/©lyr/covr，stco/co64 偏移）、APE（APEv2）；读路径同步支持（含 Ogg 大封面自适应、FLAC 封面旧 bug 修复）；`writeMediaTags` 单次整文件读+原子写（`.zygote-tmp`→move，失败原文件不变），已接入下载 `embedMeta`（移除 APE 跳过；sidecar 仅不支持容器）；下载完成无重复 .lrc。真实 UWP：MP3 212→394B 读回标题/歌手/专辑/歌词/PNG 封面（1.0.0.7）；单测 `audio-tag-writer*.test.mjs` 16 项 + `local-media-tags` 17 项。**限制**：raw ADTS AAC、WMA、Matroska、fragmented MP4 不支持；Ogg 仅单逻辑流且头部包需页边界；M4A >4GB stco 溢出不支持。 |
+| U-8 状态栏/insets | ✅ 已实现（桌面实测；移动代码路径） | `app.getSystemBarInsets`（桌面返回 0；移动读 VisibleBounds/stable 值）；`utils-module.ts` 接 bridge 并订阅 resized/theme；`src/utils/nativeModules/utils.ts` gate 改为 Android 或 UWP；桌面实测 zeros（250% DPI）。移动版 insets/状态栏配色代码-only（无 Win10 Mobile 设备）。 |
+| U-9 About 页 | ✅ 已修复（挂载为陈旧记录） | About 实际早已通过 `MY_PAGES → 我的 → 关于` 挂载（非 Settings 列表）；本轮修复真实缺陷：web/UWP 通过 `app.info` 显示真实版本（1.0.0.8）与平台 `Windows Desktop · 10.0.19045.0 · X64`（移动 `Windows Mobile · … · ARM`），Android 保持 appMetadata，纯浏览器回退 `Web（浏览器预览）` + 包版本；不再出现 `web 0.0.0`/Android 版本。 |
+| U-10 GBK/Ogg 封面/Opus 时长 | ✅ 已实现 | `BridgeHost.Text.cs` `text.decode`（gbk/gb2312/gb18030/big5/shift_jis/euc-kr/win1252/utf-8/utf16，惰性 CodePagesEncodingProvider）；ID3v1 与 ID3v2 encoding0 非 ASCII 文本走 GBK（启发式，Latin-1 重音保留；ID3 USLT encoding0 未做）；Ogg Vorbis/Opus `METADATA_BLOCK_PICTURE` → 封面 data URL；Opus granule 48kHz 时长；FLAC PICTURE 读路径 bug 修复。单测覆盖 GBK/大封面/Opus 时长。 |
+| U-11 Debug 面板/Android 专属工具 | ⏸ 保留 | `__DEV__` Debugger 与 Android-only 占位模块（extra-dimensions/inset-shadow 等）仅被注释引用，无害；不纳入本轮“大项”。 |
+
+### 2. 1:1 复刻移动端运行环境 — QuickJS 用户脚本运行时（已实现并真实 UWP 验证）
+
+- 根因回顾：UWP 之前用 EdgeHTML Worker `eval` + Babel 降级模拟移动端，第三方混淆源仍因引擎/内置对象差异失败。本轮改为**与 Android 相同的 QuickJS 引擎**：`quickjs-emscripten-core@0.27.0` + `@jitl/quickjs-wasmfile-release-sync@0.27.0`（QuickJS 2024-02-14，pre-bulk-memory MVP wasm；0.32 的 wasm 含 DataCount 节，EdgeHTML 18 报 `Invalid known section opcode 12`，已降级并实测 `WebAssembly.compile` OK）。WASM 以 base64 内联进 sandbox worker（约 +835KB，零网络）。
+- 结构：`worker/quickjs-entry.mjs` 在 QuickJS 内加载 Android 同一份 preload（经 EdgeHTML 兼容处理）→ `lx_setup` → 用户源；host 实现 `__lx_native_call__`（init/request/cancelRequest/response/showUpdateAlert 与错误语义）、`set_timeout`、五个 crypto 原生、console 日志、阻塞 postMessage；`callJS` 后 `executePendingJobs()` 驱动 Promise 续体；`build-quickjs.mjs` 生成 `generated/quickjs-runtime.generated.cjs`。WebAssembly 不可用（EdgeHTML 15）或 QuickJS 初始化失败时回退原 eval 沙箱：补 `regenerator-runtime@0.13.11`（Babel IE11 async 产物可用）、`Promise.any/allSettled/AggregateError/at/replaceAll/fromEntries`，S-16 失败重试修复；iframe 回退加 CSP（`connect-src 'none'; img-src 'none'`）且 wasm 主机也走 QuickJS。
+- **真实 UWP 结果（Debug x64 EdgeHTML 18.19045，app.js 3,023,930B，证据 `windows/web/.artifacts/uwp-quickjs-yehua-evidence/` / `windows/package/evidence/round3-quickjs-evidence/`）**：
+  - 无 QuickJS/WASM 错误；`window.lx.apis = ["kw","kg","tx","wy","mg"]`，`qualityList` 各源 `["128k"]`，`apiInitPromise = [true,true,function]` → **野花源 init 成功**（无 init timeout）。
+  - zygote.log：13:03:04 脚本 `lx.request` npm registry + npmmirror（版本检查）→ HTTP 301 → 受控 TLS 回退 → 约 10.3s guard 超时 → fetch-proxy 返回 → Promise.any reject → 脚本 catch 发出 `inited`。
+  - **musicUrl 往返**：`lx.apis.wy.getMusicUrl({songmid:'186016',...})` → `http.fetch id=48` → `97.64.37.235 status=404` → 脚本 `response status:false` → 应用 `音源解析失败：脚本未返回音频链接`；kw 同理。上游 97.64.37.235 对主机 curl 的所有 id/source 也 404（root 403），属服务端问题；Node 单测用 mock `{code:0,data:'https://cdn...'}` 验证 `status:true, result.data.url` 成功路径。
+  - 53/53 user-api Node 测试 + 35/35 Chromium 浏览器检查通过；`tests/user-api-quickjs.test.mjs`、`user-api-fallback.test.mjs` 覆盖真实野花 init/musicUrl、现代语法、原型链绕过、EdgeHTML15 async 回退。
+- 初始化超时由 6s→12s→**15s**（`USER_API_INIT_TIMEOUT`，F-09 序号/清理保留），因 npm registry 探测在 AppContainer 约 10s；测试同步更新为 15s（8s 慢源不误杀、15s 卡死回退）。
+- **残余**：野花上游 404 导致真实 UWP 无可播 URL（非运行时问题）；npm registry HTTPS-only 仍受本机 AppContainer TLS 限制；EdgeHTML 15 eval 回退的 iframe DOM 限制仅记录；WASM 需要 WebAssembly（EdgeHTML 16+）。
+
+### 3. 顶栏通透 bug — 已修复并像素/计算样式验证
+
+- 上一轮为消除“顶栏上方透明块”把 `Home/Header.tsx` 外层改成 `bg-background`（不透明 #141414），导致通透模式（`theme.dynamicBg=true`）下顶栏不再透出壁纸。本轮改为 `bg-panel`：通透模式 `--c-panel: transparent`，壁纸+遮罩从顶栏透出；普通模式为 #141414；标题栏保持上轮深色 `#141414/#f4f4f4`。
+- 真实 UWP（用户备份状态：dynamicBg=true，播放 何处山海万象生）：顶部外层计算背景 `transparent`；壁纸层 div（1932×1932 / 2897×2897 旋转层）覆盖整个视口含顶栏；PrintWindow 抓图顶栏(0–46) 与中部平均色一致（22.2 vs 22.7），无白色/透明异常块；标题栏深色无白条。AUDIT-ROUND3 中 S-25 同时修复桌面歌词拖动中隐藏后状态残留。
+
+### 4. 第三轮 60 bug 审计与修复
+
+- 两个只读审计工作流共抓 **60 条**（shims 30 + flows 30；P1×4、P2×23、P3×33），完整报告：`audit/round3/shims.md`、`audit/round3/flows.md`；总览/状态：`AUDIT-ROUND3.md`。
+- 修复：flows A（F-01..F-14，13 项）、flows B（F-15..F-30，16 项，F-30 由 backup 完成）、shims（S-01..S-30，30 项，其中 S-01/S-05/S-16 由 runtime-quickjs、S-06/S-10/S-12/S-21/S-27 由 cache-tags/lead、S-11 由 flows-a 完成）。**60/60 已修复/落地**，逐项说明与取舍见 `AUDIT-ROUND3.md` 末尾。
+- 关键高影响修复：F-01 内置源能力表/高音质/跨源回退；F-02 Android 排序 `requestIdleCallback` 崩溃；F-03/04/05 搜索竞态/分页/刷新；F-06/07/08 下载状态机；F-09/F-11 源超时误杀/悬空源回退；F-13 评论切歌竞态；F-17 播放器初始化失败永久卡死；F-28 退出前 flush 落盘；S-02 https 明文降级收紧到安全 GET/HEAD 且无凭据；S-03 HTTPS 下载回退；S-05 沙箱原型链逃逸；S-08 启动失败不再白屏；S-10/S-27 标签原子写+单次读写；S-12 Opus 时长；S-14 LRU；S-17/18/24 导航返回竞态/伪造 back/根页 Esc；S-19/20/21/30 下载/Blob 生命周期；S-28 媒体查询边界。
+
+### 5. 1.0.0.8 验证汇总
+
+- 自动化：`npx tsc --noEmit`、`npx tsc -p windows/web/tsconfig.json --noEmit`、`npm run lint` 通过；根测试 **231/231**；Windows 测试 **305/305**；E2E **88/88**；Android `npm run pack`（含本轮 Java 修改）；UWP Release x64/x86/ARM + appxbundle + Debug x64 全量重建；Release x64 静默启动、用户状态恢复（见 `windows/package/evidence/round3-*` 与 `release-x64-silent-launch.txt`）。
+- 真机证据：`round3-native-evidence/`（U-1/U-2/U-3/U-5/U-8 原始日志/截图/探测）、`round3-quickjs-evidence/`（野花 init/musicUrl 场景结果/日志）、`round3-fixes-0606.md`（总说明与残余限制）。
+- 仍存在的环境/平台限制（如实记录）：AppContainer HTTPS-only 站点 TLS 不稳定（npm registry 等）；硬件/蓝牙媒体键、真实音频输出、锁屏与移动版后台无法在非交互无音频端点会话验证；Win10 Mobile/Android 真机缺失（移动路径代码+构建验证）；内置源无 URL 解析器（移动端同样依赖自定义源提供 musicUrl）；原生置顶歌词仅桌面且无淡入淡出；WMA/Matroska/fragmented MP4 标签写回不支持；U-11 Debug 工具保留。

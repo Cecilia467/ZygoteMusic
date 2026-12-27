@@ -219,13 +219,92 @@ test('transform helpers behave as specified', () => {
   assert.equal(simplifyCalcs('calc(1 / .75)'), '1.33333')
   assert.equal(simplifyCalcs('calc(2.25 / 1.875)'), '1.2')
   assert.equal(rewriteMediaParams('(width >= 40rem)'), '(min-width: 40rem)')
-  assert.equal(rewriteMediaParams('(width < 30rem)'), '(max-width: 30rem)')
+  assert.equal(rewriteMediaParams('(width <= 40rem)'), '(max-width: 40rem)')
+  // Strict Level 4 ranges must not become inclusive Level 3 bounds (audit S-28).
+  assert.equal(rewriteMediaParams('(width > 40rem)'), '(min-width: calc(40rem + 0.02px))')
+  assert.equal(rewriteMediaParams('(width < 30rem)'), '(max-width: calc(30rem - 0.02px))')
+  assert.equal(rewriteMediaParams('(height >= 30rem)'), '(min-height: 30rem)')
+  assert.equal(rewriteMediaParams('(height <= 30rem)'), '(max-height: 30rem)')
+  assert.equal(rewriteMediaParams('(height > 30rem)'), '(min-height: calc(30rem + 0.02px))')
+  assert.equal(rewriteMediaParams('(height < 30rem)'), '(max-height: calc(30rem - 0.02px))')
+  assert.equal(rewriteMediaParams('(width >= 40rem) and (width < 48rem)'), '(min-width: 40rem) and (max-width: calc(48rem - 0.02px))')
+  // Already-legacy queries are left untouched.
+  assert.equal(rewriteMediaParams('(min-width: 40rem)'), '(min-width: 40rem)')
+  assert.equal(rewriteMediaParams('(max-width: 639.98px)'), '(max-width: 639.98px)')
   assert.deepEqual(rewriteSelector('::-moz-selection'), [])
   assert.deepEqual(rewriteSelector(':host'), [])
   assert.deepEqual(rewriteSelector('::-webkit-search-decoration'), ['::-webkit-search-decoration'])
   assert.deepEqual(rewriteSelector('.end-safe:where(:is(:lang(ae)), [dir="rtl"])'), [])
   assert.deepEqual(rewriteSelector('abbr:where([title])'), ['abbr[title]'])
   assert.deepEqual(rewriteSelector('input:where([type="button"], [type="reset"], [type="submit"])'), ['input[type="button"]', 'input[type="reset"]', 'input[type="submit"]'])
+})
+
+/** Convert a rewritten Level 3 length (`40rem`, `calc(40rem - 0.02px)`) to px (1rem = 16px). */
+function lengthToPx(raw) {
+  const s = String(raw).trim()
+  const calc = /^calc\((.+?)\s*([+-])\s*([\d.]+)px\)$/.exec(s)
+  if (calc) return lengthToPx(calc[1]) + (calc[2] === '+' ? 1 : -1) * parseFloat(calc[3])
+  const rem = /^([\d.]+)rem$/.exec(s)
+  if (rem) return parseFloat(rem[1]) * 16
+  const px = /^([\d.]+)px$/.exec(s)
+  if (px) return parseFloat(px[1])
+  throw new Error('unsupported length: ' + s)
+}
+
+/** Evaluate the simple min/max-width/height queries emitted by rewriteMediaParams at a viewport size. */
+function viewportMatches(query, widthPx, heightPx) {
+  let ok = true
+  let matched = 0
+  const re = /\((min|max)-(width|height):\s*(calc\([^)]+\)|[^)]+)\)/g
+  let m
+  while ((m = re.exec(query))) {
+    matched++
+    const bound = lengthToPx(m[3])
+    const actual = m[2] === 'width' ? widthPx : heightPx
+    if (m[1] === 'min' && !(actual >= bound)) ok = false
+    if (m[1] === 'max' && !(actual <= bound)) ok = false
+  }
+  assert.ok(matched > 0, 'no width/height constraint found in: ' + query)
+  return ok
+}
+
+test('strict range media queries exclude the exact boundary viewport (audit S-28)', () => {
+  // Tailwind `max-sm:` is `width < 40rem` (640px): at exactly 640px it must NOT apply.
+  const maxSm = rewriteMediaParams('(width < 40rem)')
+  assert.equal(viewportMatches(maxSm, 640, 800), false, 'width == 40rem must not match max-sm (width < 40rem)')
+  assert.equal(viewportMatches(maxSm, 639.98, 800), true, 'just below the boundary matches')
+  assert.equal(viewportMatches(maxSm, 639, 800), true)
+  // The old mapping `(max-width: 40rem)` was inclusive and wrongly matched 640px.
+  assert.equal(viewportMatches('(max-width: 40rem)', 640, 800), true, 'inclusive max-width matches the boundary — why the old mapping was wrong')
+  // Inclusive `sm:` is `width >= 40rem`: at exactly 640px it applies.
+  const minSm = rewriteMediaParams('(width >= 40rem)')
+  assert.equal(viewportMatches(minSm, 640, 800), true, 'width == 40rem matches sm (width >= 40rem)')
+  assert.equal(viewportMatches(minSm, 639.98, 800), false)
+  // Strict `width > 40rem`: at exactly 640px it must NOT apply.
+  const gt = rewriteMediaParams('(width > 40rem)')
+  assert.equal(viewportMatches(gt, 640, 800), false, 'width == 40rem must not match width > 40rem')
+  assert.equal(viewportMatches(gt, 640.02, 800), true)
+  assert.equal(viewportMatches(gt, 641, 800), true)
+  // Inclusive `width <= 40rem`: at exactly 640px it applies.
+  const le = rewriteMediaParams('(width <= 40rem)')
+  assert.equal(viewportMatches(le, 640, 800), true)
+  assert.equal(viewportMatches(le, 640.02, 800), false)
+  // Tailwind `sm:max-lg:`-style combined range: 40rem <= width < 48rem.
+  const between = rewriteMediaParams('(width >= 40rem) and (width < 48rem)')
+  assert.equal(viewportMatches(between, 640, 800), true, '40rem is inside the range')
+  assert.equal(viewportMatches(between, 767.98, 800), true)
+  assert.equal(viewportMatches(between, 768, 800), false, 'width == 48rem is excluded by the strict upper bound')
+  assert.equal(viewportMatches(between, 639.98, 800), false)
+  // Strict height ranges behave the same way.
+  const short = rewriteMediaParams('(height < 30rem)')
+  assert.equal(viewportMatches(short, 800, 480), false)
+  assert.equal(viewportMatches(short, 800, 479.98), true)
+  // The transform emits the strict-safe query and no Level 4 range syntax remains.
+  const out = transformCssForEdgeHtml('@media (width < 40rem) { .max-sm\\:hidden { display: none; } }')
+  assert.match(out, /@media \(max-width: calc\(40rem - 0\.02px\)\)/)
+  assert.equal(/\(\s*width\s*[<>]=?\s*/.test(out), false)
+  const outGt = transformCssForEdgeHtml('@media (width > 40rem) { .gt { display: none; } }')
+  assert.match(outGt, /@media \(min-width: calc\(40rem \+ 0\.02px\)\)/)
 })
 
 test('synthetic layered stylesheet: order preserved, layers/property/where removed', () => {

@@ -13,12 +13,22 @@ import settingState from '@/store/setting/state'
 import { onScreenStateChange } from '@/utils/nativeModules/utils'
 import { AppState } from 'react-native'
 
+let flushPlayInfoHandler: (() => Promise<void>) | null = null
+
+/**
+ * 立即把当前播放进度/播放队列写入存储，并等待写入完成（退出应用前调用）。
+ */
+export const flushPlayInfo = async(): Promise<void> => {
+  if (!flushPlayInfoHandler) return
+  await flushPlayInfoHandler()
+}
+
 export default () => {
   let updateTimeout: number | null = null
   let isScreenOn = true
   let seekRevision = 0
 
-  const persistPlayInfo = () => {
+  const saveCurrentPlayInfo = async(): Promise<void> => {
     if (global.lx.restorePlayInfo) return
     const { listId, isTempPlay, musicInfo } = playerState.playMusicInfo
     const { playIndex, playerListId, playerPlayIndex } = playerState.playInfo
@@ -29,13 +39,13 @@ export default () => {
       // A temporary selection is consumed separately. Preserve a still-pending anchor, never a completed one.
       const anchor = getList(playerListId)[playerPlayIndex]
       const canRestoreAnchor = !isTrialCleanup && !!musicInfo && anchor && !completedIds.has(anchor.id)
-      void savePlayInfo({ time: 0, maxTime: 0, listId: playerListId, index: canRestoreAnchor ? playerPlayIndex : -1, ...(saveQueue ? { completedQueueIds: [...completedIds] } : {}) })
+      await savePlayInfo({ time: 0, maxTime: 0, listId: playerListId, index: canRestoreAnchor ? playerPlayIndex : -1, ...(saveQueue ? { completedQueueIds: [...completedIds] } : {}) })
       return
     }
     if (!listId || isTempPlay || playIndex < 0 || global.lx.restorePlayInfo) return
 
     const { nowPlayTime, maxPlayTime } = playerState.progress
-    void savePlayInfo({
+    await savePlayInfo({
       time: settingState.setting['player.isSavePlayTime'] ? nowPlayTime : 0,
       maxTime: maxPlayTime,
       listId,
@@ -43,6 +53,13 @@ export default () => {
       ...(saveQueue ? { completedQueueIds: [...completedIds] } : {}),
     })
   }
+
+  const persistPlayInfo = () => {
+    void saveCurrentPlayInfo().catch((err) => {
+      console.warn('save play info failed', err)
+    })
+  }
+  flushPlayInfoHandler = saveCurrentPlayInfo
 
   const delaySavePlayInfo = throttleBackgroundTimer((selection: typeof playerState.playMusicInfo) => {
     if (selection === playerState.playMusicInfo && settingState.setting['player.isSavePlayTime']) persistPlayInfo()

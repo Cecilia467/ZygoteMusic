@@ -2,8 +2,8 @@
 // (downloadFile / stopDownload). Downloads are executed by the UWP bridge in
 // the background (with progress events and cancellation); in a plain browser
 // we fall back to fetch + the in-memory file system.
-import { bridge } from '@web/bridge'
-import { FileSystem } from './react-native-file-system'
+import { bridge } from '../../bridge/index.ts'
+import { FileSystem } from './react-native-file-system.ts'
 
 export interface DownloadFileOptions {
   fromUrl: string
@@ -25,6 +25,15 @@ interface Job {
   cancel: () => void
   options: DownloadFileOptions
   bridgeJobId?: string | number
+  /** Browser fallback: aborts the in-flight fetch when stopDownload() is called. */
+  controller?: AbortController
+}
+
+interface DownloadResult {
+  jobId: number
+  statusCode: number
+  bytesWritten: number
+  cancelled?: boolean
 }
 
 const jobs = new Map<number, Job>()
@@ -53,9 +62,26 @@ const bindProgress = () => {
   } catch {}
 }
 
-const browserDownload = async(job: Job): Promise<{ jobId: number, statusCode: number, bytesWritten: number }> => {
+const cancelledResult = (job: Job): DownloadResult => ({ jobId: job.jobId, statusCode: 0, bytesWritten: 0, cancelled: true })
+
+const browserDownload = async(job: Job): Promise<DownloadResult> => {
   const { fromUrl, toFile, headers, progress, begin } = job.options
-  const res = await fetch(fromUrl, { headers: headers || {} })
+  if (job.cancelled) return cancelledResult(job)
+  // AbortController lets stopDownload() abort a fetch that is still waiting
+  // for headers/body instead of hanging until the server responds (audit S-19).
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+  job.controller = controller
+  let res: any
+  try {
+    res = await fetch(fromUrl, { headers: headers || {}, signal: controller ? controller.signal : undefined })
+  } catch (err: any) {
+    if (job.cancelled || (err && err.name === 'AbortError')) return cancelledResult(job)
+    throw err
+  }
+  if (job.cancelled) {
+    try { await (res.body as any)?.cancel?.() } catch {}
+    return cancelledResult(job)
+  }
   if (!res.ok) {
     begin?.({ jobId: job.jobId, statusCode: res.status, contentLength: 0 })
     return { jobId: job.jobId, statusCode: res.status, bytesWritten: 0 }
@@ -68,28 +94,44 @@ const browserDownload = async(job: Job): Promise<{ jobId: number, statusCode: nu
     const parts: Uint8Array[] = []
     let received = 0
     let lastReport = 0
-    for (;;) {
-      if (job.cancelled) { try { await reader.cancel() } catch {}; return { jobId: job.jobId, statusCode: res.status, bytesWritten: received } }
-      const { done, value } = await reader.read()
-      if (done) break
-      if (value) {
-        parts.push(value)
-        received += value.length
-        const now = Date.now()
-        if (now - lastReport > 250) {
-          lastReport = now
-          try { progress?.({ jobId: job.jobId, statusCode: res.status, bytesWritten: received, contentLength: total }) } catch {}
+    try {
+      for (;;) {
+        if (job.cancelled) { try { await reader.cancel() } catch {}; return cancelledResult(job) }
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) {
+          parts.push(value)
+          received += value.length
+          const now = Date.now()
+          if (now - lastReport > 250) {
+            lastReport = now
+            try { progress?.({ jobId: job.jobId, statusCode: res.status, bytesWritten: received, contentLength: total }) } catch {}
+          }
         }
       }
+    } catch (err: any) {
+      // AbortController abort surfaces as AbortError from reader.read().
+      if (job.cancelled || (err && err.name === 'AbortError')) {
+        try { await reader.cancel() } catch {}
+        return cancelledResult(job)
+      }
+      throw err
     }
     bytes = new Uint8Array(received)
     let at = 0
     for (const p of parts) { bytes.set(p, at); at += p.length }
   } else {
-    bytes = new Uint8Array(await res.arrayBuffer())
+    try {
+      bytes = new Uint8Array(await res.arrayBuffer())
+    } catch (err: any) {
+      if (job.cancelled || (err && err.name === 'AbortError')) return cancelledResult(job)
+      throw err
+    }
   }
-  if (job.cancelled) return { jobId: job.jobId, statusCode: res.status, bytesWritten: 0 }
+  if (job.cancelled) return cancelledResult(job)
   await FileSystem.writeFile(toFile, bytesToBase64(bytes), 'base64')
+  // Cancelled while the file was being written: do not report success/progress.
+  if (job.cancelled) return cancelledResult(job)
   try { progress?.({ jobId: job.jobId, statusCode: res.status, bytesWritten: bytes.length, contentLength: total || bytes.length }) } catch {}
   return { jobId: job.jobId, statusCode: res.status, bytesWritten: bytes.length }
 }
@@ -102,7 +144,7 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 const RNFS: Record<string, any> = {
-  downloadFile(options: DownloadFileOptions): { jobId: number, promise: Promise<{ jobId: number, statusCode: number, bytesWritten: number }> } {
+  downloadFile(options: DownloadFileOptions): { jobId: number, promise: Promise<DownloadResult> } {
     if (!options || !options.fromUrl || !options.toFile) throw new Error('downloadFile requires fromUrl and toFile')
     const jobId = jobSeed++
     const job: Job = { jobId, cancelled: false, cancel: () => { job.cancelled = true }, options }
@@ -125,19 +167,25 @@ const RNFS: Record<string, any> = {
         jobId: bridgeJobId,
         timeoutMs,
       }, { timeoutMs: 0 }).then(result => {
-        jobs.delete(jobId)
-        bridgeJobToLocal.delete(String(bridgeJobId))
         const statusCode = Number(result?.statusCode ?? 0)
         const bytesWritten = Number(result?.bytesWritten ?? 0)
+        // A cancelled/timed-out native job (result.cancelled) or a job stopped
+        // from JS must not fire begin/progress as if it had succeeded, and must
+        // resolve with a clean cancelled result (audit S-19).
+        if (job.cancelled || result?.cancelled) return cancelledResult(job)
         try { options.begin?.({ jobId, statusCode, contentLength: bytesWritten }) } catch {}
         if (statusCode >= 200 && statusCode < 300 && bytesWritten > 0) {
           try { options.progress?.({ jobId, statusCode, bytesWritten, contentLength: bytesWritten }) } catch {}
         }
         return { jobId, statusCode, bytesWritten }
       }).catch(err => {
+        if (job.cancelled || (err && (err.code === 'ABORTED' || err.name === 'AbortError'))) return cancelledResult(job)
+        throw err
+      }).finally(() => {
+        // Keep the job registered until it settles so stopDownload() can still
+        // mark it cancelled while the native side is winding down.
         jobs.delete(jobId)
         bridgeJobToLocal.delete(String(bridgeJobId))
-        throw err
       })
       return { jobId, promise }
     }
@@ -148,11 +196,17 @@ const RNFS: Record<string, any> = {
     const job = jobs.get(Number(jobId))
     if (!job) return
     job.cancelled = true
+    // Keep the job in `jobs` until its promise settles: progress events for a
+    // stopped job are filtered by `job.cancelled`, and a repeated stopDownload
+    // is still idempotent. Cleanup happens in the promise's finally (S-19).
+    try { job.cancel() } catch {}
+    if (job.controller) {
+      try { job.controller.abort() } catch {}
+    }
     if (bridge.available) {
       const target = job.bridgeJobId ?? jobId
       void bridge.files.cancelDownload(target).catch(() => {})
     }
-    jobs.delete(Number(jobId))
   },
   // Path constants used by some react-native-fs consumers; kept for parity.
   DocumentDirectoryPath: 'local:',

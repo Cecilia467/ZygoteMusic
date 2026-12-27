@@ -6,12 +6,19 @@
 // empty state and error fallback, while loading remote artwork normally.
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
-import { type ComponentProps, memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { type ComponentProps, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, type ViewProps, StyleSheet, Image as RNImage } from 'react-native'
 import { Icon } from '@/components/ui/icon'
 import { useLayout } from '@/utils/hooks'
 import { bridge } from '@web/bridge'
-import { base64ToBytes } from '@web/bridge/codec'
+import {
+  clearRemoteImageCache,
+  getCachedRemoteImage,
+  isRemoteImage,
+  loadRemoteImage,
+  releaseRemoteImage,
+  retainRemoteImage,
+} from './image-loader'
 
 // Uniwind adds `className` support to RNW's View at build time; the RN type
 // definitions used for editor IntelliSense do not know about it.
@@ -53,124 +60,46 @@ const toUri = (url: string | number | null | undefined) => {
 // unreliable (mixed-content / AppContainer network behaviour), while the native
 // HTTP bridge reaches them fine. Load remote images through the bridge, turn the
 // bytes into a short blob: URL (far lighter for the DOM and EdgeHTML's style
-// engine than a 100–300 KB base64 data: URL per image) and cache it. A small
-// concurrency limit keeps a 38-row result list from firing 38 image requests at
-// once. Local files, data: and blob: URLs pass through unchanged; plain browsers
-// keep the original URL.
-const REMOTE_IMAGE_CACHE = new Map<string, string>()
-const PENDING_IMAGES = new Map<string, Promise<string>>()
-const REMOTE_IMAGE_REFS = new Map<string, number>()
-const PENDING_REVOKE = new Set<string>()
-const REMOTE_IMAGE_LIMIT = 100
-const REMOTE_IMAGE_CONCURRENCY = 4
-let activeRemoteImageLoads = 0
-const remoteImageQueue: Array<() => void> = []
-const isRemoteImage = (uri: string) => /^https?:\/\//i.test(uri)
-
-const revokeIfUnused = (url: string) => {
-  if (!PENDING_REVOKE.has(url)) return
-  if ((REMOTE_IMAGE_REFS.get(url) || 0) > 0) return
-  PENDING_REVOKE.delete(url)
-  try { URL.revokeObjectURL(url) } catch {}
-}
-const retainRemoteImage = (url: string) => {
-  REMOTE_IMAGE_REFS.set(url, (REMOTE_IMAGE_REFS.get(url) || 0) + 1)
-}
-const releaseRemoteImage = (url: string) => {
-  const next = (REMOTE_IMAGE_REFS.get(url) || 0) - 1
-  if (next > 0) REMOTE_IMAGE_REFS.set(url, next)
-  else {
-    REMOTE_IMAGE_REFS.delete(url)
-    revokeIfUnused(url)
-  }
-}
-
-const pumpRemoteImageQueue = () => {
-  while (activeRemoteImageLoads < REMOTE_IMAGE_CONCURRENCY && remoteImageQueue.length) {
-    const run = remoteImageQueue.shift()!
-    activeRemoteImageLoads++
-    run()
-  }
-}
-
-const loadRemoteImage = (uri: string): Promise<string> => {
-  const cached = REMOTE_IMAGE_CACHE.get(uri)
-  if (cached) return Promise.resolve(cached)
-  const pending = PENDING_IMAGES.get(uri)
-  if (pending) return pending
-  const task = new Promise<string>((resolve, reject) => {
-    const run = () => {
-      bridge.http.fetch({
-        url: uri,
-        responseType: 'base64',
-        timeoutMs: 20000,
-        headers: defaultHeaders,
-      }).then(res => {
-        if (!res || !res.ok || !res.body) throw new Error('image fetch failed')
-        const contentType = res.contentType || 'image/jpeg'
-        let url: string
-        try {
-          const bytes = base64ToBytes(res.body)
-          const blob = new Blob([bytes as any], { type: contentType })
-          url = URL.createObjectURL(blob)
-        } catch {
-          // Fallback for hosts without Blob/object URLs.
-          url = `data:${contentType};base64,${res.body}`
-        }
-        REMOTE_IMAGE_CACHE.set(uri, url)
-        if (REMOTE_IMAGE_CACHE.size > REMOTE_IMAGE_LIMIT) {
-          const oldest = REMOTE_IMAGE_CACHE.keys().next().value
-          if (oldest !== undefined) {
-            const oldUrl = REMOTE_IMAGE_CACHE.get(oldest)
-            REMOTE_IMAGE_CACHE.delete(oldest)
-            if (oldUrl && oldUrl.indexOf('blob:') === 0) {
-              PENDING_REVOKE.add(oldUrl)
-              revokeIfUnused(oldUrl)
-            }
-          }
-        }
-        PENDING_IMAGES.delete(uri)
-        resolve(url)
-      }).catch(err => {
-        PENDING_IMAGES.delete(uri)
-        reject(err)
-      }).finally(() => {
-        activeRemoteImageLoads = Math.max(0, activeRemoteImageLoads - 1)
-        pumpRemoteImageQueue()
-      })
-    }
-    remoteImageQueue.push(run)
-    pumpRemoteImageQueue()
-  })
-  PENDING_IMAGES.set(uri, task)
-  return task
-}
+// engine than a 100–300 KB base64 data: URL per image) and cache it. The loader
+// (./image-loader.ts) goes through the fetch-proxy transport policy (HTTP-first
+// for safe GETs, bounded TLS fallback) with a small concurrency limit so a
+// 38-row result list cannot fire 38 image requests at once. Local files, data:
+// and blob: URLs pass through unchanged; plain browsers keep the original URL.
+const loadRemote = (uri: string) => loadRemoteImage(uri, { headers: defaultHeaders })
 
 /**
  * Resolve an image URL to something the WebView can render. In UWP remote images
- * are fetched by the native bridge and returned as data: URLs; elsewhere this is
+ * are fetched by the native bridge and returned as blob: URLs; elsewhere this is
  * the plain URL (with the same `/path → file://` rule as before).
+ *
+ * `onLoadError` is called once when the bridged fetch fails, so callers can run
+ * their error fallback (e.g. comment avatar → default avatar) even though no
+ * <img> was ever rendered (audit S-13).
  */
-export const useImageUri = (url?: string | number | null): string | undefined => {
+export const useImageUri = (url?: string | number | null, onLoadError?: (url: string | number) => void): string | undefined => {
   const uri = useMemo(() => toUri(url), [url])
   const shouldBridge = !!uri && bridge.available && isRemoteImage(uri)
+  const onLoadErrorRef = useRef(onLoadError)
+  onLoadErrorRef.current = onLoadError
   const [resolved, setResolved] = useState<string | undefined>(() => {
     if (!uri) return undefined
     if (!shouldBridge) return uri
-    return REMOTE_IMAGE_CACHE.get(uri)
+    return getCachedRemoteImage(uri)
   })
   useEffect(() => {
     if (!uri) { setResolved(undefined); return }
     if (!bridge.available || !isRemoteImage(uri)) { setResolved(uri); return }
-    const cached = REMOTE_IMAGE_CACHE.get(uri)
+    const cached = getCachedRemoteImage(uri)
     if (cached) { setResolved(cached); return }
     let cancelled = false
     setResolved(undefined)
-    loadRemoteImage(uri).then(dataUrl => {
+    loadRemote(uri).then(dataUrl => {
       if (!cancelled) setResolved(dataUrl)
     }).catch(() => {
-      // Keep the placeholder; the caller shows its themed empty state.
-      if (!cancelled) setResolved(undefined)
+      // Keep the placeholder and notify the caller so its error fallback runs.
+      if (cancelled) return
+      setResolved(undefined)
+      if (url != null) onLoadErrorRef.current?.(url)
     })
     return () => { cancelled = true }
   }, [uri])
@@ -194,7 +123,9 @@ const Image = memo(({ url, cache: _cache, resizeMode = 'cover', thumbnailSize, s
   useEffect(() => {
     setError(false)
   }, [url])
-  const uri = useImageUri(url)
+  // A bridged fetch failure happens before <img> renders; route it through the
+  // same error path so `onError` fires once and the placeholder is shown.
+  const uri = useImageUri(url, handleError)
   const showDefault = useMemo(() => !uri || isError, [isError, uri])
   return (
     showDefault ? <EmptyPic style={style} nativeID={nativeID} thumbnailSize={thumbnailSize} />
@@ -225,7 +156,7 @@ export const getSize = (uri: string, success: (width: number, height: number) =>
   // Comment images are remote too; measure the bridged blob URL instead of
   // hitting the unreliable direct <img> path on UWP.
   if (bridge.available && isRemoteImage(uri)) {
-    loadRemoteImage(uri).then(blobUrl => {
+    loadRemote(uri).then(blobUrl => {
       if (blobUrl.indexOf('blob:') !== 0) { measure(blobUrl); return }
       retainRemoteImage(blobUrl)
       measure(blobUrl, () => { releaseRemoteImage(blobUrl) })
@@ -235,13 +166,7 @@ export const getSize = (uri: string, success: (width: number, height: number) =>
   measure(uri)
 }
 export const clearMemoryCache = async() => {
-  for (const [uri, url] of REMOTE_IMAGE_CACHE) {
-    REMOTE_IMAGE_CACHE.delete(uri)
-    if (url.indexOf('blob:') === 0) {
-      PENDING_REVOKE.add(url)
-      revokeIfUnused(url)
-    }
-  }
+  await clearRemoteImageCache()
 }
 export default Image
 

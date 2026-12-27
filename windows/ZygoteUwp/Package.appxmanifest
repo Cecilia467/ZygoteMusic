@@ -9,7 +9,7 @@
   <Identity
     Name="ZygoteMusic.UWP"
     Publisher="CN=Zygote Music Dev"
-    Version="1.0.0.7" />
+    Version="1.0.0.8" />
 
   <mp:PhoneIdentity PhoneProductId="2f4b8a6c-1e3d-4a7b-9c5e-6d8f0a1b2c3d" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
@@ -40,6 +40,50 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" Square310x310Logo="Assets\Square310x310Logo.png" ShortName="Zygote" />
         <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#0B0B0F" />
       </uap:VisualElements>
+
+      <Extensions>
+      <!-- U-5: custom protocol deep links (lxmusic://..., xyplayer://...) -->
+      <uap:Extension Category="windows.protocol">
+        <uap:Protocol Name="lxmusic">
+          <uap:DisplayName>Zygote Music Link</uap:DisplayName>
+        </uap:Protocol>
+      </uap:Extension>
+      <uap:Extension Category="windows.protocol">
+        <uap:Protocol Name="xyplayer">
+          <uap:DisplayName>Zygote Music Link</uap:DisplayName>
+        </uap:Protocol>
+      </uap:Extension>
+
+      <!-- U-5: file associations. Playlists/backups (.lxmc/.json), user source scripts (.js) and audio. -->
+      <uap:Extension Category="windows.fileTypeAssociation">
+        <uap:FileTypeAssociation Name="zygotemusic.list">
+          <uap:DisplayName>Zygote Music List</uap:DisplayName>
+          <uap:SupportedFileTypes>
+            <uap:FileType>.lxmc</uap:FileType>
+            <uap:FileType>.json</uap:FileType>
+          </uap:SupportedFileTypes>
+        </uap:FileTypeAssociation>
+      </uap:Extension>
+      <uap:Extension Category="windows.fileTypeAssociation">
+        <uap:FileTypeAssociation Name="zygotemusic.script">
+          <uap:DisplayName>Zygote Music Source Script</uap:DisplayName>
+          <uap:SupportedFileTypes>
+            <uap:FileType>.js</uap:FileType>
+          </uap:SupportedFileTypes>
+        </uap:FileTypeAssociation>
+      </uap:Extension>
+      <uap:Extension Category="windows.fileTypeAssociation">
+        <uap:FileTypeAssociation Name="zygotemusic.audio">
+          <uap:DisplayName>Zygote Music Audio</uap:DisplayName>
+          <uap:SupportedFileTypes>
+            <uap:FileType>.mp3</uap:FileType>
+            <uap:FileType>.flac</uap:FileType>
+            <uap:FileType>.ogg</uap:FileType>
+            <uap:FileType>.wav</uap:FileType>
+          </uap:SupportedFileTypes>
+        </uap:FileTypeAssociation>
+      </uap:Extension>
+      </Extensions>
     </Application>
   </Applications>
 

@@ -11,8 +11,19 @@ import commonState, { type InitState as CommonStateType } from '@/store/common/s
 
 import { storageDataPrefix } from '@/config/constant'
 import { saveData } from '@/plugins/storage'
-import { throttle } from '@/utils/common'
-import { saveFontSize } from '@/utils/data'
+import { throttle, flushThrottled } from '@/utils/common'
+import {
+  saveFontSize,
+  saveDownloadListImmediate,
+  getSearchHistory,
+  getSearchSetting,
+  getSongListSetting,
+  getLeaderboardSetting,
+  getListPrevSelectId,
+  getListUpdateInfo,
+} from '@/utils/data'
+import downloadState from '@/store/download/state'
+import { flushPlayInfo } from '@/core/init/player/playProgress'
 import { showPactModal as handleShowPactModal } from '@/navigation'
 import { hideDesktopLyricView } from '@/utils/nativeModules/lyricDesktop'
 
@@ -49,15 +60,62 @@ export const setLanguage = (locale: Parameters<typeof applyLanguage>[0]) => {
 
 
 let isDestroying = false
+const flushBeforeExit = async() => {
+  try {
+    // 先立即执行仍在节流窗口内的写入（列表滚动位置、列表更新信息等），避免节流定时器随进程结束被丢弃
+    await flushThrottled()
+  } catch (err) {
+    console.warn('flush throttled data failed', err)
+  }
+  const save = async(task: () => Promise<unknown>) => {
+    try {
+      await task()
+    } catch (err) {
+      console.warn('flush data before exit failed', err)
+    }
+  }
+  await Promise.all([
+    // 关键持久化：设置、下载列表、播放进度/队列、搜索历史、列表相关设置
+    save(async() => {
+      await saveData(storageDataPrefix.setting, settingState.setting)
+    }),
+    save(async() => {
+      await saveData(storageDataPrefix.fontSize, commonState.fontSize)
+    }),
+    save(async() => {
+      await saveDownloadListImmediate(downloadState.downloadList)
+    }),
+    save(flushPlayInfo),
+    save(async() => {
+      await saveData(storageDataPrefix.searchHistoryList, await getSearchHistory())
+    }),
+    save(async() => {
+      await saveData(storageDataPrefix.searchSetting, await getSearchSetting())
+    }),
+    save(async() => {
+      await saveData(storageDataPrefix.songListSetting, await getSongListSetting())
+    }),
+    save(async() => {
+      await saveData(storageDataPrefix.leaderboardSetting, await getLeaderboardSetting())
+    }),
+    save(async() => {
+      await saveData(storageDataPrefix.listPrevSelectId, await getListPrevSelectId())
+    }),
+    save(async() => {
+      await saveData(storageDataPrefix.listUpdateInfo, await getListUpdateInfo())
+    }),
+    // 其余非关键节流写入（如列表滚动位置）已在 flushThrottled 中触发，留一点时间让它们完成
+    new Promise<void>(resolve => { setTimeout(resolve, 100) }),
+    save(hideDesktopLyric),
+    save(destroyPlayer),
+    save(hideDesktopLyricView),
+  ])
+}
 export const exitApp = (reason: string) => {
   console.log('Handle Exit App, Reason: ' + reason)
   if (isDestroying) return
   isDestroying = true
-  void Promise.all([
-    hideDesktopLyric(),
-    destroyPlayer(),
-    hideDesktopLyricView(),
-  ]).finally(() => {
+  void flushBeforeExit().finally(() => {
     isDestroying = false
     utilExitApp()
   })

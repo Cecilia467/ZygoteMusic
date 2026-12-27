@@ -64,6 +64,183 @@ function abortError(message?: string): Error {
   return err
 }
 
+// ---------------------------------------------------------------------------
+// HTTPS transport policy (audit S-02 / S-07 / S-29)
+// ---------------------------------------------------------------------------
+// The UWP AppContainer's TLS stack can stall after the first handshake, so for
+// a narrow class of requests we probe the plain-HTTP equivalent first. Plain
+// HTTP is only ever used for requests that cannot leak credentials or trigger
+// side effects:
+//   - method GET or HEAD (safe, idempotent),
+//   - no credential-like headers (Authorization, Cookie, X-Api-Key, X-Token, …),
+//   - no userinfo (`user:pass@host`) and no credential-like query parameter
+//     (token, key, sign, ck, session, …) in the URL.
+// Everything else (POST/PUT/PATCH/DELETE, requests with auth headers, tokens or
+// signatures in the URL) goes straight to HTTPS and is never downgraded.
+//
+// A redirect / 4xx / 5xx answer from the HTTP probe is not trusted as final:
+// HTTPS-only sites commonly answer port 80 with `301 → https` or 403/404. We
+// make one short, bounded TLS attempt and only keep the plain-HTTP answer when
+// TLS is unreachable (so HTTPS-only sites work when TLS is healthy without
+// making every missing resource wait for a full timeout). Timeouts never
+// trigger a second attempt, and any TLS retry shares the caller's overall
+// timeout budget instead of doubling it.
+const TLS_FALLBACK_TIMEOUT_MS = 2000
+const DEFAULT_TIMEOUT_MS = 30000
+// The native `http.fetch` guard fires at `timeoutMs + 2500ms`.
+const NATIVE_GUARD_EXTRA_MS = 2500
+
+const SENSITIVE_HEADER_NAMES: { [name: string]: true } = {
+  authorization: true,
+  'proxy-authorization': true,
+  cookie: true,
+  cookie2: true,
+  'set-cookie': true,
+  'www-authenticate': true,
+  'proxy-authenticate': true,
+  'x-api-key': true,
+  'api-key': true,
+  apikey: true,
+  'x-auth-token': true,
+  'x-access-token': true,
+  'x-token': true,
+  'x-csrf-token': true,
+  'x-xsrf-token': true,
+  'x-session-token': true,
+  'x-amz-security-token': true,
+  'x-client-secret': true,
+  'x-signature': true,
+  'x-sign': true,
+  'x-cookie': true,
+  'x-credential': true,
+}
+// `x-api-key` / `x-auth-token` style names, plus any name ending in a secret
+// word. Deliberately does not match ordinary request headers (Accept, Referer,
+// User-Agent, X-Requested-With, `lx`, `channel`, `g_tk`, …).
+const SENSITIVE_HEADER_PATTERN = /(?:^|[-_])(?:auth|authorization|token|secret|password|passwd|passphrase|cookie|session|credential|signature|sign|apikey|api-key|api_key|access-key|access_key|private-key|private_key)(?:$|[-_])|(?:token|secret|password|signature|cookie|credential)$/
+
+const SENSITIVE_QUERY_NAMES: { [name: string]: true } = {
+  token: true,
+  access_token: true,
+  refresh_token: true,
+  id_token: true,
+  auth_token: true,
+  authtoken: true,
+  tokenid: true,
+  auth: true,
+  authorization: true,
+  auth_key: true,
+  authkey: true,
+  key: true,
+  api_key: true,
+  apikey: true,
+  access_key: true,
+  accesskey: true,
+  secret: true,
+  secret_key: true,
+  client_secret: true,
+  app_secret: true,
+  password: true,
+  passwd: true,
+  pwd: true,
+  cookie: true,
+  cookies: true,
+  ck: true,
+  session: true,
+  sessionid: true,
+  session_id: true,
+  jsessionid: true,
+  phpsessid: true,
+  sid: true,
+  credential: true,
+  credentials: true,
+  signature: true,
+  sign: true,
+  sig: true,
+  ticket: true,
+  sso: true,
+  sso_token: true,
+  csrf: true,
+  csrf_token: true,
+  xsrf: true,
+  xsrf_token: true,
+  _xsrf: true,
+  skey: true,
+  p_skey: true,
+  pskey: true,
+}
+
+function isSensitiveHeaderName(name: string): boolean {
+  const lower = String(name || '').toLowerCase()
+  if (!lower) return false
+  if (SENSITIVE_HEADER_NAMES[lower]) return true
+  return SENSITIVE_HEADER_PATTERN.test(lower)
+}
+
+function hasSensitiveHeaders(headers: Dict): boolean {
+  const names = Object.keys(headers || {})
+  for (const name of names) {
+    if (isSensitiveHeaderName(name)) return true
+  }
+  return false
+}
+
+function isSensitiveQueryName(rawName: string): boolean {
+  let name = String(rawName || '').toLowerCase()
+  try { name = decodeURIComponent(name.replace(/\+/g, ' ')) } catch {}
+  if (SENSITIVE_QUERY_NAMES[name]) return true
+  // Compound names such as `user_token`, `access-token`, `clientSecret`.
+  return /(?:^|[-_])(?:token|secret|password|passwd|signature|credential)(?:$|[-_])/.test(name) ||
+    /(?:token|secret|password|signature)$/.test(name)
+}
+
+/**
+ * True when the URL carries credentials: `user:pass@host` userinfo, or a
+ * credential-like query parameter (token / key / sign / ck / session / …).
+ * Implemented without the URL/URLSearchParams API so it also works on
+ * EdgeHTML 15, where URLSearchParams is missing.
+ */
+function urlHasCredentials(url: string): boolean {
+  const authorityMatch = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(String(url || ''))
+  if (authorityMatch && authorityMatch[1].indexOf('@') >= 0) return true
+  const queryIndex = url.indexOf('?')
+  if (queryIndex < 0) return false
+  const hashIndex = url.indexOf('#', queryIndex)
+  const query = url.slice(queryIndex + 1, hashIndex >= 0 ? hashIndex : url.length)
+  if (!query) return false
+  const pairs = query.split('&')
+  for (const pair of pairs) {
+    if (!pair) continue
+    const eq = pair.indexOf('=')
+    const rawName = eq >= 0 ? pair.slice(0, eq) : pair
+    if (isSensitiveQueryName(rawName)) return true
+  }
+  return false
+}
+
+/**
+ * Whether an https URL may be probed over plain HTTP first. Only safe,
+ * credential-free GET/HEAD requests qualify; anything else goes straight to
+ * TLS (audit S-02).
+ */
+function canUseHttpFirst(url: string, method: string, headers: Dict): boolean {
+  if (!/^https:\/\//i.test(url)) return false
+  if (method !== 'GET' && method !== 'HEAD') return false
+  if (hasSensitiveHeaders(headers)) return false
+  if (urlHasCredentials(url)) return false
+  return true
+}
+
+function isTimeoutFailure(result: any): boolean {
+  if (!result || typeof result !== 'object' || result.status !== 0) return false
+  return /timed out|timeout/i.test(String(result.body == null ? '' : result.body))
+}
+
+function isAbortFailure(result: any): boolean {
+  if (!result || typeof result !== 'object' || result.status !== 0) return false
+  return /abort|cancel/i.test(String(result.body == null ? '' : result.body))
+}
+
 function readBlobBytes(blob: any): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     try {
@@ -171,7 +348,13 @@ function makeResponse(res: any, requestUrl: string): any {
   let cachedBytes: Uint8Array | null = null
   const isBase64 = res.bodyEncoding === 'base64'
   const getText = (): string => {
-    if (cachedText == null) cachedText = isBase64 ? utf8Decode(base64ToBytes(String(res.body || ''))) : String(res.body == null ? '' : res.body)
+    if (cachedText == null) {
+      cachedText = isBase64 ? utf8Decode(base64ToBytes(String(res.body || ''))) : String(res.body == null ? '' : res.body)
+      // The native side decodes UTF-8 without stripping a leading BOM; browser
+      // Response.text()/json() do strip it. Match that so JSON.parse works on
+      // BOM-prefixed API/source responses (audit S-15). Raw bytes are untouched.
+      if (cachedText.charCodeAt(0) === 0xFEFF) cachedText = cachedText.slice(1)
+    }
     return cachedText
   }
   const getBytes = (): Uint8Array => {
@@ -264,11 +447,20 @@ async function proxyFetch(input: any, init?: any): Promise<any> {
   const requestId = 'http_' + (++requestSeed) + '_' + Math.random().toString(36).slice(2, 8)
   let aborted = false
   // UWP / EdgeHTML: outbound HTTPS from the AppContainer frequently stalls
-  // after the first handshake on Windows 10 1904x (HTTP works reliably). For
-  // https:// calls, try the plain-HTTP equivalent first without following
-  // redirects; only if that fails or redirects back to HTTPS do we use TLS.
+  // after the first handshake on Windows 10 1904x (HTTP works reliably). Only
+  // safe, credential-free GET/HEAD requests may probe the plain-HTTP equivalent
+  // first; see the HTTPS transport policy above (audit S-02/S-07/S-29).
   const originalUrl = url
-  const useHttpFirst = /^https:\/\//i.test(url)
+  const useHttpFirst = canUseHttpFirst(url, method, headers)
+  const callerTimeoutMs = typeof options.timeoutMs === 'number' && options.timeoutMs > 0
+    ? options.timeoutMs
+    : DEFAULT_TIMEOUT_MS
+  const startedAt = Date.now()
+  // The native guard fires at timeoutMs + 2.5s; share one overall budget
+  // between the HTTP probe and the TLS fallback so a retry can never double the
+  // caller's wait (audit S-29).
+  const totalBudgetMs = callerTimeoutMs + NATIVE_GUARD_EXTRA_MS
+  const remainingTimeoutMs = () => Math.max(500, totalBudgetMs - (Date.now() - startedAt) - NATIVE_GUARD_EXTRA_MS)
   let activeRequestId = requestId
   const params: any = {
     requestId,
@@ -282,7 +474,8 @@ async function proxyFetch(input: any, init?: any): Promise<any> {
     params.body = serialized.body
     params.bodyEncoding = serialized.bodyEncoding
   }
-  if (typeof options.timeoutMs === 'number') params.timeoutMs = options.timeoutMs
+  if (useHttpFirst) params.timeoutMs = callerTimeoutMs
+  else if (typeof options.timeoutMs === 'number') params.timeoutMs = options.timeoutMs
   // Opt-in to the Windows system proxy (useful for LAN proxies / users who added a
   // loopback exemption). Default stays direct, matching the bridge's historical behaviour.
   if ((options as any)?.useProxy === true) params.useProxy = true
@@ -300,15 +493,52 @@ async function proxyFetch(input: any, init?: any): Promise<any> {
   try {
     result = await runFetch()
     if (useHttpFirst && result && typeof result === 'object' && result.status === 0) {
+      if (aborted || (signal && signal.aborted) || isAbortFailure(result)) throw abortError('Aborted')
+      // A native timeout is a real timeout: retrying over TLS would double the
+      // wait for a host that is simply slow or unreachable (audit S-29).
+      if (!isTimeoutFailure(result)) {
+        // The plain-HTTP endpoint could not be reached at all (connection
+        // refused, DNS failure, TLS-only listener). Try the real HTTPS URL once
+        // with whatever is left of the overall timeout budget.
+        activeRequestId = requestId + '_tls'
+        params.requestId = activeRequestId
+        params.url = originalUrl
+        params.followRedirects = true
+        params.timeoutMs = remainingTimeoutMs()
+        result = await runFetch()
+      }
+    } else if (useHttpFirst && result && typeof result === 'object' && result.status >= 300) {
+      // HTTP answered with a redirect or an error status. HTTPS-only sites
+      // commonly answer port 80 with `301 → https` or 403/404, so the plain
+      // answer is not trustworthy on its own. Make one short, bounded TLS
+      // attempt and keep it only when TLS actually produced an HTTP response;
+      // if TLS is unreachable (AppContainer stall) keep the HTTP answer instead
+      // of hanging or throwing away a real status (audit S-07).
+      const httpResult = result
       if (aborted || (signal && signal.aborted)) throw abortError('Aborted')
       activeRequestId = requestId + '_tls'
       params.requestId = activeRequestId
       params.url = originalUrl
       params.followRedirects = true
-      result = await runFetch()
+      params.timeoutMs = Math.min(TLS_FALLBACK_TIMEOUT_MS, remainingTimeoutMs())
+      try {
+        const tlsResult = await runFetch()
+        if (tlsResult && typeof tlsResult === 'object' && typeof tlsResult.status === 'number' && tlsResult.status > 0) {
+          result = tlsResult
+        } else if (aborted || (signal && signal.aborted) || isAbortFailure(tlsResult)) {
+          throw abortError('Aborted')
+        } else {
+          // TLS timed out or had no response: the HTTP answer is all we have.
+          result = httpResult
+        }
+      } catch (err: any) {
+        if (aborted || (signal && signal.aborted) || (err && err.code === 'ABORTED')) throw abortError('Aborted')
+        result = httpResult
+      }
     }
   } catch (err: any) {
     if (aborted || (err && err.code === 'ABORTED')) throw abortError('Aborted')
+    if (err && err.name === 'AbortError') throw err
     if (err && err.code === 'TIMEOUT') throw new Error('request timeout')
     if (err && err.code === 'UNAVAILABLE') throw new TypeError('Network request failed')
     throw new TypeError('Network request failed')
@@ -328,6 +558,39 @@ async function proxyFetch(input: any, init?: any): Promise<any> {
   // Expose the URL the caller requested (https), even when the HTTP-first
   // transport fetched the plain-HTTP equivalent internally.
   return makeResponse({ ...result, url: originalUrl }, originalUrl)
+}
+
+export interface HttpFirstBytesResult {
+  ok: boolean
+  status: number
+  contentType: string
+  url: string
+  bytes: Uint8Array
+}
+
+/**
+ * Fetch a remote resource as raw bytes through the same transport policy as
+ * `window.fetch` (HTTP-first only for safe credential-free GETs, bounded TLS
+ * fallback, shared timeout budget). Used by the image shim so remote artwork
+ * gets the HTTP-first path instead of hitting the TLS-only `http.fetch`
+ * branch directly (audit S-04).
+ */
+export async function fetchBytesHttpFirst(url: string, options?: { headers?: Dict; timeoutMs?: number; signal?: any }): Promise<HttpFirstBytesResult> {
+  const opts = options || {}
+  const response = await proxyFetch(url, {
+    method: 'GET',
+    headers: opts.headers,
+    timeoutMs: opts.timeoutMs,
+    signal: opts.signal,
+  })
+  const buffer = await response.arrayBuffer()
+  return {
+    ok: !!response.ok,
+    status: response.status,
+    contentType: response.headers.get('content-type') || '',
+    url: response.url || url,
+    bytes: new Uint8Array(buffer),
+  }
 }
 
 /** Install the fetch proxy. Returns true when it was installed. */
@@ -368,4 +631,16 @@ export function isFetchProxyInstalled(): boolean {
 }
 
 // Re-exported for tests.
-export const __testing = { makeResponse, lowerHeaders, serializeBody, binaryStringToBytes }
+export const __testing = {
+  makeResponse,
+  lowerHeaders,
+  serializeBody,
+  binaryStringToBytes,
+  canUseHttpFirst,
+  hasSensitiveHeaders,
+  isSensitiveHeaderName,
+  urlHasCredentials,
+  isSensitiveQueryName,
+  TLS_FALLBACK_TIMEOUT_MS,
+  DEFAULT_TIMEOUT_MS,
+}

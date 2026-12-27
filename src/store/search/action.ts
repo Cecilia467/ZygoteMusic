@@ -55,6 +55,8 @@ export default {
     return [...state.historyList]
   },
   removeHistoryWord(index: number) {
+    // 越界（例如 indexOf 返回 -1）时不能 splice(-1, 1) 误删最后一条
+    if (!Number.isInteger(index) || index < 0 || index >= state.historyList.length) return [...state.historyList]
     state.historyList.splice(index, 1)
     return [...state.historyList]
   },

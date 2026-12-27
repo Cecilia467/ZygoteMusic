@@ -196,6 +196,9 @@ namespace ZygoteUwp
             RegisterStorageHandlers();
             RegisterFileHandlers();
             RegisterHttpHandlers();
+            RegisterMediaHandlers();
+            RegisterLaunchHandlers();
+            RegisterTextHandlers();
         }
 
         // ------------------------------------------------------------------------------------------------

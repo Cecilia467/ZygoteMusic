@@ -552,3 +552,28 @@ ESLint) only for the ES2017 parse assertions.
 | Real EdgeHTML/UWP device | Not exercised here (no EdgeHTML runtime on the build machine). Static ES2017 checks + Chromium browser tests only. |
 | Performance on Windows 10 Mobile | Pure-JS RSA measured in Node at ~15 ms (1024-bit) / ~22 ms (2048-bit); on a low-end phone this may be a few hundred ms per call. MD5/AES/base64 are negligible. Script execution itself is synchronous inside the worker and does not block the app UI. |
 | App-level request timeout / cancellation | Unchanged: `src/core/init/userApi/index.ts` applies a 20 s request timeout and handles `cancelRequest`; the runtime only forwards `request`/`cancelRequest`/`response` events. |
+
+---
+
+## 2026-12-27 — QuickJS engine on UWP (1.0.0.8)
+
+UWP now runs user scripts in **QuickJS** (`quickjs-emscripten-core@0.27.0` + `@jitl/quickjs-wasmfile-release-sync@0.27.0`,
+QuickJS 2024-02-14 pre-bulk-memory MVP wasm; 0.32's DataCount section is rejected by EdgeHTML 18). The wasm is inlined
+as base64 in the sandbox worker (`worker/quickjs-entry.mjs` → `build-quickjs.mjs` → `generated/quickjs-runtime.generated.cjs`),
+so no network is needed. The same Android preload (`vendor/lx-user-api-preload.js`) is loaded inside QuickJS, followed by
+`lx_setup` and the user script; host functions implement `__lx_native_call__*` (init/request/cancelRequest/response/
+showUpdateAlert, error semantics), `set_timeout`, the five crypto natives, console logs and a blocked `postMessage`.
+`callJS` drains `executePendingJobs()` after every call so Promise continuations run. `ready.engine` reports
+`'quickjs'` or `'eval'`.
+
+Fallback (no WebAssembly, e.g. EdgeHTML 15, or QuickJS init failure): the existing eval sandbox is used with
+`vendor/regenerator-runtime.js` (Babel IE11 async output) plus `Promise.any/allSettled`, `AggregateError`, `at`,
+`replaceAll`, `Object.fromEntries` polyfills. `__lxScrubPrototypeChain` removes fetch/importScripts/indexedDB/etc. from
+the whole Worker prototype chain; the iframe fallback carries a restrictive CSP (`connect-src 'none'; img-src 'none'`)
+and also uses QuickJS on wasm hosts. `loadBabelStandalone` retries cleanly after a failed script load.
+
+Real UWP Debug evidence (EdgeHTML 18.19045): imported 野花🌷 source initialised successfully
+(`window.lx.apis=["kw","kg","tx","wy","mg"]`, `apiInitPromise=[true,true,function]`); its `lx.request` to the npm
+registries and the musicUrl handler were observed in zygote.log. See `windows/web/.artifacts/uwp-quickjs-yehua-evidence/`
+and `windows/package/evidence/round3-quickjs-evidence/`. `USER_API_INIT_TIMEOUT` in `src/core/apiSource.ts` is 15 s
+(QuickJS boot + HTTP-first probe + bounded TLS fallback for the script's version check).

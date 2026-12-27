@@ -433,6 +433,44 @@ try {
   check('window.__ZYGOTE_NAV__ exposes goBack/canGoBack/getState', bridge.hasGoBack && bridge.hasCanGoBack && bridge.hasGetState, JSON.stringify(bridge))
   const rootBack = await page.evaluate(() => window.__ZYGOTE_NAV__.goBack())
   check('goBack() on the root screen returns false so the shell can exit', rootBack === false, `handled=${rootBack}`)
+
+  // -------------------------------------------------------------------------
+  // 9. Escape / canGoBack on the root page (audit S-24) and iframe back spoofing (S-18)
+  // -------------------------------------------------------------------------
+  const rootEscape = await page.evaluate(async () => {
+    const nav = window.__ZYGOTE_NAV__
+    const canGoBackWithHomeHandler = nav.canGoBack()
+    const backHandlers = nav.getState().backHandlers
+    const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    window.dispatchEvent(ev)
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    return { canGoBackWithHomeHandler, backHandlers, defaultPrevented: ev.defaultPrevented, stacks: nav.getState().stacks.map((s) => s.screens.length) }
+  })
+  check('canGoBack() ignores BackHandler listeners on the root page (Home handler still registered)', rootEscape.canGoBackWithHomeHandler === false && rootEscape.backHandlers > 0, JSON.stringify(rootEscape))
+  check('Escape on the root page is not preventDefault-ed (left for the host WebView)', rootEscape.defaultPrevented === false && rootEscape.stacks.join(',') === '1', JSON.stringify(rootEscape))
+
+  const spoof = await page.evaluate(async () => {
+    const nav = window.__ZYGOTE_NAV__
+    const id = await nav.core.showModal({ component: { name: 'lxm.AlertDialog', passProps: { token: 'spoof-probe', title: 'Spoof probe', message: 'iframe must not dismiss', actions: [{ text: 'OK', value: 'ok' }] }, options: { layout: { componentBackgroundColor: 'rgba(0,0,0,0.4)' }, animations: { showModal: { enabled: false }, dismissModal: { enabled: false } } } } })
+    await new Promise((r) => setTimeout(r, 200))
+    const frame = document.createElement('iframe')
+    frame.setAttribute('sandbox', 'allow-scripts')
+    frame.style.display = 'none'
+    document.body.appendChild(frame)
+    await new Promise((resolve) => {
+      frame.onload = resolve
+      frame.srcdoc = '<!doctype html><script>parent.postMessage("back","*");parent.postMessage({type:"zygote:back"},"*");parent.postMessage({type:"zygote:nav",action:"back"},"*");</script>'
+    })
+    await new Promise((r) => setTimeout(r, 350))
+    const stateAfter = nav.getState()
+    const modalsAfter = stateAfter.modals.length
+    const foregroundAfter = stateAfter.foreground
+    frame.remove()
+    await nav.core.dismissModal(id)
+    await new Promise((r) => setTimeout(r, 300))
+    return { modalsAfter, foregroundAfter, modalId: id, modalsClosed: nav.getState().modals.length }
+  })
+  check('iframe postMessage("back") cannot dismiss a modal (audit S-18)', spoof.modalsAfter === 1 && spoof.foregroundAfter === spoof.modalId && spoof.modalsClosed === 0, JSON.stringify(spoof))
 } catch (err) {
   if (!results.some((r) => !r.pass)) check('browser test completed without unexpected errors', false, err?.message || String(err))
   else console.error('browser test error:', err?.message || err)

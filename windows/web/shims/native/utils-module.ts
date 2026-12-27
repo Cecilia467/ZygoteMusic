@@ -67,6 +67,162 @@ const bindWindowResize = () => {
   })
 }
 
+// ---------------------------------------------------------------------------------------------
+// U-5: Linking-like global for UWP deep links / file activations.
+//   window.__ZYGOTE_UWP_LAUNCH__.getInitialURL() -> Promise<string|null>
+//   window.__ZYGOTE_UWP_LAUNCH__.addEventListener('url', handler) -> { remove() }
+// Backed by the bridge RPC `app.getLaunchInfo` (cold start + every activation since startup)
+// and the native event `app.launch` (warm activations). URLs are protocol URIs verbatim
+// (lxmusic://..., xyplayer://...) or file:/// URIs for file associations.
+// ---------------------------------------------------------------------------------------------
+interface UwpLaunchItem {
+  kind?: string
+  uri?: string
+  filePath?: string
+  handle?: string
+  name?: string
+  ext?: string
+  argument?: string
+}
+
+const launchKeyOf = (item: UwpLaunchItem | null | undefined): string => {
+  if (!item) return ''
+  return [item.kind || '', item.uri || '', item.filePath || '', item.argument || ''].join('|')
+}
+
+const launchUrlOf = (item: UwpLaunchItem | null | undefined): string => {
+  if (!item) return ''
+  if (item.kind === 'file') {
+    if (item.uri) return String(item.uri)
+    if (item.filePath) return 'file:///' + String(item.filePath).replace(/\\/g, '/')
+    return ''
+  }
+  if (item.uri) return String(item.uri)
+  if (item.argument && /^(lxmusic|xyplayer|file):\/\//i.test(item.argument)) return String(item.argument)
+  return ''
+}
+
+const launchGlobalState: {
+  installed: boolean
+  seen: Set<string>
+  urls: string[]
+  listeners: Set<(event: { url: string }) => void>
+  initialPromise: Promise<string | null> | null
+  errors: string[]
+} = {
+  installed: false,
+  seen: new Set<string>(),
+  urls: [],
+  listeners: new Set<(event: { url: string }) => void>(),
+  initialPromise: null,
+  errors: [],
+}
+
+const ingestInitialLaunch = (item: UwpLaunchItem): void => {
+  const key = launchKeyOf(item)
+  if (!key || launchGlobalState.seen.has(key)) return
+  launchGlobalState.seen.add(key)
+  const url = launchUrlOf(item)
+  if (url) launchGlobalState.urls.push(url)
+}
+
+const deliverLiveLaunch = (item: UwpLaunchItem): void => {
+  const key = launchKeyOf(item)
+  if (!key || launchGlobalState.seen.has(key)) return
+  launchGlobalState.seen.add(key)
+  const url = launchUrlOf(item)
+  if (!url) return
+  launchGlobalState.urls.push(url)
+  launchGlobalState.listeners.forEach((listener) => {
+    try { listener({ url }) } catch (err) {
+      launchGlobalState.errors.push(String(err))
+    }
+  })
+}
+
+const ensureUwpLaunchInfo = (): Promise<string | null> => {
+  if (launchGlobalState.initialPromise) return launchGlobalState.initialPromise
+  launchGlobalState.initialPromise = (async() => {
+    if (!bridge.available) return null
+    try {
+      const res: any = await bridge.request('app.getLaunchInfo', {}, { timeoutMs: 6000 })
+      const list: UwpLaunchItem[] = res && Array.isArray(res.launches) ? res.launches : []
+      for (const item of list) ingestInitialLaunch(item)
+    } catch (err) {
+      launchGlobalState.errors.push(String(err))
+    }
+    return launchGlobalState.urls.length ? launchGlobalState.urls[0] : null
+  })()
+  return launchGlobalState.initialPromise
+}
+
+const installUwpLaunchGlobal = (): void => {
+  if (typeof window === 'undefined' || launchGlobalState.installed) return
+  const w = window as any
+  if (!w.__ZYGOTE_UWP__ || w.__ZYGOTE_UWP__.platform !== 'uwp') return
+  launchGlobalState.installed = true
+  try {
+    // Live activations while the app is already running. Registered before the initial
+    // getLaunchInfo call; duplicates between the two are filtered by launchKeyOf().
+    bridge.on('app.launch', (payload: any) => {
+      if (payload && typeof payload === 'object') deliverLiveLaunch(payload as UwpLaunchItem)
+    })
+  } catch {}
+  w.__ZYGOTE_UWP_LAUNCH__ = {
+    getInitialURL(): Promise<string | null> {
+      return ensureUwpLaunchInfo()
+    },
+    getLaunchInfo(): Promise<{ launches: UwpLaunchItem[] }> {
+      return bridge.request('app.getLaunchInfo', {}, { timeoutMs: 6000 })
+    },
+    addEventListener(type: string, handler: (event: { url: string }) => void): { remove: () => void } {
+      if (type === 'url' && typeof handler === 'function') launchGlobalState.listeners.add(handler)
+      return {
+        remove: () => {
+          launchGlobalState.listeners.delete(handler)
+        },
+      }
+    },
+    removeEventListener(type: string, handler: (event: { url: string }) => void): void {
+      if (type === 'url') launchGlobalState.listeners.delete(handler)
+    },
+    getUrls(): string[] {
+      return launchGlobalState.urls.slice()
+    },
+    _diagnostics(): { seen: number, urls: string[], listeners: number, errors: string[] } {
+      return {
+        seen: launchGlobalState.seen.size,
+        urls: launchGlobalState.urls.slice(),
+        listeners: launchGlobalState.listeners.size,
+        errors: launchGlobalState.errors.slice(),
+      }
+    },
+  }
+  // Kick off the cold-start query immediately so the initial URL is ready by the time the app
+  // initialises its deep-link layer.
+  void ensureUwpLaunchInfo()
+}
+
+// U-8: status bar colour/visibility for Windows 10 Mobile (no-op on desktop). Called at startup
+// and whenever the native shell reports a system theme change. The native side keeps the
+// status bar height in ApplicationView.VisibleBounds; app.getSystemBarInsets exposes it.
+const isUwpMobileHost = (): boolean => {
+  try {
+    return typeof window !== 'undefined' && !!(window as any).__ZYGOTE_UWP__ && !!(window as any).__ZYGOTE_UWP__.isMobile
+  } catch {
+    return false
+  }
+}
+
+const applyUwpStatusBar = (dark: boolean): void => {
+  if (!bridge.available || !isUwpMobileHost()) return
+  void bridge.app.setStatusBar({
+    visible: true,
+    color: dark ? '#0B0B0F' : '#F5F5F5',
+    foreground: dark ? '#FFFFFF' : '#000000',
+  }).catch(() => {})
+}
+
 export function installUtilsModule(NativeModules: Record<string, any>): void {
   const UtilsModule: Record<string, any> = {
     addListener(_eventName?: string) {},
@@ -129,10 +285,47 @@ export function installUtilsModule(NativeModules: Record<string, any>): void {
         return 'en-us'
       }
     },
-    async getSystemBarInsets(): Promise<null> {
-      return null
+    async getSystemBarInsets(): Promise<{
+      left: number
+      right: number
+      bottom: number
+      statusBarTop: number
+      stableStatusBarTop: number
+      cutoutTop: number
+    }> {
+      // U-8: wired to the native shell. Desktop returns all zeros (no system bars overlapping the
+      // app window); Windows 10 Mobile derives statusBarTop/stableStatusBarTop from
+      // ApplicationView.VisibleBounds.Top (after app.setStatusBar / fullscreen changes).
+      if (bridge.available) {
+        try {
+          const res: any = await bridge.request('app.getSystemBarInsets', {}, { timeoutMs: 5000 })
+          if (res && typeof res === 'object') {
+            const safe = (value: unknown) => {
+              const n = Number(value)
+              return Number.isFinite(n) && n > 0 ? n : 0
+            }
+            return {
+              left: safe(res.left),
+              right: safe(res.right),
+              bottom: safe(res.bottom),
+              statusBarTop: safe(res.statusBarTop),
+              stableStatusBarTop: safe(res.stableStatusBarTop),
+              cutoutTop: safe(res.cutoutTop),
+            }
+          }
+        } catch {}
+      }
+      return { left: 0, right: 0, bottom: 0, statusBarTop: 0, stableStatusBarTop: 0, cutoutTop: 0 }
     },
-    setNavigationBarStyle(_darkIcons: boolean) {},
+    setNavigationBarStyle(darkIcons: boolean) {
+      // Android-only API; on UWP Mobile map it to the status-bar foreground colour.
+      if (bridge.available && isUwpMobileHost()) {
+        void bridge.app.setStatusBar({
+          visible: true,
+          foreground: darkIcons ? '#000000' : '#FFFFFF',
+        }).catch(() => {})
+      }
+    },
     async getWindowSize(): Promise<{ width: number, height: number }> {
       return getPhysicalWindowSize()
     },
@@ -148,4 +341,27 @@ export function installUtilsModule(NativeModules: Record<string, any>): void {
   }
   NativeModules.UtilsModule = UtilsModule
   bindVisibility()
+  installUwpLaunchGlobal()
+  // U-8: paint the mobile status bar in the app palette and follow system theme changes.
+  if (isUwpMobileHost()) {
+    let dark = true
+    try {
+      dark = !(window as any).__ZYGOTE_UWP__ || (window as any).__ZYGOTE_UWP__.theme !== 'light'
+    } catch {}
+    applyUwpStatusBar(dark)
+    try {
+      DeviceEventEmitter.addListener('theme-changed', (payload: any) => {
+        applyUwpStatusBar(!(payload && payload.theme === 'light'))
+      })
+    } catch {}
+    // U-8: re-query insets after window / fullscreen / status-bar changes and notify listeners
+    // through the same event name the Android module uses.
+    try {
+      bridge.on('window.resized', () => {
+        void UtilsModule.getSystemBarInsets().then((value: any) => {
+          if (value) DeviceEventEmitter.emit('system-bar-insets-changed', value)
+        })
+      })
+    } catch {}
+  }
 }

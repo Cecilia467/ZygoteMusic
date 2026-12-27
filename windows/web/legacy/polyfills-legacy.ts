@@ -214,90 +214,15 @@ if (typeof (String.prototype as any).trimStart !== 'function') {
 }
 
 // ---------------------------------------------------------------------------
-// Functional ResizeObserver fallback.
+// ResizeObserver is NOT installed here.
 //
-// polyfills.ts defines a no-op ResizeObserver so imports don't crash. RNW's
-// useElementLayout (and our own layout hooks) call onLayout from a
-// ResizeObserver callback; with a no-op, onLayout never fires on EdgeHTML.
-// This implementation measures observed elements with getBoundingClientRect on
-// a low-frequency timer + resize/orientationchange + debounced DOM mutations
-// and reports real ResizeObserverEntry-like objects.
+// polyfills.ts defines an inert stub so imports don't crash. The single
+// functional implementation lives in shims/native/resize-observer.ts and is
+// installed by installEdgeHtmlCompat() (installNativeModules, before the app
+// chunk loads). Keeping a second legacy implementation here meant production
+// actually ran this untested poller while the native one was skipped — see
+// audit S-09. Do not reintroduce a ResizeObserver polyfill in this file.
 // ---------------------------------------------------------------------------
-function installResizeObserver(): void {
-  const existing = w.ResizeObserver
-  const isNoop = typeof existing === 'undefined' || /observe\(\)\s*\{\s*\}/.test(String(existing))
-  if (!isNoop) return
-  if (typeof w.getComputedStyle !== 'function') return
-
-  const observers: any[] = []
-  let timer: any = null
-  let started = false
-
-  function schedule(delay: number): void {
-    if (timer != null) return
-    timer = setTimeout(measure, delay)
-  }
-
-  function measure(): void {
-    timer = null
-    for (let i = observers.length - 1; i >= 0; i--) {
-      const obs = observers[i]
-      if (!obs.targets.length) { observers.splice(i, 1); continue }
-      const entries: any[] = []
-      for (let j = 0; j < obs.targets.length; j++) {
-        const rec = obs.targets[j]
-        const target = rec.target
-        if (!target || !target.parentNode) continue
-        let rect: any
-        try { rect = target.getBoundingClientRect() } catch (e) { continue }
-        const width = rect.width
-        const height = rect.height
-        if (rec.width === width && rec.height === height) continue
-        rec.width = width
-        rec.height = height
-        entries.push({
-          target: target,
-          contentRect: { x: rect.left, y: rect.top, top: rect.top, left: rect.left, bottom: rect.bottom, right: rect.right, width: width, height: height },
-          borderBoxSize: [{ inlineSize: width, blockSize: height }],
-          contentBoxSize: [{ inlineSize: width, blockSize: height }],
-        })
-      }
-      if (entries.length) {
-        try { obs.callback(entries, obs) } catch (e) { setTimeout(function () { throw e }, 0) }
-      }
-    }
-    if (observers.length) schedule(250)
-  }
-
-  function ResizeObserver(this: any, callback: any) {
-    if (typeof callback !== 'function') throw new TypeError('ResizeObserver callback must be a function')
-    this.callback = callback
-    this.targets = []
-    observers.push(this)
-  }
-  ResizeObserver.prototype.observe = function (target: any) {
-    if (!target) return
-    for (let i = 0; i < this.targets.length; i++) if (this.targets[i].target === target) return
-    this.targets.push({ target: target, width: -1, height: -1 })
-    schedule(16)
-  }
-  ResizeObserver.prototype.unobserve = function (target: any) {
-    for (let i = this.targets.length - 1; i >= 0; i--) if (this.targets[i].target === target) this.targets.splice(i, 1)
-  }
-  ResizeObserver.prototype.disconnect = function () { this.targets.length = 0 }
-  w.ResizeObserver = ResizeObserver
-
-  w.addEventListener('resize', function () { if (observers.length) schedule(16) })
-  w.addEventListener('orientationchange', function () { if (observers.length) schedule(16) })
-
-  if (!started && typeof MutationObserver !== 'undefined' && document.documentElement) {
-    started = true
-    try {
-      const mo = new MutationObserver(function () { if (observers.length) schedule(120) })
-      mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] })
-    } catch (e) {}
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Legacy DOM compatibility layer: theme scope, derived tints, gap row tags.
@@ -521,7 +446,6 @@ function scheduleRefresh(): void {
 }
 
 function installLegacyDomShims(): void {
-  installResizeObserver()
   refreshLegacyDom()
   if (typeof MutationObserver !== 'undefined' && document.documentElement) {
     try {

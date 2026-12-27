@@ -96,8 +96,31 @@ export const toast = (message: string, duration: 'long' | 'short' = 'short', pos
 
 export const openUrl = async(url: string): Promise<void> => Linking.canOpenURL(url).then(async() => Linking.openURL(url))
 
+const builtinApiSourceIds: string[] = (musicSdk as unknown as { sources?: Array<{ id: string }> }).sources?.map(item => item.id) ?? []
+
+/**
+ * 是否为内置音源（kw/kg/tx/wy/mg）。内置 SDK 的 getMusicUrl 由各源自身实现提供。
+ */
+export const isBuiltinApiSource = (source: LX.Source): boolean => {
+  if (source == 'local') return true
+  return builtinApiSourceIds.includes(source) && typeof (musicSdk as unknown as Record<string, { getMusicUrl?: unknown } | undefined>)[source]?.getMusicUrl == 'function'
+}
+
+/**
+ * 当前选中的音源 API 是否支持播放该来源的歌曲。
+ *
+ * - 自定义音源：由脚本 init 声明的 sources 写入 `global.lx.qualityList`，按 key 判断；
+ * - 内置音源：即使 `qualityList` 尚未填充（例如启动/切换的瞬间），内置 SDK 自身也提供
+ *   getMusicUrl，因此按内置源判断，保证跨源回退与“我的列表”支持状态不会误判。
+ */
+export const isApiSourceSupported = (source: LX.Source): boolean => {
+  if (source == 'local') return true
+  if (global.lx.qualityList?.[source] != null) return true
+  return isBuiltinApiSource(source)
+}
+
 export const assertApiSupport = (source: LX.Source): boolean => {
-  return source == 'local' || global.lx.qualityList[source] != null
+  return isApiSourceSupported(source)
 }
 
 // const handleRemoveDataMultiple = async keys => {
@@ -112,10 +135,14 @@ export const exitApp = () => {
 export const handleSaveFile = async(path: string, data: any) => {
   // if (!path.endsWith('.json')) path += '.json'
   // const buffer = gzip(data)
-  const tempFilePath = `${temporaryDirectoryPath}/tempFile.json`
-  await writeFile(tempFilePath, JSON.stringify(data))
-  await gzipFile(tempFilePath, path)
-  await unlink(tempFilePath)
+  // Unique temp name: two overlapping exports/imports must never share tempFile.json.
+  const tempFilePath = `${temporaryDirectoryPath}/tempFile-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`
+  try {
+    await writeFile(tempFilePath, JSON.stringify(data))
+    await gzipFile(tempFilePath, path)
+  } finally {
+    await unlink(tempFilePath).catch(() => {})
+  }
 }
 export const handleReadFile = async<T = unknown>(path: string): Promise<T> => {
   let isJSON = path.endsWith('.json')
@@ -123,10 +150,13 @@ export const handleReadFile = async<T = unknown>(path: string): Promise<T> => {
   if (isJSON) {
     data = await readFile(path)
   } else {
-    const tempFilePath = `${temporaryDirectoryPath}/tempFile.json`
-    await unGzipFile(path, tempFilePath)
-    data = await readFile(tempFilePath)
-    await unlink(tempFilePath)
+    const tempFilePath = `${temporaryDirectoryPath}/tempFile-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`
+    try {
+      await unGzipFile(path, tempFilePath)
+      data = await readFile(tempFilePath)
+    } finally {
+      await unlink(tempFilePath).catch(() => {})
+    }
   }
   data = JSON.parse(data)
 

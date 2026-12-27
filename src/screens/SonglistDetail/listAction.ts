@@ -34,9 +34,9 @@ export const handlePlay = async(id: string, source: Source, list?: LX.Music.Musi
 }
 
 export const handleCollect = async(id: string, source: Source, name: string) => {
-  const listId = getListId(id, source)
-
-  const targetList = listState.userList.find(l => l.sourceListId == listId)
+  // 收藏列表写入/同步（syncSourceList → getListDetailAll(source, sourceListId)）使用的都是裸歌单 id，
+  // 查重必须与写入方保持一致（按 source + 裸 id 匹配），否则永远不命中、可反复“收藏”（F-12）。
+  const targetList = listState.userList.find(l => l.source == source && l.sourceListId == id)
   if (targetList) {
     const confirm = await confirmDialog({
       title: global.i18n.t('dialog_title_collect_songlist'),
@@ -52,7 +52,7 @@ export const handleCollect = async(id: string, source: Source, name: string) => 
   const list = await getListDetailAll(source, id)
   await createList({
     name,
-    id: `${source}_${toMD5(listId)}`,
+    id: `${source}_${toMD5(getListId(id, source))}`,
     list,
     source,
     sourceListId: id,

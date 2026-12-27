@@ -294,8 +294,10 @@ try {
       // the same child-margin fallback as EdgeHTML instead of native gap.
       await page.addInitScript(() => { window.__ZYGOTE_EDGE_SIM__ = true })
       // EdgeHTML has no ResizeObserver: polyfills.ts installs its no-op, then
-      // polyfills-legacy.ts must replace it with the functional fallback.
-      // Hiding the native constructor exercises that path (and RNW onLayout).
+      // installEdgeHtmlCompat() (shims/native/resize-observer.ts) replaces it
+      // with the single functional implementation (audit S-09; the legacy
+      // polyfills no longer install a second poller). Hiding the native
+      // constructor exercises that path (and RNW onLayout).
       await page.addInitScript(() => {
         try { Object.defineProperty(window, 'ResizeObserver', { value: undefined, configurable: true, writable: true }) } catch (e) {}
       })

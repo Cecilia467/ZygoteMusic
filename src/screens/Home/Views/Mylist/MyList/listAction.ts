@@ -3,7 +3,7 @@ import { LIST_IDS } from '@/config/constant'
 import { confirmDialog, handleReadFile, handleSaveFile, showImportTip, toast } from '@/utils/tools'
 import syncSourceList from '@/core/syncSourceList'
 import { log } from '@/utils/log'
-import { filterFileName, filterMusicList, formatPlayTime2, toNewMusicInfo } from '@/utils'
+import { filterFileName, filterMusicList, fixNewMusicInfoQuality, formatPlayTime2, toNewMusicInfo } from '@/utils'
 import { handleImportListPart } from '@/screens/Home/Views/Setting/settings/Backup/actions'
 import { readMetadata, scanAudioFiles, type MusicMetadataFull } from '@/utils/localMediaMetadata'
 import settingState from '@/store/setting/state'
@@ -50,6 +50,8 @@ const readListData = async(path: string) => {
       break
     case 'playListPart_v2':
       listData = configData.data
+      // 与设置页“导入歌单”入口保持一致：过滤无效/重复条目并迁移旧版 flac32bit 音质
+      listData.list = filterMusicList(listData.list).map(m => fixNewMusicInfoQuality(m))
       break
     default:
       showImportTip(configData.type as string)

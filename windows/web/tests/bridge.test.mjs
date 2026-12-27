@@ -370,9 +370,10 @@ test('fetch proxy routes absolute URLs through http.fetch and builds a Response'
       headers: { 'X-Test': 'yes', 'content-type': 'application/json' },
       body: JSON.stringify({ a: 1 }),
     })
-    // UWP/EdgeHTML: HTTPS calls try the plain-HTTP equivalent first (no redirects).
-    assert.equal(seen.url, 'http://music.example.com/api/search?q=1')
-    assert.equal(seen.followRedirects, false)
+    // audit S-02: a POST with a body/credentials must go straight to HTTPS and
+    // is never downgraded to plain HTTP.
+    assert.equal(seen.url, 'https://music.example.com/api/search?q=1')
+    assert.equal(seen.followRedirects, true)
     assert.equal(seen.method, 'POST')
     assert.equal(seen.responseType, 'auto')
     assert.equal(seen.headers['x-test'], 'yes')
@@ -497,6 +498,395 @@ test('fetch proxy serialises URLSearchParams and FormData bodies', async () => {
     assert.ok(decoded.includes('name="cn"'))
     assert.ok(decoded.includes('中文'))
     assert.ok(decoded.includes('--' + req.headers['content-type'].split('boundary=')[1] + '--'))
+  } finally {
+    env.cleanup()
+  }
+})
+
+// ---------------------------------------------------------------------------
+// HTTPS transport policy (audit S-02 / S-07 / S-29 / S-15 / S-04)
+// ---------------------------------------------------------------------------
+
+const httpsPolicy = (await import('../bridge/fetch-proxy.ts')).__testing
+
+test('HTTPS policy: only safe credential-free GET/HEAD may probe plain HTTP', () => {
+  const safeHeaders = {
+    accept: 'application/json',
+    'user-agent': 'Mozilla/5.0',
+    referer: 'https://leaderboard.example.com/',
+    channel: '0146921',
+    lx: 'signature-of-url-only',
+  }
+  // Leaderboard / source GETs keep using HTTP-first.
+  assert.equal(httpsPolicy.canUseHttpFirst('https://leaderboard.example.com/boards?platform=h5&format=json', 'GET', safeHeaders), true)
+  assert.equal(httpsPolicy.canUseHttpFirst('https://c.y.qq.com/v8/fcg-bin/fcg_myqq_toplist.fcg?g_tk=1928093487&inCharset=utf-8&outCharset=utf-8&notice=0&format=json&uin=0&needNewCode=1&platform=h5', 'GET', safeHeaders), true)
+  assert.equal(httpsPolicy.canUseHttpFirst('https://music.example.com/api/search?q=1', 'GET', {}), true)
+  assert.equal(httpsPolicy.canUseHttpFirst('https://cover.example.com/a.jpg', 'HEAD', {}), true)
+  // Non-idempotent methods never downgrade.
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+    assert.equal(httpsPolicy.canUseHttpFirst('https://api.example.com/x', method, {}), false, method + ' must go straight to HTTPS')
+  }
+  // Credential-like headers never downgrade (case-insensitive).
+  for (const name of [
+    'Authorization', 'authorization', 'Proxy-Authorization', 'Cookie', 'Set-Cookie',
+    'X-Api-Key', 'x-api-key', 'Api-Key', 'X-Auth-Token', 'X-Access-Token', 'X-Token',
+    'X-Session-Token', 'X-CSRF-Token', 'X-XSRF-Token', 'X-Signature', 'X-Sign',
+    'X-Client-Secret', 'X-Amz-Security-Token', 'X-Credential', 'X-Cookie',
+  ]) {
+    assert.equal(httpsPolicy.isSensitiveHeaderName(name), true, name + ' must be treated as sensitive')
+    assert.equal(httpsPolicy.canUseHttpFirst('https://api.example.com/x', 'GET', { [name]: 'secret' }), false, name + ' must force HTTPS')
+  }
+  for (const name of ['accept', 'user-agent', 'referer', 'channel', 'lx', 'x-requested-with', 'if-none-match', 'range', 'content-type']) {
+    assert.equal(httpsPolicy.isSensitiveHeaderName(name), false, name + ' is an ordinary header')
+  }
+  // Credentials in the URL never downgrade: userinfo or secret query params.
+  for (const url of [
+    'https://user:pass@api.example.com/private',
+    'https://user@api.example.com/private',
+    'https://api.example.com/me?access_token=abc',
+    'https://api.example.com/me?token=abc',
+    'https://api.example.com/me?api_key=abc',
+    'https://api.example.com/me?key=abc',
+    'https://api.example.com/me?sign=deadbeef',
+    'https://api.example.com/me?signature=deadbeef',
+    'https://api.example.com/me?ck=abc',
+    'https://api.example.com/me?sessionid=abc',
+    'https://api.example.com/me?x-token=abc',
+    'https://api.example.com/me?q=1&client_secret=abc',
+  ]) {
+    assert.equal(httpsPolicy.urlHasCredentials(url), true, url + ' carries credentials')
+    assert.equal(httpsPolicy.canUseHttpFirst(url, 'GET', {}), false, url + ' must force HTTPS')
+  }
+  for (const url of [
+    'https://leaderboard.example.com/boards?platform=h5&format=json',
+    'https://c.y.qq.com/v8/fcg-bin/fcg_myqq_toplist.fcg?g_tk=1928093487&inCharset=utf-8&format=json&uin=0',
+    'https://api.example.com/search?q=1&page=2#token=not-in-query',
+  ]) {
+    assert.equal(httpsPolicy.urlHasCredentials(url), false, url + ' is a public URL')
+    assert.equal(httpsPolicy.canUseHttpFirst(url, 'GET', {}), true, url + ' may use HTTP-first')
+  }
+  // Plain http URLs are not "http-first" candidates (they are already http).
+  assert.equal(httpsPolicy.canUseHttpFirst('http://music.example.com/x', 'GET', {}), false)
+})
+
+test('fetch proxy: safe GET/HEAD probes HTTP first; sensitive requests go straight to HTTPS', async () => {
+  const { installFetchProxy, uninstallFetchProxy } = await import('../bridge/fetch-proxy.ts')
+  const env = setupFetchProxy()
+  try {
+    installFetchProxy()
+    const requests = []
+    env.mock.host.onRequest((req) => {
+      if (req.method !== 'http.fetch') return
+      requests.push(req.params)
+      env.mock.host.respond(req.id, {
+        ok: true, status: 200, statusText: 'OK', url: req.params.url,
+        headers: { 'content-type': 'application/json' }, body: '{"ok":true}', bodyEncoding: 'utf8',
+      })
+    })
+
+    // Leaderboard-style GET: HTTP-first, no redirect following, original https URL exposed.
+    const boardRes = await globalThis.window.fetch('https://leaderboard.example.com/boards?platform=h5&format=json', {
+      headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0', Referer: 'https://leaderboard.example.com/' },
+    })
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].url, 'http://leaderboard.example.com/boards?platform=h5&format=json')
+    assert.equal(requests[0].method, 'GET')
+    assert.equal(requests[0].followRedirects, false)
+    assert.equal(boardRes.url, 'https://leaderboard.example.com/boards?platform=h5&format=json')
+    assert.equal(boardRes.ok, true)
+
+    // HEAD probe for URL checks.
+    await globalThis.window.fetch('https://img.example.com/ping', { method: 'HEAD' })
+    assert.equal(requests.length, 2)
+    assert.equal(requests[1].url, 'http://img.example.com/ping')
+    assert.equal(requests[1].method, 'HEAD')
+    assert.equal(requests[1].followRedirects, false)
+
+    // Everything sensitive must be sent to the original https URL only.
+    const sensitive = [
+      ['POST', 'https://api.example.com/login', { Authorization: 'Bearer top-secret', 'content-type': 'application/json' }, JSON.stringify({ token: 't' })],
+      ['PUT', 'https://api.example.com/profile', { 'X-Api-Key': 'k' }, '{"a":1}'],
+      ['PATCH', 'https://api.example.com/profile', {}, '{"a":1}'],
+      ['DELETE', 'https://api.example.com/item/1', {}, undefined],
+      ['GET', 'https://api.example.com/me', { Authorization: 'Bearer top-secret' }, undefined],
+      ['GET', 'https://api.example.com/me', { Cookie: 'sid=abc' }, undefined],
+      ['GET', 'https://api.example.com/me', { 'X-Api-Key': 'k' }, undefined],
+      ['GET', 'https://api.example.com/me', { 'X-Token': 't' }, undefined],
+      ['GET', 'https://api.example.com/me', { 'Proxy-Authorization': 'Basic eA==' }, undefined],
+      ['GET', 'https://user:pass@api.example.com/private', {}, undefined],
+      ['GET', 'https://api.example.com/me?access_token=abc', {}, undefined],
+      ['GET', 'https://api.example.com/file?sign=deadbeef', {}, undefined],
+      ['GET', 'https://api.example.com/me?ck=abc', {}, undefined],
+    ]
+    for (const [method, url, headers, body] of sensitive) {
+      const before = requests.length
+      const res = await globalThis.window.fetch(url, { method, headers, body })
+      assert.equal(requests.length, before + 1, method + ' ' + url + ' must make exactly one request')
+      const sent = requests[requests.length - 1]
+      assert.equal(sent.url, url, method + ' ' + url + ' must not be downgraded')
+      assert.equal(sent.followRedirects, true)
+      assert.equal(sent.method, method)
+      assert.equal(res.url, url)
+      if (body !== undefined) assert.equal(sent.body, body)
+    }
+    // Auth header and body reached the https request intact.
+    const login = requests.find((r) => r.url === 'https://api.example.com/login')
+    assert.equal(login.headers.authorization, 'Bearer top-secret')
+    assert.equal(login.body, '{"token":"t"}')
+    assert.equal(login.headers['content-type'], 'application/json')
+    uninstallFetchProxy()
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('fetch proxy: unreachable plain HTTP falls back to TLS with the remaining timeout budget', async () => {
+  const { installFetchProxy } = await import('../bridge/fetch-proxy.ts')
+  const env = setupFetchProxy()
+  try {
+    installFetchProxy()
+    const requests = []
+    env.mock.host.onRequest((req) => {
+      if (req.method !== 'http.fetch') return
+      requests.push(req.params)
+      if (/^http:\/\//i.test(req.params.url)) {
+        // Simulate a host that refuses plain HTTP after a little latency.
+        setTimeout(() => {
+          env.mock.host.respond(req.id, { ok: false, status: 0, statusText: '', url: req.params.url, headers: {}, body: 'Network request failed: connection refused', bodyEncoding: 'utf8' })
+        }, 40)
+        return
+      }
+      env.mock.host.respond(req.id, { ok: true, status: 200, statusText: 'OK', url: req.params.url, headers: { 'content-type': 'text/plain' }, body: 'tls-ok', bodyEncoding: 'utf8' })
+    })
+    const res = await globalThis.window.fetch('https://tls-only.example.com/data', { timeoutMs: 12000 })
+    assert.equal(await res.text(), 'tls-ok')
+    assert.equal(requests.length, 2)
+    assert.equal(requests[0].url, 'http://tls-only.example.com/data')
+    assert.equal(requests[0].followRedirects, false)
+    assert.equal(requests[0].timeoutMs, 12000)
+    assert.equal(requests[1].url, 'https://tls-only.example.com/data')
+    assert.equal(requests[1].followRedirects, true)
+    assert.notEqual(requests[1].requestId, requests[0].requestId)
+    // Shared budget: 12000 + 2500 guard - 2500 guard - elapsed < 12000.
+    assert.ok(requests[1].timeoutMs < 12000, 'TLS retry must share the remaining budget, got ' + requests[1].timeoutMs)
+    assert.ok(requests[1].timeoutMs > 10000, 'TLS retry should still get most of the budget, got ' + requests[1].timeoutMs)
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('fetch proxy: a native timeout is not retried over TLS (audit S-29)', async () => {
+  const { installFetchProxy } = await import('../bridge/fetch-proxy.ts')
+  const env = setupFetchProxy()
+  try {
+    installFetchProxy()
+    const requests = []
+    env.mock.host.onRequest((req) => {
+      if (req.method !== 'http.fetch') return
+      requests.push(req.params)
+      env.mock.host.respond(req.id, { ok: false, status: 0, statusText: '', url: req.params.url, headers: {}, body: 'Request timed out after 15000 ms', bodyEncoding: 'utf8' })
+    })
+    await assert.rejects(globalThis.window.fetch('https://slow.example.com/', { timeoutMs: 15000 }), (err) => {
+      assert.ok(err instanceof TypeError)
+      assert.match(err.message, /timed out/i)
+      assert.equal(err.code, 'TIMEOUT')
+      return true
+    })
+    assert.equal(requests.length, 1, 'timeout must not trigger a TLS retry')
+    assert.equal(requests[0].url, 'http://slow.example.com/')
+    assert.equal(requests[0].followRedirects, false)
+    // The timeout must not be reported as AbortError.
+    await assert.rejects(globalThis.window.fetch('https://slow.example.com/'), (err) => err.name !== 'AbortError')
+    assert.equal(requests.length, 2)
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('fetch proxy: 3xx/4xx/5xx from the HTTP probe gets one bounded TLS attempt (audit S-07)', async () => {
+  const { installFetchProxy } = await import('../bridge/fetch-proxy.ts')
+  const env = setupFetchProxy()
+  try {
+    installFetchProxy()
+    const requests = []
+    let tlsReply = () => ({ ok: true, status: 200, statusText: 'OK', url: 'https://https-only.example.com/search?q=1', headers: { 'content-type': 'text/plain' }, body: 'tls-body', bodyEncoding: 'utf8' })
+    env.mock.host.onRequest((req) => {
+      if (req.method !== 'http.fetch') return
+      requests.push(req.params)
+      if (/^http:\/\//i.test(req.params.url)) {
+        env.mock.host.respond(req.id, {
+          ok: false, status: 301, statusText: 'Moved Permanently', url: req.params.url,
+          headers: { location: 'https://https-only.example.com/search?q=1', 'content-type': 'text/html' }, body: '<a href="https://https-only.example.com/search?q=1">Moved</a>', bodyEncoding: 'utf8',
+        })
+        return
+      }
+      env.mock.host.respond(req.id, tlsReply())
+    })
+    // (a) 301 → https: TLS attempt succeeds and is used.
+    const res = await globalThis.window.fetch('https://https-only.example.com/search?q=1', { timeoutMs: 15000 })
+    assert.equal(res.status, 200)
+    assert.equal(await res.text(), 'tls-body')
+    assert.equal(res.url, 'https://https-only.example.com/search?q=1')
+    assert.equal(requests.length, 2)
+    assert.equal(requests[0].url, 'http://https-only.example.com/search?q=1')
+    assert.equal(requests[0].followRedirects, false)
+    assert.equal(requests[1].url, 'https://https-only.example.com/search?q=1')
+    assert.equal(requests[1].followRedirects, true)
+    assert.ok(requests[1].timeoutMs <= httpsPolicy.TLS_FALLBACK_TIMEOUT_MS, 'TLS redirect fallback must be short, got ' + requests[1].timeoutMs)
+    assert.ok(requests[1].timeoutMs > 0)
+
+    // (b) 403 from HTTP, TLS stalls → the HTTP answer is returned (bounded, no throw, no hang).
+    requests.length = 0
+    env.mock.host.onRequest((req) => {
+      if (req.method !== 'http.fetch') return
+      requests.push(req.params)
+      if (/^http:\/\//i.test(req.params.url)) {
+        env.mock.host.respond(req.id, { ok: false, status: 403, statusText: 'Forbidden', url: req.params.url, headers: { 'content-type': 'text/html' }, body: 'https required', bodyEncoding: 'utf8' })
+      } else {
+        env.mock.host.respond(req.id, { ok: false, status: 0, statusText: '', url: req.params.url, headers: {}, body: 'Request timed out after 2000 ms', bodyEncoding: 'utf8' })
+      }
+    })
+    const forbidden = await globalThis.window.fetch('https://https-only.example.com/private', { timeoutMs: 15000 })
+    assert.equal(forbidden.ok, false)
+    assert.equal(forbidden.status, 403)
+    assert.equal(await forbidden.text(), 'https required')
+    assert.equal(forbidden.url, 'https://https-only.example.com/private')
+    assert.equal(requests.length, 2)
+    assert.equal(requests[1].url, 'https://https-only.example.com/private')
+    assert.ok(requests[1].timeoutMs <= httpsPolicy.TLS_FALLBACK_TIMEOUT_MS)
+
+    // (c) 404 from HTTP, TLS unreachable (network error) → the HTTP 404 is returned.
+    requests.length = 0
+    env.mock.host.onRequest((req) => {
+      if (req.method !== 'http.fetch') return
+      requests.push(req.params)
+      if (/^http:\/\//i.test(req.params.url)) {
+        env.mock.host.respond(req.id, { ok: false, status: 404, statusText: 'Not Found', url: req.params.url, headers: { 'content-type': 'text/plain' }, body: 'missing', bodyEncoding: 'utf8' })
+      } else {
+        env.mock.host.respond(req.id, { ok: false, status: 0, statusText: '', url: req.params.url, headers: {}, body: 'Network request failed: connection refused', bodyEncoding: 'utf8' })
+      }
+    })
+    const missing = await globalThis.window.fetch('https://https-only.example.com/missing', { timeoutMs: 15000 })
+    assert.equal(missing.ok, false)
+    assert.equal(missing.status, 404)
+    assert.equal(await missing.text(), 'missing')
+    assert.equal(requests.length, 2)
+
+    // (d) A 5xx from HTTP also gets the bounded TLS attempt; a TLS 500 is authoritative.
+    requests.length = 0
+    env.mock.host.onRequest((req) => {
+      if (req.method !== 'http.fetch') return
+      requests.push(req.params)
+      if (/^http:\/\//i.test(req.params.url)) {
+        env.mock.host.respond(req.id, { ok: false, status: 502, statusText: 'Bad Gateway', url: req.params.url, headers: {}, body: 'http 502', bodyEncoding: 'utf8' })
+      } else {
+        env.mock.host.respond(req.id, { ok: false, status: 500, statusText: 'Internal Server Error', url: req.params.url, headers: { 'content-type': 'text/plain' }, body: 'tls 500', bodyEncoding: 'utf8' })
+      }
+    })
+    const failed = await globalThis.window.fetch('https://https-only.example.com/boom', { timeoutMs: 15000 })
+    assert.equal(failed.status, 500)
+    assert.equal(await failed.text(), 'tls 500')
+    assert.equal(requests.length, 2)
+
+    // (e) 2xx from HTTP is final: no TLS attempt.
+    requests.length = 0
+    env.mock.host.onRequest((req) => {
+      if (req.method !== 'http.fetch') return
+      requests.push(req.params)
+      env.mock.host.respond(req.id, { ok: true, status: 200, statusText: 'OK', url: req.params.url, headers: {}, body: 'plain-ok', bodyEncoding: 'utf8' })
+    })
+    const plain = await globalThis.window.fetch('https://dual-stack.example.com/ok', { timeoutMs: 15000 })
+    assert.equal(plain.status, 200)
+    assert.equal(await plain.text(), 'plain-ok')
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].url, 'http://dual-stack.example.com/ok')
+
+    // (f) POST is never probed over HTTP, so a 404 comes straight from HTTPS.
+    requests.length = 0
+    env.mock.host.onRequest((req) => {
+      if (req.method !== 'http.fetch') return
+      requests.push(req.params)
+      env.mock.host.respond(req.id, { ok: false, status: 404, statusText: 'Not Found', url: req.params.url, headers: {}, body: 'nope', bodyEncoding: 'utf8' })
+    })
+    const post = await globalThis.window.fetch('https://api.example.com/missing', { method: 'POST', headers: { Authorization: 'Bearer x' }, body: '{}' })
+    assert.equal(post.status, 404)
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].url, 'https://api.example.com/missing')
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('fetch proxy strips a leading UTF-8 BOM from text/JSON responses (audit S-15)', async () => {
+  const { installFetchProxy } = await import('../bridge/fetch-proxy.ts')
+  const env = setupFetchProxy()
+  try {
+    installFetchProxy()
+    env.mock.host.onRequest((req) => {
+      if (req.method !== 'http.fetch') return
+      if (req.params.url.includes('base64')) {
+        env.mock.host.respond(req.id, {
+          ok: true, status: 200, statusText: 'OK', url: req.params.url, headers: { 'content-type': 'application/json' },
+          body: Buffer.from('\uFEFF{"base64":true}', 'utf8').toString('base64'), bodyEncoding: 'base64',
+        })
+        return
+      }
+      env.mock.host.respond(req.id, {
+        ok: true, status: 200, statusText: 'OK', url: req.params.url, headers: { 'content-type': 'application/json; charset=utf-8' },
+        body: '\uFEFF{"ok":true,"name":"中文"}', bodyEncoding: 'utf8',
+      })
+    })
+    const res = await globalThis.window.fetch('https://bom.example.com/api')
+    assert.equal(await res.text(), '{"ok":true,"name":"中文"}')
+    assert.deepEqual(await res.json(), { ok: true, name: '中文' })
+    // Raw bytes still contain the BOM (only text decoding strips it).
+    const raw = new Uint8Array(await res.clone().arrayBuffer())
+    assert.deepEqual(Array.from(raw.slice(0, 3)), [0xef, 0xbb, 0xbf])
+
+    const b64 = await globalThis.window.fetch('https://bom.example.com/base64')
+    assert.deepEqual(await b64.json(), { base64: true })
+    // JSON without a BOM is untouched.
+    env.mock.host.onRequest((req) => {
+      if (req.method !== 'http.fetch') return
+      env.mock.host.respond(req.id, { ok: true, status: 200, statusText: 'OK', url: req.params.url, headers: {}, body: '{"plain":1}', bodyEncoding: 'utf8' })
+    })
+    assert.deepEqual(await (await globalThis.window.fetch('https://bom.example.com/plain')).json(), { plain: 1 })
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('fetchBytesHttpFirst: image loader helper uses HTTP-first for safe GETs and TLS for sensitive ones (audit S-04)', async () => {
+  const { fetchBytesHttpFirst } = await import('../bridge/fetch-proxy.ts')
+  const env = setupFetchProxy()
+  try {
+    const requests = []
+    env.mock.host.onRequest((req) => {
+      if (req.method !== 'http.fetch') return
+      requests.push(req.params)
+      env.mock.host.respond(req.id, {
+        ok: true, status: 200, statusText: 'OK', url: req.params.url, headers: { 'content-type': 'image/jpeg' },
+        body: bytesToBase64(new Uint8Array([1, 2, 3, 255])), bodyEncoding: 'base64',
+      })
+    })
+    const cover = await fetchBytesHttpFirst('https://cover.example.com/a.jpg', { headers: { 'User-Agent': 'Mozilla/5.0' }, timeoutMs: 12000 })
+    assert.equal(cover.ok, true)
+    assert.equal(cover.status, 200)
+    assert.equal(cover.contentType, 'image/jpeg')
+    assert.equal(cover.url, 'https://cover.example.com/a.jpg')
+    assert.deepEqual(Array.from(cover.bytes), [1, 2, 3, 255])
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].url, 'http://cover.example.com/a.jpg')
+    assert.equal(requests[0].method, 'GET')
+    assert.equal(requests[0].followRedirects, false)
+    assert.equal(requests[0].timeoutMs, 12000)
+    assert.equal(requests[0].headers['user-agent'], 'Mozilla/5.0')
+
+    // Sensitive header → TLS directly.
+    await fetchBytesHttpFirst('https://private.example.com/a.jpg', { headers: { Authorization: 'Bearer x' }, timeoutMs: 12000 })
+    assert.equal(requests.length, 2)
+    assert.equal(requests[1].url, 'https://private.example.com/a.jpg')
+    assert.equal(requests[1].followRedirects, true)
   } finally {
     env.cleanup()
   }

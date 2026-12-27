@@ -28,7 +28,10 @@ const playSongListDetail = async(source: LX.OnlineSource, link: string, playInde
   }
   list = await getListDetailAll(source, id)
   if (isPlayingList) {
-    if (listState.tempListMeta.id == id) await setTempList(playListId, list)
+    // `setTempList(playListId, ...)` stores `tempListMeta.id = playListId`
+    // (`${source}__${id}`), not the bare list id. Comparing with `id` was always
+    // false, so lists longer than one page (30 songs) stayed truncated to page 1.
+    if (listState.tempListMeta.id == playListId) await setTempList(playListId, list)
   } else {
     await setTempList(playListId, list)
     await playList(LIST_IDS.TEMP, getListPlayIndex(list, playIndex))

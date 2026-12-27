@@ -151,3 +151,45 @@ test('empty lyric uses localized placeholder and toggle animation fades on line 
   assert.equal(text().style.opacity, '1')
   await bridge.hideDesktopLyricView()
 })
+
+test('hiding or blurring mid-drag resets the drag state so the next show/setPosition lays out the overlay (audit S-25)', async () => {
+  const { g, doc, bridge } = setup()
+  await bridge.showDesktopLyricView({ opacity: 100, textSize: 180, width: 50, positionX: 20, positionY: 20 })
+  await bridge.setLyric('[00:00.00]line', '', '')
+  await bridge.pause()
+  let root = doc.getElementById('zygote-desktop-lyric')
+  const start = root.getBoundingClientRect()
+  root.dispatch('mousedown', mouse('mousedown', start.left + 30, start.top + 15))
+  g.dispatchWindow('mousemove', mouse('mousemove', start.left + 230, start.top + 215))
+  assert.notEqual(root.style.top, '0px')
+  // Hide while the mouse button is still held (no mouseup ever arrives): the
+  // old code kept draggingNow = true and the next show was stuck at (0,0).
+  await bridge.hideDesktopLyricView()
+  await bridge.showDesktopLyricView({ opacity: 100, textSize: 180, width: 50 })
+  root = doc.getElementById('zygote-desktop-lyric')
+  assert.ok(root, 'overlay re-created')
+  assert.notEqual(root.style.top, '0px', 'position from the interrupted drag is applied after re-show')
+  assert.ok(parseFloat(root.style.width) > 0, 'width is applied after re-show')
+  await bridge.setPosition(0, 0)
+  assert.equal(root.style.top, '0px')
+  await bridge.setPosition(80, 60)
+  assert.notEqual(root.style.top, '0px', 'setPosition works after re-show')
+  // Losing window focus mid-drag also ends the drag: later layout updates apply.
+  const r2 = root.getBoundingClientRect()
+  root.dispatch('mousedown', mouse('mousedown', r2.left + 10, r2.top + 10))
+  g.dispatchWindow('mousemove', mouse('mousemove', r2.left + 60, r2.top + 60))
+  const movedTop = root.style.top
+  g.dispatchWindow('blur', { type: 'blur' })
+  await bridge.setPosition(10, 10)
+  assert.notEqual(root.style.top, movedTop, 'blur ended the drag so applyLayout runs again')
+  assert.ok(parseFloat(root.style.top) < parseFloat(movedTop))
+  // A fresh drag after the reset still works and emits set-position on release.
+  const positions = []
+  bridge.addListener('set-position', p => positions.push(p))
+  const r3 = root.getBoundingClientRect()
+  root.dispatch('mousedown', mouse('mousedown', r3.left + 5, r3.top + 5))
+  g.dispatchWindow('mousemove', mouse('mousemove', r3.left + 105, r3.top + 55))
+  g.dispatchWindow('mouseup', mouse('mouseup', r3.left + 105, r3.top + 55))
+  assert.equal(positions.length, 1)
+  await bridge.hideDesktopLyricView()
+})

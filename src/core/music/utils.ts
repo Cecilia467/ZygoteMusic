@@ -195,11 +195,13 @@ type TryQualityType = typeof TRY_QUALITYS_LIST[number]
 export const getPlayQuality = (highQuality: LX.Quality, musicInfo: LX.Music.MusicInfoOnline): LX.Quality => {
   let type: LX.Quality = '128k'
   if (TRY_QUALITYS_LIST.includes(highQuality as TryQualityType)) {
-    let list = global.lx.qualityList[musicInfo.source]
-
-    let t = TRY_QUALITYS_LIST
+    const list = global.lx.qualityList?.[musicInfo.source]
+    // 有音源能力表时，只能选择该音源声明支持的高音质；
+    // 能力表缺失（例如自定义源未声明该 source，或初始化/切换的瞬间）时退化为仅按歌曲
+    // 自身的 `_qualitys` 选择，避免高音质设置在所有内置源场景下形同虚设。
+    const t = TRY_QUALITYS_LIST
       .slice(TRY_QUALITYS_LIST.indexOf(highQuality as TryQualityType))
-      .find(q => musicInfo.meta._qualitys[q] && list?.includes(q))
+      .find(q => musicInfo.meta._qualitys[q] && (!list?.length || list.includes(q)))
 
     if (t) type = t
   }

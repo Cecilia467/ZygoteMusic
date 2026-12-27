@@ -32,4 +32,35 @@ parentPort.on('message', (data) => {
   }
 })
 
+// Optional fake WorkerGlobalScope prototype: real browser Workers expose
+// fetch/importScripts/indexedDB/caches on the prototype chain, not as own
+// properties of `self`. Installing them on a custom prototype of globalThis
+// lets Node tests prove the sandbox scrubs inherited capabilities too.
+if (workerData && workerData.prototypeCapabilities) {
+  globalThis.__lxNativeCalls = []
+  const note = (name) => {
+    globalThis.__lxNativeCalls.push(name)
+    throw new Error('NATIVE_CAPABILITY_CALLED:' + name)
+  }
+  const proto = {
+    fetch() { return note('fetch') },
+    importScripts() { return note('importScripts') },
+    caches: { open() { return note('caches') } },
+    postMessage() { return note('proto.postMessage') },
+    addEventListener() {},
+  }
+  Object.defineProperty(proto, 'indexedDB', {
+    configurable: true,
+    enumerable: true,
+    get() { return note('indexedDB') },
+  })
+  Object.setPrototypeOf(globalThis, proto)
+}
+
+// Simulate EdgeHTML 15 (no WebAssembly): the sandbox must pick the legacy eval
+// engine, which runs user code in this Worker global.
+if (workerData && workerData.disableWebAssembly) {
+  try { Object.defineProperty(globalThis, 'WebAssembly', { value: undefined, writable: false, configurable: true, enumerable: false }) } catch (err) {}
+}
+
 ;(0, eval)(workerData.source)

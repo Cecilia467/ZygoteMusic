@@ -1,10 +1,31 @@
 import { LIST_IDS } from '@/config/constant'
+import migrateSetting from '@/config/migrateSetting'
+import { setApiSource } from '@/core/apiSource'
+import { setLanguage, updateSetting } from '@/core/common'
 import { createList, getListMusics, overwriteList, overwriteListFull, overwriteListMusics } from '@/core/list'
+import { setUserApiList } from '@/core/userApi'
 import { filterMusicList, fixNewMusicInfoQuality, toNewMusicInfo } from '@/utils'
+import { getUserApiList, getUserApiScript, importUserApiList } from '@/utils/data'
 import { log } from '@/utils/log'
 import { confirmDialog, handleReadFile, handleSaveFile, showImportTip, toast } from '@/utils/tools'
 import listState from '@/store/list/state'
+import settingState from '@/store/setting/state'
+import {
+  ALL_DATA_FILE_NAME,
+  ALL_DATA_TYPE,
+  LEGACY_ALL_DATA_TYPE,
+  getAllDataImportCounts,
+  parseAllDataBackup,
+  resolveImportedApiSource,
+  sanitizeAllDataSetting,
+  type AllDataBackup,
+  type AllDataUserApi,
+  type ParsedAllDataBackup,
+} from './allData'
 
+
+const getErrorMessage = (err: any): string => String(err?.message ?? err ?? 'Unknown error')
+const joinExportPath = (dir: string, name: string): string => `${String(dir).replace(/[\\/]+$/, '')}/${name}`
 
 const getAllLists = async() => {
   const lists = []
@@ -17,8 +38,10 @@ const getAllLists = async() => {
 
   return lists
 }
-const importOldListData = async(lists: any[]) => {
+const importOldListData = async(lists: any[], strict: boolean = false) => {
+  if (!Array.isArray(lists)) throw new Error('Invalid playList')
   const allLists = await getAllLists()
+  const errors: string[] = []
   for (const list of lists) {
     try {
       const targetList = allLists.find(l => l.id == list.id)
@@ -35,16 +58,23 @@ const importOldListData = async(lists: any[]) => {
         }
         allLists.push(listInfo as LX.List.UserListInfoFull)
       }
-    } catch (err) {
+    } catch (err: any) {
       console.log(err)
+      errors.push(getErrorMessage(err))
     }
   }
+  // All-data imports are strict: report failure instead of silently skipping a
+  // malformed list and claiming success. Nothing has been written yet at this
+  // point, so aborting leaves the existing lists untouched.
+  if (strict && errors.length) throw new Error(`Failed to import ${errors.length} list(s): ${errors[0]}`)
   const defaultList = allLists.shift()!.list
   const loveList = allLists.shift()!.list
   await overwriteListFull({ defaultList, loveList, userList: allLists as LX.List.UserListInfoFull[] })
 }
-const importNewListData = async(lists: Array<LX.List.MyDefaultListInfoFull | LX.List.MyLoveListInfoFull | LX.List.UserListInfoFull>) => {
+const importNewListData = async(lists: Array<LX.List.MyDefaultListInfoFull | LX.List.MyLoveListInfoFull | LX.List.UserListInfoFull>, strict: boolean = false) => {
+  if (!Array.isArray(lists)) throw new Error('Invalid playList')
   const allLists = await getAllLists()
+  const errors: string[] = []
   for (const list of lists) {
     try {
       const targetList = allLists.find(l => l.id == list.id)
@@ -61,10 +91,14 @@ const importNewListData = async(lists: Array<LX.List.MyDefaultListInfoFull | LX.
         }
         allLists.push(data as LX.List.UserListInfoFull)
       }
-    } catch (err) {
+    } catch (err: any) {
       console.log(err)
+      errors.push(getErrorMessage(err))
     }
   }
+  // See importOldListData: strict mode is used by "All data" restore so a
+  // malformed backup list cannot be dropped while reporting success.
+  if (strict && errors.length) throw new Error(`Failed to import ${errors.length} list(s): ${errors[0]}`)
   const defaultList = allLists.shift()!.list
   const loveList = allLists.shift()!.list
   await overwriteListFull({ defaultList, loveList, userList: allLists as LX.List.UserListInfoFull[] })
@@ -123,16 +157,8 @@ const showConfirm = async() => {
     bgClose: false,
   })
 }
-const importPlayList = async(path: string) => {
-  let configData: any
-  try {
-    configData = await handleReadFile(path)
-  } catch (error: any) {
-    log.error(error.stack)
-    throw error
-  }
-
-  switch (configData.type) {
+const importParsedPlayList = async(configData: any): Promise<boolean> => {
+  switch (configData?.type) {
     case 'defautlList': // 兼容0.6.2及以前版本的列表数据
       if (!await showConfirm()) return true
       await overwriteListMusics(LIST_IDS.DEFAULT, filterMusicList((configData.data as LX.List.MyDefaultListInfoFull).list.map(m => toNewMusicInfo(m))))
@@ -148,17 +174,11 @@ const importPlayList = async(path: string) => {
       await importNewListData(configData.data)
       break
     case 'allData':
-      if (!await showConfirm()) return true
-      // 兼容0.6.2及以前版本的列表数据
-      if (configData.defaultList) await overwriteListMusics(LIST_IDS.DEFAULT, filterMusicList((configData.defaultList as LX.List.MyDefaultListInfoFull).list.map(m => toNewMusicInfo(m))))
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      else await importOldListData(configData.playList)
-      break
     case 'allData_v2':
-      if (!await showConfirm()) return true
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      await importNewListData(configData.playList)
-      break
+      // 「所有数据」备份包含设置与自定义源，必须走「所有数据 → 导入」完整恢复，
+      // 不能在这里只导入歌单（桌面版也是提示去「所有数据」入口）。
+      showImportTip(typeof configData.type === 'string' ? String(configData.type) : 'unknown')
+      return true
     case 'playListPart':
       configData.data.list = filterMusicList((configData.data as LX.ConfigFile.MyListInfoPart['data']).list.map(m => toNewMusicInfo(m)))
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
@@ -169,21 +189,36 @@ const importPlayList = async(path: string) => {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
       void handleImportListPart(configData.data)
       return true
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-    default: showImportTip(configData.type)
+    default:
+      // Unknown/unsupported file: show the tip only; never report a successful
+      // list import for a file that was not imported.
+      showImportTip(typeof configData?.type === 'string' ? String(configData.type) : 'unknown')
+      return true
   }
+  return false
+}
+const importPlayList = async(path: string) => {
+  let configData: any
+  try {
+    configData = await handleReadFile(path)
+  } catch (error: any) {
+    log.error(error.stack)
+    throw error
+  }
+  return importParsedPlayList(configData)
 }
 
-export const handleImportList = (path: string) => {
+export const handleImportList = async(path: string): Promise<void> => {
   console.log(path)
   toast(global.i18n.t('setting_backup_part_import_list_tip_unzip'))
-  void importPlayList(path).then((skipTip) => {
+  try {
+    const skipTip = await importPlayList(path)
     if (skipTip) return
     toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
-  }).catch((err) => {
+  } catch (err) {
     log.error(err)
     toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
-  })
+  }
 }
 
 
@@ -205,4 +240,230 @@ export const handleExportList = (path: string) => {
     log.error(err.message)
     toast(global.i18n.t('setting_backup_part_export_list_tip_failed') + ': ' + (err.message as string))
   })
+}
+
+// ---------------------------------------------------------------------------
+// 「所有数据」备份/恢复：歌单 + 设置 + 自定义源
+// ---------------------------------------------------------------------------
+
+/**
+ * Collect everything that can be restored: settings, all lists (default, love
+ * and user lists) and every custom source including its script.
+ * Throws when a custom source script is missing so the backup is never
+ * silently incomplete.
+ */
+const getAllDataBackup = async(): Promise<AllDataBackup> => {
+  const setting = JSON.parse(JSON.stringify({ ...settingState.setting })) as Partial<LX.AppSetting>
+  const playList = JSON.parse(JSON.stringify(await getAllLists())) as any[]
+  const userApiList = await getUserApiList()
+  const userApi: AllDataUserApi[] = []
+  for (const api of userApiList) {
+    const script = await getUserApiScript(api.id)
+    if (!script) {
+      throw new Error(global.i18n.t('setting_backup_all_export_source_missing', { name: api.name || api.id }))
+    }
+    userApi.push({ ...api, script })
+  }
+  return { type: ALL_DATA_TYPE, setting, playList, userApi }
+}
+
+/**
+ * Build and write the full backup file (`<folder>/lx_all_data.lxmc`, gzipped
+ * JSON with `type: 'allData_v2'`). Throws on any failure; the caller reports
+ * success only after this resolves.
+ */
+export const exportAllData = async(path: string): Promise<void> => {
+  const data = await getAllDataBackup()
+  // Serialise again so nothing non-JSON (or undefined) can leak into the file.
+  await handleSaveFile(joinExportPath(path, ALL_DATA_FILE_NAME), JSON.parse(JSON.stringify(data)))
+}
+
+export const handleExportAllData = (path: string) => {
+  toast(global.i18n.t('setting_backup_all_export_tip'))
+  void exportAllData(path).then(() => {
+    toast(global.i18n.t('setting_backup_all_export_success', { name: ALL_DATA_FILE_NAME }), 'long')
+  }).catch((err: any) => {
+    log.error(err?.stack ?? err)
+    toast(global.i18n.t('setting_backup_all_export_failed') + ': ' + getErrorMessage(err), 'long')
+  })
+}
+
+export interface ImportAllDataResult {
+  type: ParsedAllDataBackup['type']
+  listCount: number
+  sourceCount: number
+  addedSources: number
+  updatedSources: number
+  settingCount: number
+  apiSource: string
+}
+
+/**
+ * Apply an already-parsed "All data" backup. No confirmation dialogs or toasts
+ * here: failures are thrown so callers can report them honestly.
+ *
+ * Order: custom sources → lists → settings/active source. Custom sources go
+ * first because the imported `common.apiSource` may reference one of them.
+ */
+export const applyAllDataBackup = async(raw: unknown): Promise<ImportAllDataResult> => {
+  const parsed = parseAllDataBackup(raw)
+  const counts = getAllDataImportCounts(parsed)
+
+  // 1. Custom sources (upsert by id; validated before anything is written).
+  let sourceList = await getUserApiList()
+  let addedSources = 0
+  let updatedSources = 0
+  if (parsed.userApi.length) {
+    const result = await importUserApiList(parsed.userApi)
+    sourceList = result.list
+    addedSources = result.added
+    updatedSources = result.updated
+    setUserApiList(result.list)
+  }
+  const userApiIds = sourceList.map(api => api.id)
+
+  // 2. Lists. Strict mode: a malformed list throws before overwriting anything.
+  if (parsed.type === LEGACY_ALL_DATA_TYPE) {
+    if (parsed.defaultList) {
+      await overwriteListMusics(LIST_IDS.DEFAULT, filterMusicList(parsed.defaultList.list.map(m => toNewMusicInfo(m))))
+    }
+    if (parsed.playList.length) await importOldListData(parsed.playList, true)
+  } else {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+    await importNewListData(parsed.playList, true)
+  }
+
+  // 3. Settings: known primitive keys only, pact flag preserved. Language and
+  //    active API source need explicit side effects beyond updateSetting().
+  const legacySetting = parsed.type === LEGACY_ALL_DATA_TYPE ? migrateSetting(parsed.rawSetting) : parsed.rawSetting
+  const sanitized = sanitizeAllDataSetting(legacySetting, { allowedLocales: global.i18n?.availableLocales })
+  const importedApiSource = sanitized['common.apiSource']
+  delete sanitized['common.apiSource']
+  const currentApiSource = settingState.setting['common.apiSource']
+  const targetApiSource = resolveImportedApiSource(importedApiSource, currentApiSource, userApiIds)
+
+  updateSetting(sanitized)
+  const appliedLang = settingState.setting['common.langId']
+  if (appliedLang && global.i18n && global.i18n.locale !== appliedLang && (global.i18n.availableLocales as string[]).includes(appliedLang)) {
+    setLanguage(appliedLang)
+  }
+  // Always (re)evaluate the active source: activates the imported one, keeps
+  // the local one when the backup has none, and reloads an overwritten script.
+  setApiSource(targetApiSource)
+
+  return {
+    type: parsed.type,
+    listCount: counts.listCount,
+    sourceCount: counts.sourceCount,
+    addedSources,
+    updatedSources,
+    settingCount: Object.keys(sanitized).length,
+    apiSource: targetApiSource,
+  }
+}
+
+const confirmAllDataImport = async(parsed: ParsedAllDataBackup): Promise<boolean> => {
+  const { listCount, sourceCount } = getAllDataImportCounts(parsed)
+  return confirmDialog({
+    title: global.i18n.t('setting_backup_all_import_confirm_title'),
+    message: global.i18n.t('setting_backup_all_import_confirm', { listCount, sourceCount }),
+    cancelButtonText: global.i18n.t('dialog_cancel'),
+    confirmButtonText: global.i18n.t('confirm_button_text'),
+    bgClose: false,
+  })
+}
+
+const allDataImportState = { running: false }
+
+/**
+ * UI entry for 「所有数据 → 导入」: read the chosen file, confirm, apply and
+ * report the real outcome. All errors are surfaced as failure toasts.
+ */
+export const handleImportAllData = async(path: string): Promise<void> => {
+  if (allDataImportState.running) return
+  allDataImportState.running = true
+  try {
+    toast(global.i18n.t('setting_backup_all_import_tip'))
+    let raw: unknown
+    try {
+      raw = await handleReadFile(path)
+    } catch (err: any) {
+      log.error(err?.stack ?? err)
+      toast(global.i18n.t('setting_backup_all_import_failed') + ': ' + getErrorMessage(err), 'long')
+      return
+    }
+
+    const type: unknown = raw != null && typeof raw === 'object' ? (raw as any).type : undefined
+    if (type !== ALL_DATA_TYPE && type !== LEGACY_ALL_DATA_TYPE) {
+      showImportTip(typeof type === 'string' ? type : 'unknown')
+      return
+    }
+
+    let parsed: ParsedAllDataBackup
+    try {
+      parsed = parseAllDataBackup(raw)
+    } catch (err: any) {
+      log.error(err?.stack ?? err)
+      toast(global.i18n.t('setting_backup_all_import_failed') + ': ' + getErrorMessage(err), 'long')
+      return
+    }
+    if (!await confirmAllDataImport(parsed)) return
+
+    try {
+      const result = await applyAllDataBackup(raw)
+      toast(global.i18n.t('setting_backup_all_import_success', { listCount: result.listCount, sourceCount: result.sourceCount }), 'long')
+    } catch (err: any) {
+      log.error(err?.stack ?? err)
+      toast(global.i18n.t('setting_backup_all_import_failed_partial', { message: getErrorMessage(err) }), 'long')
+    }
+  } finally {
+    allDataImportState.running = false
+  }
+}
+
+const PART_LIST_TYPES = ['playListPart', 'playListPart_v2']
+
+/**
+ * File-open/deep-link entry for `.lxmc` / `.json` files. The file type decides
+ * the flow:
+ * - `allData_v2` / `allData` → full restore (lists + settings + custom sources)
+ * - list files → the regular list import flow (with its own confirmation)
+ * - single-list part files → keep the file-open confirmation first
+ * - unknown types → import tip
+ * Throws on read/parse/apply failure so the deep-link handler can show an
+ * error dialog instead of silently doing nothing.
+ */
+export const handleImportLxmcFile = async(path: string, name?: string): Promise<void> => {
+  const raw: any = await handleReadFile(path)
+  const type: unknown = raw != null && typeof raw === 'object' ? raw.type : undefined
+
+  if (type === ALL_DATA_TYPE || type === LEGACY_ALL_DATA_TYPE) {
+    let parsed: ParsedAllDataBackup
+    try {
+      parsed = parseAllDataBackup(raw)
+    } catch (err: any) {
+      log.error(err?.stack ?? err)
+      throw new Error(global.i18n.t('setting_backup_all_import_failed') + ': ' + getErrorMessage(err))
+    }
+    if (!await confirmAllDataImport(parsed)) return
+    try {
+      const result = await applyAllDataBackup(raw)
+      toast(global.i18n.t('setting_backup_all_import_success', { listCount: result.listCount, sourceCount: result.sourceCount }), 'long')
+    } catch (err: any) {
+      log.error(err?.stack ?? err)
+      throw new Error(global.i18n.t('setting_backup_all_import_failed_partial', { message: getErrorMessage(err) }))
+    }
+    return
+  }
+
+  if (PART_LIST_TYPES.includes(String(type))) {
+    const confirmed = await confirmDialog({
+      title: global.i18n.t('dialog_title_import_list'),
+      message: global.i18n.t('deep_link_file_lxmc_confirm_tip', { name: name ?? '' }),
+    })
+    if (!confirmed) return
+  }
+  // Await the list flow so callers (the deep-link queue) can serialise
+  // overlapping file imports until the confirmation/import has finished.
+  await handleImportList(path)
 }

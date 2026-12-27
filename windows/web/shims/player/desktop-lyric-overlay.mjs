@@ -432,12 +432,33 @@ export function installDesktopLyricOverlay(globalObject) {
       emit('set-position', { x: opts.positionX, y: opts.positionY })
       try { e.preventDefault() } catch (err) {}
     }
+    // A drag can be interrupted without a matching mouseup/pointerup on the
+    // window: the window loses focus, the pointer is cancelled, or the overlay
+    // is hidden/destroyed mid-drag. Reset the shared drag flag in every case,
+    // otherwise applyLayout() would keep returning early forever (audit S-25).
+    function cancelDrag() {
+      if (!dragging) return
+      dragging = false
+      draggingNow = false
+    }
 
     root.addEventListener(downName, onDown)
+    if (usePointer) {
+      try { root.addEventListener('pointercancel', cancelDrag) } catch (err) {}
+      try { g.addEventListener('pointercancel', cancelDrag) } catch (err) {}
+    }
+    try { g.addEventListener('blur', cancelDrag) } catch (err) {}
     g.addEventListener(moveName, onMove)
     g.addEventListener(upName, onUp)
     dragCleanup = function () {
+      dragging = false
+      draggingNow = false
       try { root.removeEventListener(downName, onDown) } catch (err) {}
+      if (usePointer) {
+        try { root.removeEventListener('pointercancel', cancelDrag) } catch (err) {}
+        try { g.removeEventListener('pointercancel', cancelDrag) } catch (err) {}
+      }
+      try { g.removeEventListener('blur', cancelDrag) } catch (err) {}
       try { g.removeEventListener(moveName, onMove) } catch (err) {}
       try { g.removeEventListener(upName, onUp) } catch (err) {}
       dragCleanup = null
@@ -480,6 +501,9 @@ export function installDesktopLyricOverlay(globalObject) {
 
   function destroyRoot() {
     if (dragCleanup) dragCleanup()
+    // Hiding/destroying the overlay mid-drag must not leave the shared drag
+    // flag set for the next show (audit S-25).
+    draggingNow = false
     if (root && root.parentNode) {
       try { root.parentNode.removeChild(root) } catch (err) {}
     }

@@ -50,8 +50,8 @@ const setLists = (results: SearchResult[], page: number, text: string): ListInfo
   if (page == 1 || (total && list.length)) listInfo.total = total
   else listInfo.total = limit * page
   listInfo.page = page
-  list = handleSortList(list, text)
-  listInfo.list = page > 1 ? [...listInfo.list, ...list] : list
+  // 先合并全部页，再对完整结果按相似度排序：第 2 页起不能只排当页再追加，否则跨页相关度会倒挂
+  listInfo.list = handleSortList(page > 1 ? [...listInfo.list, ...list] : list, text)
   state.source = 'all'
   return listInfo.list
 }

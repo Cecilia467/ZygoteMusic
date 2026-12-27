@@ -15,6 +15,7 @@ import { Buffer } from 'buffer'
 import { NativeModules } from 'react-native-web'
 import { installNativeModules } from './shims/native'
 import { installLeadFallback } from './shims/native/lead-fallback'
+import { installBootWatchdog } from './boot-watchdog'
 
 // Metro apps get a global Buffer from the RN runtime; some dependencies and
 // the Migu/TX music SDKs rely on it. Expose the npm `buffer` polyfill.
@@ -45,24 +46,17 @@ void import('@/app').catch((err: unknown) => {
   ;(window as any).__ZYGOTE_BOOT_ERROR__?.(message)
 })
 
-// The boot splash is removed once the navigation root has mounted.
-const splashStart = Date.now()
-const splashTimer = window.setInterval(() => {
-  const nav = (window as any).__ZYGOTE_NAV__
-  const root = document.getElementById('zygote-nav-root')
-  if ((root && root.childElementCount > 0) || Date.now() - splashStart > 20000) {
-    window.clearInterval(splashTimer)
-    const splash = document.getElementById('boot-splash')
-    if (splash) {
-      splash.style.transition = 'opacity 180ms ease-out'
-      splash.style.opacity = '0'
-      window.setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash) }, 200)
-    }
-    if (nav) (window as any).__ZYGOTE_READY__ = true
-    const bootError = document.getElementById('boot-error')
-    if (bootError) {
-      bootError.style.display = 'none'
-      bootError.textContent = ''
-    }
-  }
-}, 60)
+// The boot splash is removed only once the app has really booted: the
+// navigation root is mounted, the nav bridge exists and no boot error was
+// collected. A bare timeout must never be treated as success — doing so used
+// to hide the error overlay and leave a blank window (audit S-08). Release
+// builds do not write zygote.log, so a timeout is also forwarded to the native
+// bridge log for diagnostics.
+installBootWatchdog(window as any, document, {
+  onTimeout: (message) => {
+    void import('./bridge').then(({ bridge }) => {
+      if (!bridge.available) return
+      return bridge.log.write('[zygote] boot timeout: ' + message, 'error')
+    }).catch(() => {})
+  },
+})

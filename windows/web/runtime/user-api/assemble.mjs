@@ -7,8 +7,14 @@
 //   vendor/lx-user-api-preload.js   (byte-identical Android preload)
 //        -> preload-compat.mjs      (EdgeHTML 15 syntax fixes)
 //   worker/crypto.cjs               (md5/base64/AES/RSA, pure ES5)
-//   worker/sandbox.cjs              (bootstrap: native hooks, lx_setup, eval,
-//                                    postMessage protocol, console/log capture)
+//   vendor/regenerator-runtime.js   (regeneratorRuntime for Babel-IE11 async
+//                                    output on the legacy eval fallback)
+//   generated/quickjs-runtime.generated.cjs
+//                                   (QuickJS compiled to WebAssembly, built by
+//                                    build-quickjs.mjs; defines __LXQuickJS__)
+//   worker/sandbox.cjs              (bootstrap: native hooks, lx_setup, QuickJS
+//                                    or legacy eval engine, postMessage
+//                                    protocol, console/log capture)
 //
 // Output: generated/sandbox-source.generated.cjs, imported by index.ts with
 // Vite's `?raw` loader. Run `node windows/web/runtime/user-api/assemble.mjs`
@@ -26,6 +32,8 @@ export const ANDROID_PRELOAD_PATH = path.join(REPO_ROOT, 'android/app/src/main/a
 export const VENDOR_PRELOAD_PATH = path.join(here, 'vendor/lx-user-api-preload.js')
 export const WORKER_CRYPTO_PATH = path.join(here, 'worker/crypto.cjs')
 export const WORKER_SANDBOX_PATH = path.join(here, 'worker/sandbox.cjs')
+export const VENDOR_REGENERATOR_PATH = path.join(here, 'vendor/regenerator-runtime.js')
+export const QUICKJS_BUNDLE_PATH = path.join(here, 'generated/quickjs-runtime.generated.cjs')
 export const GENERATED_PATH = path.join(here, 'generated/sandbox-source.generated.cjs')
 
 const GENERATED_HEADER = [
@@ -33,6 +41,8 @@ const GENERATED_HEADER = [
   ' * Built by windows/web/runtime/user-api/assemble.mjs from:',
   ' *   vendor/lx-user-api-preload.js  (copy of android/app/src/main/assets/script/user-api-preload.js, EdgeHTML-15 compat applied)',
   ' *   worker/crypto.cjs',
+  ' *   vendor/regenerator-runtime.js  (regenerator-runtime@0.13.11, MIT; Babel-IE11 async helper global)',
+  ' *   generated/quickjs-runtime.generated.cjs  (QuickJS WASM engine; run build-quickjs.mjs first)',
   ' *   worker/sandbox.cjs',
   ' * Run `node windows/web/runtime/user-api/assemble.mjs` after changing those files.',
   ' */',
@@ -57,6 +67,8 @@ export function readCompatPreload(opts = {}) {
 export function assembleSandboxSource(opts = {}) {
   const preloadCompat = readCompatPreload(opts)
   const crypto = fs.readFileSync(WORKER_CRYPTO_PATH, 'utf8')
+  const regenerator = fs.readFileSync(VENDOR_REGENERATOR_PATH, 'utf8')
+  const quickjs = fs.readFileSync(QUICKJS_BUNDLE_PATH, 'utf8')
   const sandbox = fs.readFileSync(WORKER_SANDBOX_PATH, 'utf8')
   return [
     GENERATED_HEADER,
@@ -64,6 +76,8 @@ export function assembleSandboxSource(opts = {}) {
     "'use strict';",
     'var __LX_PRELOAD_SOURCE__ = ' + JSON.stringify(preloadCompat) + ';',
     crypto,
+    regenerator,
+    quickjs,
     sandbox,
     '})();',
     '',

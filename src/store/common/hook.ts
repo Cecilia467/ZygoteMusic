@@ -1,6 +1,7 @@
 import { type COMPONENT_IDS } from '@/config/constant'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import state, { type InitState } from './state'
+import { isApiSourceSupported } from '@/utils/tools'
 
 export const useFontSize = () => {
   const [value, update] = useState(state.fontSize)
@@ -63,11 +64,12 @@ export const usePageVisible = (visibleNames: COMPONENT_IDS[], onChange: (visible
 
 
 export const useAssertApiSupport = (source: LX.Source) => {
-  const [value, update] = useState(global.lx.qualityList[source] != null || source == 'local')
+  // 与 utils/tools 的 assertApiSupport 共用同一判定：内置音源不依赖 qualityList 是否已填充
+  const [value, update] = useState(isApiSourceSupported(source))
 
   useEffect(() => {
     const handleUpdate = () => {
-      update(global.lx.qualityList[source] != null || source == 'local')
+      update(isApiSourceSupported(source))
     }
 
     global.state_event.on('apiSourceUpdated', handleUpdate)

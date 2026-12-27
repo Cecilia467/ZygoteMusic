@@ -144,7 +144,15 @@ parameters. "id" below always means the opaque `pick:<hex>` handle returned by p
 
 | Method | Params | Result / notes |
 | --- | --- | --- |
-| `app.info` | — | `{name:"Zygote Music", version:"1.0.0.7", packageFamilyName, packageFullName, deviceFamily, isMobile, isDesktop, arch:"X64"\|"X86"\|"Arm", osVersion:"10.0.19045.7943", hostVersion, protocol:1, theme:"dark"\|"light", locale:{…}, launchArguments}` |
+| `app.info` | — | `{name:"Zygote Music", version:"1.0.0.8", packageFamilyName, packageFullName, deviceFamily, isMobile, isDesktop, arch:"X64"\|"X86"\|"Arm", osVersion:"10.0.19045.7943", hostVersion, protocol:1, theme:"dark"\|"light", locale:{…}, launchArguments}` |
+| `app.getLaunchInfo` | — | 冷/热启动的协议或文件激活信息 `{kind:"protocol"\|"file", uri, filePath?, handle?, name?, ext?}`；无则 `{kind:"none"}`。文件激活的 `handle` 为 `pick:<hex>`，可用于 `files.stat/read`。热激活同时发 `app.launch` 事件。 |
+| `app.getSystemBarInsets` | — | `{supported, isMobile, statusBarTop, stableStatusBarTop, cutoutTop, left, right, bottom}`；桌面返回全 0。 |
+| `media.update` | `{title, artist, album, artwork, duration, position, rate, state, hasPrev, hasNext}` | 更新 SMTC/锁屏元数据、播放状态与时间线；`{ok:true}`。 |
+| `media.getState` | — | 读取实时 `SystemMediaTransportControls` 状态（enabled/playbackStatus/type/title/artist/album/controls/hasThumbnail 等）。 |
+| `media.simulateButton` | `{button:"play"\|"pause"\|"next"\|"previous"\|"stop"\|"seek", position?}` | 调试/验证用：走与 SMTC `ButtonPressed` 相同的 JS 事件通道（`media.button`）。 |
+| `media.button`（事件） | `{button, position?}` | SMTC 媒体键/锁屏/模拟按钮 → JS `native-media.mjs` → `__ZYGOTE_PLAYER__.remote*`。 |
+| `lyric.show` / `lyric.update` / `lyric.hide` / `lyric.getState` 等 | 见 `BridgeHost.Media.cs` | 桌面原生置顶歌词窗口控制（Win32 layered topmost；`lyric.show` 失败返回 ENOTSUP 时 JS 回退应用内浮层）。 |
+| `text.decode` | `{data: base64, encoding?: "gbk"\|"gb18030"\|...}` | `{text, encoding, bytes}`；GBK/GB18030 等经 CodePagesEncodingProvider；用于 ID3v1/ID3v2 encoding-0 中文标签。 |
 | `app.exit` | — | `true`; the shell replies first, then calls `Application.Current.Exit()` ~300 ms later. |
 | `app.setKeepAwake` | `{enabled:boolean}` | `{enabled}` — `DisplayRequest` keeps the screen on while a track plays. |
 | `app.setStatusBar` | `{visible?:boolean, color?:"#RRGGBB", foreground?:"#RRGGBB"}` | `{supported, visible, height}`. Mobile only (`Windows.Phone.PhoneContract` `StatusBar`); desktop returns `{supported:false, visible:false, height:0}`. `height` is derived from `ApplicationView.VisibleBounds.Top`. |

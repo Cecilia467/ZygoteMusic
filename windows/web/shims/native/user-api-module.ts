@@ -64,7 +64,12 @@ const loadBabelStandalone = (): Promise<any> => {
         else reject(new Error('Babel global missing'))
       }
       script.onload = done
-      script.onerror = () => reject(new Error('failed to load vendor/babel.min.js'))
+      script.onerror = () => {
+        // Drop the failed <script> so a later loadScript() can retry instead of
+        // reusing a dead element that will never fire load/error again.
+        try { script.onload = null; script.onerror = null; if (script.parentNode) script.parentNode.removeChild(script) } catch {}
+        reject(new Error('failed to load vendor/babel.min.js'))
+      }
       if (!existing) (doc.head || doc.documentElement).appendChild(script)
     } catch (err) { reject(err) }
   })
@@ -87,6 +92,24 @@ export async function transpileForEdgeHtml(source: string): Promise<string> {
     return typeof out?.code === 'string' ? out.code : source
   } catch {
     return source
+  }
+}
+
+/**
+ * True when the sandbox will run the user script in the embedded QuickJS
+ * (WebAssembly) engine instead of the legacy eval engine.
+ *
+ * EdgeHTML 16+/18 (Windows 10 desktop UWP) has WebAssembly, so QuickJS runs
+ * the untouched source natively — modern syntax and built-ins included, no
+ * Babel needed. EdgeHTML 15 (Windows 10 Mobile 1703) has no WebAssembly; the
+ * sandbox falls back to eval and the script must be downleveled with Babel.
+ */
+export function canUseQuickJSEngine(): boolean {
+  try {
+    const g: any = globalThis as any
+    return typeof g.WebAssembly === 'object' && g.WebAssembly !== null && typeof g.WebAssembly.instantiate === 'function'
+  } catch {
+    return false
   }
 }
 
@@ -141,15 +164,18 @@ export function createUserApiModule(): UserApiModuleShape {
           homepage: String(info.homepage ?? ''),
           script: info.script,
         }
-        if (typeof document === 'undefined') {
-          // Node tests / non-DOM hosts: keep the original synchronous behaviour.
+        if (typeof document === 'undefined' || canUseQuickJSEngine()) {
+          // Node tests / non-DOM hosts, and EdgeHTML 16+/18 where the sandbox
+          // runs QuickJS: pass the original source through untouched.
           target.loadScript(payload)
           return
         }
-        // EdgeHTML 15/18 (UWP) lacks optional chaining, nullish coalescing and
-        // other modern syntax that community LX sources commonly use. Load the
-        // local Babel standalone lazily and downlevel only what the old engine
-        // cannot parse; modern browsers and Android are unaffected.
+        // Legacy fallback (EdgeHTML 15 / Windows 10 Mobile 1703, no
+        // WebAssembly): the sandbox will eval the script on Chakra, which
+        // lacks optional chaining, nullish coalescing and other modern syntax
+        // that community LX sources commonly use. Load the local Babel
+        // standalone lazily and downlevel only what the old engine cannot
+        // parse; modern browsers, Node and the QuickJS path are unaffected.
         void transpileForEdgeHtml(payload.script).then((script) => {
           if (seq !== loadSeq) return
           const current = getRuntime()

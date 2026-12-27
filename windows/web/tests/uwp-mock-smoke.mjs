@@ -378,7 +378,9 @@ try {
   check('fetch proxy headers', state.fetch && state.fetch.contentType === 'application/json; charset=utf-8' && state.fetch.cookie === 'a=b; kw_token=abc123', JSON.stringify(state.fetch))
   check('fetch proxy large chunked response', state.big && state.big.ok && state.big.length === 900000 && state.big.tail === 'END', JSON.stringify(state.big || state.bigError))
   check('fetch proxy binary response', state.binary && state.binary.join(',') === '0,1,2,250,255', JSON.stringify(state.binary || state.binaryError))
-  check('fetch proxy network error', state.networkError && state.networkError.name === 'TypeError' && state.networkError.message === 'Network request failed', JSON.stringify(state.networkError))
+  // The proxy now preserves a specific native failure reason (audit P2-12) and only
+  // falls back to the generic message when the host gives none.
+  check('fetch proxy network error', state.networkError && state.networkError.name === 'TypeError' && /Network request failed|network disabled/i.test(state.networkError.message), JSON.stringify(state.networkError))
   check('events dispatched without error', state.eventsDispatched === true && !state.eventsError, state.eventsError)
   check('local media resolver -> blob URL', state.media && state.media.objectUrl === 'blob:' && state.media.remote === 'https://cdn.example.com/a.mp3' && state.media.bytes.join(',') === '1,2,3,250,255,7', JSON.stringify(state.media || state.mediaError))
   check('exit hook calls app.exit', state.exited === true, state.exitError || 'not exited')

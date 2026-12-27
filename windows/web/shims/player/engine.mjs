@@ -170,6 +170,15 @@ export function createTrackPlayer(config) {
   // source during that window, so its events/position/duration are ignored.
   let pendingSource = false
   let resolveTimer = null
+  // Remote media disk cache (UWP): while a cached copy is being looked up the
+  // original remote URL is kept in pendingRemoteFallback so a timeout or a
+  // missing/unreadable cached copy can always fall back to streaming.
+  let pendingRemoteFallback = ''
+  let loadedFromCache = false
+  let loadedCacheUrl = ''
+  let cacheFallbackTried = false
+  // url -> 'pending' | 'done' | 'failed' (one cache download attempt per URL per session)
+  let cacheRequests = {}
 
   // Now-playing metadata (Media Session + optional native bridge).
   let nowPlaying = null
@@ -416,6 +425,71 @@ export function createTrackPlayer(config) {
     } catch (err) {}
   }
 
+  // --- native media disk cache (UWP) ---------------------------------------
+  //
+  // The UWP host installs `window.__ZYGOTE_MEDIA_CACHE__` (cache-module.ts):
+  //   lookup(url) -> Promise<localPath|null>     cached copy of a remote URL
+  //   store(url, { maxBytes }) -> Promise<{ path, bytes }|null>
+  //   remove(url), isCached(url), getCacheSize(), clearCache()
+  // When the host provides it and the app enabled a cache (`maxCacheSize` is
+  // passed by src/plugins/player/index.ts as player.cacheSize (MB) * 1024 KB),
+  // a remote track is played from `cache:/audio/...` when a complete cached
+  // copy exists, and downloaded in the background for the next play. All of it
+  // is best effort: a missing hook, a failed/hung download or an unreadable
+  // cached copy never blocks playback (the remote URL is streamed instead).
+  function getMediaCacheHooks() {
+    if (!globalObject) return null
+    let cache = null
+    try {
+      cache = globalObject.__ZYGOTE_MEDIA_CACHE__
+    } catch (err) {
+      return null
+    }
+    if (!cache || typeof cache !== 'object') return null
+    // cache-module.ts exposes `available` (false in a plain browser where there
+    // is no native bridge); hooks injected by tests/hosts may omit it.
+    if (cache.available === false) return null
+    return cache
+  }
+
+  function isRemoteHttpUrl(url) {
+    return typeof url === 'string' && /^https?:\/\//i.test(url)
+  }
+
+  function getMaxCacheBytes() {
+    const kb = Number(options && options.maxCacheSize)
+    return isFinite(kb) && kb > 0 ? kb * 1024 : 0
+  }
+
+  // Kick off (or reuse) a background download of a remote track into the disk
+  // cache. Called once the remote track is actually playing (handlePlaying), so
+  // a track that is only skipped through / never starts is not downloaded.
+  // No-op when caching is disabled or the URL was already tried this session.
+  function maybeCacheTrack(track, url) {
+    if (!setup || !isRemoteHttpUrl(url) || isPlaceholderTrack(track)) return
+    const maxBytes = getMaxCacheBytes()
+    if (!(maxBytes > 0)) return
+    const cache = getMediaCacheHooks()
+    if (!cache || typeof cache.store !== 'function') return
+    if (cacheRequests[url]) return
+    cacheRequests[url] = 'pending'
+    let pending = null
+    try {
+      pending = cache.store(url, { maxBytes: maxBytes })
+    } catch (err) {
+      cacheRequests[url] = 'failed'
+      return
+    }
+    Promise.resolve(pending).then(
+      function (result) {
+        cacheRequests[url] = result && result.path ? 'done' : 'failed'
+      },
+      function () {
+        cacheRequests[url] = 'failed'
+      },
+    )
+  }
+
   function applyPendingSeek() {
     // Never seek the previous source while a local file is still being read.
     if (pendingSeek == null || !audio || pendingSource) return
@@ -455,6 +529,10 @@ export function createTrackPlayer(config) {
     autoplayBlocked = false
     clearAutoplayRetry()
     applyAudioSettings()
+    if (currentIndex != null && queue[currentIndex]) {
+      const playingTrack = queue[currentIndex]
+      maybeCacheTrack(playingTrack, resolveAssetUrl(playingTrack.url))
+    }
     if (state !== State.Playing) {
       setState(State.Playing)
     } else {
@@ -481,6 +559,24 @@ export function createTrackPlayer(config) {
     // Errors from the previous source while a local file is being resolved are
     // stale: the new source has not been assigned to the element yet.
     if (!audio || pendingSource) return
+    // A cached copy failed to play (corrupt file, or the server once answered
+    // HTTP 200 with an error page that got cached): drop it and stream the
+    // original remote URL for this load. The next error reports normally.
+    if (loadedFromCache && loadedCacheUrl && !cacheFallbackTried && loadedIndex === currentIndex) {
+      const rawUrl = loadedCacheUrl
+      cacheFallbackTried = true
+      loadedFromCache = false
+      loadedCacheUrl = ''
+      const cache = getMediaCacheHooks()
+      if (cache && typeof cache.remove === 'function') {
+        try {
+          const pending = cache.remove(rawUrl)
+          if (pending && typeof pending.then === 'function') pending.then(function () {}, function () {})
+        } catch (err) {}
+      }
+      applySource(rawUrl, loadGeneration)
+      return
+    }
     let mediaError = null
     try {
       mediaError = audio.error
@@ -617,6 +713,10 @@ export function createTrackPlayer(config) {
     errorReportedForLoad = false
     clearResolveTimer()
     pendingSource = false
+    pendingRemoteFallback = ''
+    loadedFromCache = false
+    loadedCacheUrl = ''
+    cacheFallbackTried = false
     const generation = ++loadGeneration
     if (!url) {
       loadedIndex = null
@@ -702,7 +802,98 @@ export function createTrackPlayer(config) {
       return
     }
 
+    // Remote URL with the native disk cache available: prefer a cached local
+    // copy when one exists, otherwise stream the remote URL directly. The
+    // lookup is bounded by mediaUrlTimeoutMs; on timeout / error / unreadable
+    // cached file we always fall back to streaming, never to a playback error.
+    const cache = getMediaCacheHooks()
+    if (cache && typeof cache.lookup === 'function' && isRemoteHttpUrl(url) && !isPlaceholderTrack(track) && getMaxCacheBytes() > 0) {
+      pendingSource = true
+      // The previous source must not keep playing while the cached copy is resolved.
+      try {
+        if (audio && !audio.paused) audio.pause()
+      } catch (err) {}
+      if (advance && playWhenReady && state === State.Playing) setState(State.Buffering)
+      pendingRemoteFallback = url
+      if (mediaUrlTimeoutMs > 0) {
+        try {
+          const schedule = globalObject && typeof globalObject.setTimeout === 'function' ? globalObject.setTimeout : typeof setTimeout === 'function' ? setTimeout : null
+          if (schedule) {
+            resolveTimer = schedule(function () {
+              resolveTimer = null
+              if (generation !== loadGeneration || !pendingSource) return
+              const fallback = pendingRemoteFallback
+              pendingRemoteFallback = ''
+              pendingSource = false
+              if (fallback) applySource(fallback, generation)
+              else reportSourceError('playback-source', 'Timed out resolving media URL: ' + url, generation)
+            }, mediaUrlTimeoutMs)
+          }
+        } catch (err) {
+          resolveTimer = null
+        }
+      }
+      let lookup = null
+      try {
+        lookup = cache.lookup(url)
+      } catch (err) {
+        lookup = null
+      }
+      Promise.resolve(lookup).then(
+        function (cachedPath) {
+          if (generation !== loadGeneration || !pendingSource) return null
+          if (!cachedPath || typeof cachedPath !== 'string') return null
+          // Cached file: resolve the local `cache:/audio/...` path to a blob URL
+          // through the same host resolver used for local music.
+          const hooks = getMediaUrlHooks()
+          if (!hooks) return null
+          let resolved = null
+          try {
+            resolved = hooks.resolve(cachedPath)
+          } catch (err) {
+            return null
+          }
+          return Promise.resolve(resolved).then(
+            function (finalUrl) {
+              const value = resolveAssetUrl(finalUrl)
+              return value ? { finalUrl: value } : null
+            },
+            function () { return null },
+          )
+        },
+        function () { return null },
+      ).then(
+        function (result) {
+          if (generation !== loadGeneration || !pendingSource) return
+          clearResolveTimer()
+          pendingRemoteFallback = ''
+          pendingSource = false
+          if (result && result.finalUrl) {
+            loadedFromCache = true
+            loadedCacheUrl = url
+            applySource(result.finalUrl, generation)
+            return
+          }
+          // Not cached yet, or the cached copy could not be read: stream remote.
+          loadedFromCache = false
+          loadedCacheUrl = ''
+          applySource(url, generation)
+        },
+        function () {
+          if (generation !== loadGeneration || !pendingSource) return
+          clearResolveTimer()
+          pendingRemoteFallback = ''
+          pendingSource = false
+          loadedFromCache = false
+          loadedCacheUrl = ''
+          applySource(url, generation)
+        },
+      )
+      return
+    }
+
     applySource(url, generation)
+    maybeCacheTrack(track, url)
   }
 
   function handleEnded() {
@@ -892,6 +1083,11 @@ export function createTrackPlayer(config) {
     errorReportedForLoad = false
     clearResolveTimer()
     pendingSource = false
+    pendingRemoteFallback = ''
+    loadedFromCache = false
+    loadedCacheUrl = ''
+    cacheFallbackTried = false
+    cacheRequests = {}
     sourceChanging = false
     endedHandling = false
     autoplayBlocked = false
@@ -918,6 +1114,11 @@ export function createTrackPlayer(config) {
     clearAutoplayRetry()
     clearResolveTimer()
     pendingSource = false
+    pendingRemoteFallback = ''
+    loadedFromCache = false
+    loadedCacheUrl = ''
+    cacheFallbackTried = false
+    cacheRequests = {}
     setup = false
     loadGeneration++
     detachAudio()
@@ -1017,6 +1218,25 @@ export function createTrackPlayer(config) {
     return index
   }
 
+  // Revoke host-owned blob URLs of tracks that left the queue, keeping any URL
+  // still referenced by the remaining queue or by the source currently
+  // assigned to the element. Only host-resolved local media owns a cached blob
+  // URL; remote URLs (and caller-supplied blob:/data: URLs) are not ours to revoke.
+  function releaseRemovedUrls(removedUrls) {
+    if (!removedUrls || removedUrls.length === 0) return
+    const keep = {}
+    for (let i = 0; i < queue.length; i++) keep[resolveAssetUrl(queue[i].url)] = true
+    if (loadedUrl) keep[loadedUrl] = true
+    const release = []
+    for (let i = 0; i < removedUrls.length; i++) {
+      const url = removedUrls[i]
+      if (!url || keep[url]) continue
+      if (!needsMediaUrlResolution(url)) continue
+      if (release.indexOf(url) === -1) release.push(url)
+    }
+    if (release.length > 0) releaseMediaUrls(release)
+  }
+
   async function remove(tracks) {
     if (!setup) return
     let list
@@ -1049,28 +1269,20 @@ export function createTrackPlayer(config) {
       if (lastKnownIndex != null && index < lastKnownIndex) lastKnownIndex--
       if (loadedIndex != null && index < loadedIndex) loadedIndex--
     }
-    if (removedUrls.length > 0) {
-      // Keep anything still referenced by the remaining queue or by the source
-      // currently assigned to the element.
-      const keep = {}
-      for (let i = 0; i < queue.length; i++) keep[resolveAssetUrl(queue[i].url)] = true
-      if (loadedUrl) keep[loadedUrl] = true
-      const release = []
-      for (let i = 0; i < removedUrls.length; i++) {
-        const url = removedUrls[i]
-        if (!url || keep[url]) continue
-        // Only host-resolved local media owns a cached blob URL; remote URLs
-        // (and caller-supplied blob:/data: URLs) are not ours to revoke.
-        if (!needsMediaUrlResolution(url)) continue
-        if (release.indexOf(url) === -1) release.push(url)
-      }
-      if (release.length > 0) releaseMediaUrls(release)
-    }
+    releaseRemovedUrls(removedUrls)
   }
 
   async function removeUpcomingTracks() {
     if (!setup || currentIndex == null) return
-    queue.splice(currentIndex + 1, queue.length - currentIndex - 1)
+    // Like remove(), release the blob URLs of the removed upcoming tracks
+    // (unless the same local file is still queued / loaded as the current one).
+    const removed = queue.splice(currentIndex + 1, queue.length - currentIndex - 1)
+    const removedUrls = []
+    for (let i = 0; i < removed.length; i++) {
+      const url = removed[i] ? resolveAssetUrl(removed[i].url) : ''
+      if (url) removedUrls.push(url)
+    }
+    releaseRemovedUrls(removedUrls)
   }
 
   async function reset() {
@@ -1452,19 +1664,39 @@ export function createTrackPlayer(config) {
   }
 
   async function isCached(url) {
-    if (!setup) return false
-    // No native media cache in the web build: the browser HTTP cache is opaque
-    // to JS. preloadNextMusic() falls back to checkUrl() when this is false.
-    return false
+    // UWP: the host's disk cache checks bridge file existence for
+    // `cache:/audio/<hash>.<ext>` (see cache-module.ts). In a plain browser (or
+    // Android-style host without the hook) there is no media disk cache, so
+    // preloadNextMusic() falls back to checkUrl().
+    const cache = getMediaCacheHooks()
+    if (!cache || typeof cache.isCached !== 'function' || typeof url !== 'string' || !url) return false
+    try {
+      return !!(await cache.isCached(url))
+    } catch (err) {
+      return false
+    }
   }
 
   async function getCacheSize() {
-    if (!setup) return 0
-    return 0
+    // Bytes currently stored under cache:/audio.
+    const cache = getMediaCacheHooks()
+    if (!cache || typeof cache.getCacheSize !== 'function') return 0
+    try {
+      const size = Number(await cache.getCacheSize())
+      return isFinite(size) && size > 0 ? size : 0
+    } catch (err) {
+      return 0
+    }
   }
 
   async function clearCache() {
-    if (!setup) return
+    // Forget per-session download attempts so tracks can be cached again.
+    cacheRequests = {}
+    const cache = getMediaCacheHooks()
+    if (!cache || typeof cache.clearCache !== 'function') return
+    try {
+      await cache.clearCache()
+    } catch (err) {}
   }
 
   const TrackPlayer = {

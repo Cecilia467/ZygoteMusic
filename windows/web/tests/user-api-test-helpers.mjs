@@ -8,9 +8,15 @@ import { fileURLToPath } from 'node:url'
  * the assembled sandbox in a separate V8 isolate with real asynchronous
  * postMessage delivery, mirroring the browser Web Worker transport.
  */
-export function createNodeWorkerAdapter(source) {
+export function createNodeWorkerAdapter(source, options = {}) {
   const harness = fileURLToPath(new URL('./user-api-worker-harness.mjs', import.meta.url))
-  const worker = new Worker(harness, { workerData: { source } })
+  const worker = new Worker(harness, {
+    workerData: {
+      source,
+      prototypeCapabilities: !!options.prototypeCapabilities,
+      disableWebAssembly: !!options.disableWebAssembly,
+    },
+  })
   const messageListeners = []
   const errorListeners = []
   let terminated = false
@@ -60,6 +66,9 @@ export function createVmWorkerAdapter(source, options = {}) {
   const sandbox = {
     // EdgeHTML 15 has no globalThis: the sandbox must install it itself.
     globalThis: undefined,
+    // EdgeHTML 15 (Windows 10 Mobile 1703) also lacks WebAssembly: the sandbox
+    // must pick the legacy eval engine instead of the QuickJS WASM engine.
+    WebAssembly: undefined,
     self: null,
     setTimeout(fn, ms) {
       const id = nextTimer++

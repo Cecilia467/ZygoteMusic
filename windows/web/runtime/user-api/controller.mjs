@@ -52,7 +52,13 @@ function normalizeScriptInfo(info) {
 /** Build the HTML document for the sandboxed-iframe fallback transport. */
 export function buildSandboxHtml(sandboxSource) {
   var source = String(sandboxSource == null ? '' : sandboxSource).replace(/<\/script/gi, '<\\/script')
-  return '<!doctype html><html><head><meta charset="utf-8"><title>lx-user-api-sandbox</title></head><body><script>' + source + '<' + '/script></body></html>'
+  // The opaque-origin iframe fallback still owns a throwaway `document`; a
+  // restrictive CSP keeps a script from using DOM side channels (img/script/
+  // fetch/WebSocket beacons) to reach the network or load remote code. Only
+  // the inline sandbox script and its eval/Function calls are allowed; all
+  // network/storage access must go through lx.request -> parent bridge.
+  var csp = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; connect-src 'none'; img-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + csp + '"><title>lx-user-api-sandbox</title></head><body><script>' + source + '<' + '/script></body></html>'
 }
 
 /**

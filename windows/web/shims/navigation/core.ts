@@ -760,7 +760,10 @@ export class NavigationCore {
       this.replaceScreen({ ...screen, status: 'active' })
       this.commitSnapshot()
     }
-    this.emitAppear(componentId)
+    // A screen that started exiting while its enter timer was still pending
+    // (push then immediate pop) must not emit componentDidAppear during the
+    // exit animation (audit S-17). The command still completes.
+    if (screen.status !== 'exiting') this.emitAppear(componentId)
     onDone?.()
   }
 
@@ -989,6 +992,14 @@ export class NavigationCore {
     const topId = stack.screens[stack.screens.length - 1]
     const topScreen = this.screens.get(topId)
     if (!topScreen) return Promise.resolve(stack.screens[stack.screens.length - 2] ?? '')
+    // Snapshot the ids this pop is going to remove. Screens pushed after the
+    // pop started (while the exit animation is running) are NOT in this set
+    // and must survive the pending pop timer (audit S-17).
+    const removeIds = stack.screens.slice(Math.max(0, fromIndex))
+    const removeSet = new Set(removeIds)
+    // The screen this pop is expected to reveal (if it is still on top when the
+    // timer fires). A screen pushed meanwhile handles its own appear event.
+    const expectedRevealed = fromIndex > 0 ? stack.screens[fromIndex - 1] : null
     const exitSpec = buildExitAnimation('stack', topScreen.options)
     const command = this.beginCommand(commandName)
     const exiting = { ...topScreen, status: 'exiting' as ScreenStatus, exit: exitSpec }
@@ -1000,13 +1011,14 @@ export class NavigationCore {
     return new Promise<string>((resolve) => {
       this.afterCommit(targetVersion, () => {
         this.schedule(() => {
-          // The model may have changed while the transition was running.
-          const currentIndex = stack.screens.indexOf(topId)
-          const start = currentIndex >= 0 ? Math.min(fromIndex, currentIndex) : fromIndex
-          const removed = stack.screens.splice(start)
+          // Only remove the screens that were on the stack when the pop was
+          // requested; a screen pushed meanwhile stays on top.
+          const removed = stack.screens.filter(id => removeSet.has(id))
+          stack.screens = stack.screens.filter(id => !removeSet.has(id))
           // Notify top-down, like native does when multiple screens are popped.
-          for (let i = removed.length - 1; i >= 0; i--) {
-            const id = removed[i]
+          for (let i = removeIds.length - 1; i >= 0; i--) {
+            const id = removeIds[i]
+            if (removed.indexOf(id) < 0) continue
             const screen = this.screens.get(id)
             if (screen) this.emitDisappear(id, screen)
             this.emitScreenPopped(id)
@@ -1015,7 +1027,7 @@ export class NavigationCore {
           }
           this.commitSnapshot()
           const revealed = stack.screens[stack.screens.length - 1]
-          if (revealed) this.emitAppear(revealed)
+          if (revealed && revealed === expectedRevealed) this.emitAppear(revealed)
           this.finishCommand(command)
           resolve(revealed ?? topId)
         }, delay)

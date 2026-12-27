@@ -440,12 +440,22 @@ export function transformDeclaration(propRaw, valueRaw, important, rule) {
 export function rewriteMediaParams(params) {
   let p = String(params)
   // Media Queries Level 4 range syntax -> Level 3.
+  // Inclusive bounds map directly to min-*/max-* (Level 3 is inclusive too).
   p = p.replace(/\(\s*width\s*>=\s*([^)]+?)\s*\)/g, '(min-width: $1)')
   p = p.replace(/\(\s*width\s*<=\s*([^)]+?)\s*\)/g, '(max-width: $1)')
-  p = p.replace(/\(\s*width\s*>\s*([^)]+?)\s*\)/g, '(min-width: $1)')
-  p = p.replace(/\(\s*width\s*<\s*([^)]+?)\s*\)/g, '(max-width: $1)')
   p = p.replace(/\(\s*height\s*>=\s*([^)]+?)\s*\)/g, '(min-height: $1)')
   p = p.replace(/\(\s*height\s*<=\s*([^)]+?)\s*\)/g, '(max-height: $1)')
+  // Strict bounds: Level 4 `width > X` / `width < X` exclude a viewport that
+  // is exactly X, while Level 3 min-width/max-width are inclusive. Shift the
+  // bound by a tiny epsilon (the same 0.02px trick Bootstrap uses) so the
+  // boundary viewport is excluded without losing fractional widths:
+  //   (width > X)  -> (min-width: calc(X + 0.02px))
+  //   (width < X)  -> (max-width: calc(X - 0.02px))
+  // Height ranges are handled the same way. (audit S-28)
+  p = p.replace(/\(\s*width\s*>\s*([^)]+?)\s*\)/g, '(min-width: calc($1 + 0.02px))')
+  p = p.replace(/\(\s*width\s*<\s*([^)]+?)\s*\)/g, '(max-width: calc($1 - 0.02px))')
+  p = p.replace(/\(\s*height\s*>\s*([^)]+?)\s*\)/g, '(min-height: calc($1 + 0.02px))')
+  p = p.replace(/\(\s*height\s*<\s*([^)]+?)\s*\)/g, '(max-height: calc($1 - 0.02px))')
   // `@media screen and (width >= X)` style ranges without parens are not emitted.
   return p
 }

@@ -61,7 +61,7 @@ test('standalone setting rows keep their bottom divider', () => {
   ]) {
     const row = CheckBoxItem(props)
     assert.equal(row.type, 'Row')
-    assert.match(row.props.className, /py-2\.5/)
+    assert.match(row.props.className, /py-1\.5/)
     assert.equal(row.props.children.type, 'CheckBox')
   }
 
@@ -83,7 +83,7 @@ test('choices of one multi-choice setting render without dividers between them',
   })
   const option = OptionItem({ check: true, label: 'choice', onChange() {} })
   assert.equal(option.type, 'View')
-  assert.equal(option.props.className, 'justify-center py-2.5')
+  assert.equal(option.props.className, 'justify-center py-1.5')
   assert.doesNotMatch(option.props.className, /\bborder\b|border-b|border-divider/)
   assert.equal(option.props.children.type, 'CheckBox')
 
@@ -91,7 +91,7 @@ test('choices of one multi-choice setting render without dividers between them',
   assert.doesNotMatch(source, /ui\/row|<Row\b|\bRow\b|border-b|border-divider/)
 })
 
-test('each setting block closes with one divider while its heading keeps spacing', () => {
+test('each setting block closes with one divider while its heading keeps compact spacing', () => {
   const { default: SubTitle } = load(`${settingDir}/components/SubTitle.tsx`, {
     react,
     'react/jsx-runtime': jsx,
@@ -101,11 +101,11 @@ test('each setting block closes with one divider while its heading keeps spacing
   const title = SubTitle({ title: 'Heading', children: 'content' })
   const [label, spacer, content] = title.props.children
   assert.equal(title.type, 'View')
-  assert.equal(title.props.className, 'border-b border-divider py-3')
+  assert.equal(title.props.className, 'border-b border-divider py-2')
   assert.equal(label.type, 'Text')
   assert.equal(label.props.children, 'Heading')
   assert.equal(spacer.type, 'View')
-  assert.equal(spacer.props.className, 'my-2 h-px')
+  assert.equal(spacer.props.className, 'my-1.5 h-px')
   assert.equal(content, 'content')
 
   const source = fs.readFileSync(path.join(src, settingDir, 'components/SubTitle.tsx'), 'utf8')

@@ -56,8 +56,8 @@ export default memo(({ value, label, onChanged, ...props }: InputItemProps) => {
     textRef.current = nextText
   }
   return (
-    <Row className="py-2.5">
-      <Text className="mb-2 text-sm">{label}</Text>
+    <Row className="py-1.5">
+      <Text className="mb-1 text-sm">{label}</Text>
       <Input
         accessibilityLabel={label}
         autoCapitalize="none"

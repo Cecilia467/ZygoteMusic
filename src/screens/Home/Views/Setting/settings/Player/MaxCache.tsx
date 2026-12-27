@@ -48,7 +48,7 @@ export default memo(() => {
 
 const styles = createStyle({
   content: {
-    marginTop: 8,
-    marginBottom: 4,
+    marginTop: 2,
+    marginBottom: 0,
   },
 })

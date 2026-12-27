@@ -63,9 +63,9 @@ const LrcLine = memo(({ line, lineNum, activeLine, onLayout }: LineProps) => {
     nextProps.activeLine != nextProps.lineNum
 })
 const wait = async() => new Promise(resolve => setTimeout(resolve, 100))
-// Keep the active line comfortably below the top edge, but cap the top blank on
-// tall desktop/tablet lyric panes (42% of 864px would otherwise be ~360px).
-const MAX_ANCHOR_OFFSET = 180
+// Keep the active line close to the top edge. The old 42%-of-viewport anchor
+// (and even the 180px cap) left a large, persistent blank above the first line.
+const MAX_ANCHOR_OFFSET = 48
 const getAnchorOffset = (listHeight: number) => Math.min(listHeight * 0.42, MAX_ANCHOR_OFFSET)
 
 export default () => {
@@ -307,9 +307,17 @@ export default () => {
   }
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`
 
-  const spaceComponent = useMemo(() => (
-    <View style={[styles.space, { height: listHeight }]} onLayout={handleSpaceLayout}></View>
-  ), [handleSpaceLayout, listHeight])
+  const anchorOffset = listHeight > 0 ? getAnchorOffset(listHeight) : 0
+  // Only the small anchor height is needed above the first line. Keeping the
+  // old full-viewport header meant a failed initial scroll exposed a whole
+  // screen of blank space; the footer still reserves enough room to scroll the
+  // last line up to the anchor.
+  const headerSpace = useMemo(() => (
+    <View style={[styles.space, { height: anchorOffset }]} onLayout={handleSpaceLayout}></View>
+  ), [handleSpaceLayout, anchorOffset])
+  const footerSpace = useMemo(() => (
+    <View style={[styles.space, { height: Math.max(0, listHeight - anchorOffset) }]}></View>
+  ), [listHeight, anchorOffset])
 
   useEffect(() => {
     if (!(listHeight > 0)) return
@@ -334,8 +342,8 @@ export default () => {
             ref={flatListRef}
             onLayout={handleListLayout}
             showsVerticalScrollIndicator={false}
-            ListHeaderComponent={spaceComponent}
-            ListFooterComponent={spaceComponent}
+            ListHeaderComponent={headerSpace}
+            ListFooterComponent={footerSpace}
             onScrollBeginDrag={handleScrollBeginDrag}
             onScrollEndDrag={onScrollEndDrag}
             fadingEdgeLength={100}

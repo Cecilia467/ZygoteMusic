@@ -25,8 +25,14 @@ const sections = {
 export default function SettingPage({ id }: { id: SettingPageId }) {
   const Section = sections[id]
   return (
-    <ScrollView overScrollMode="never" bounces={false} className="flex-1" contentContainerClassName="p-4" keyboardShouldPersistTaps="handled">
+    <ScrollView overScrollMode="never" bounces={false} className="flex-1" contentContainerClassName="p-4" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Section />
     </ScrollView>
   )
+}
+
+const styles = {
+  // Keep settings rows readable on desktop UWP windows instead of stretching a
+  // label and its switch to opposite edges of a 1100px+ surface.
+  content: { maxWidth: 760, width: '100%' as const, alignSelf: 'center' as const },
 }

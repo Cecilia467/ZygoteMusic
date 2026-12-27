@@ -415,3 +415,14 @@ test('audit: reports modern features in a modern sheet and only harmless leftove
   assert.ok(distCss.includes(GATE))
   assert.equal(auditCss(distCss).filter(f => f.feature === '@supports').length, 0)
 })
+
+test('gap fallback clears the margin on wrapped flex-row line starts', () => {
+  // polyfills-legacy.ts tags the first child of every visual line with
+  // .zygote-gap-line-start(-reverse); without these rules the fallback margin
+  // indents every wrapped row after the first (hot search, tag picker, theme
+  // swatches, metadata rows, …).
+  assert.match(distCss, /\.zygote-gap-line-start\s*\{\s*margin-left:\s*0\s*!important;?\s*\}/)
+  assert.match(distCss, /\.zygote-gap-line-start-reverse\s*\{\s*margin-right:\s*0\s*!important;?\s*\}/)
+  const sim = makeEdgeSimCss(distCss)
+  assert.match(sim, /\.zygote-gap-line-start\s*\{\s*margin-left:\s*0\s*!important;?\s*\}/)
+})

@@ -126,10 +126,10 @@ const Footer = ({ componentId, modalRef }: { componentId: string, modalRef: Reac
           isAgreePact
             ? null
             : (
-                <Button size="compact" variant="outline" style={styles.btn} onPress={handleRejct}>不接受</Button>
+              <Button size="compact" variant="outline" className="min-h-11" style={styles.btn} onPress={handleRejct}>不接受</Button>
               )
         }
-        <Button size="compact" style={styles.btn} onPress={handleConfirmPress}>{confirmText}</Button>
+            <Button size="compact" className="min-h-11" style={styles.btn} onPress={handleConfirmPress}>{confirmText}</Button>
       </View>
     </>
   )

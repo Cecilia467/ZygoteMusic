@@ -643,6 +643,11 @@ export function transformCssForEdgeHtml(css, options = {}) {
     block += '  .zygote-rnw-gap-col.zygote-rnw-gap-col > * + * { margin-top: var(--zygote-parent-gap); }\n'
     block += '  .zygote-rnw-gap-row-reverse.zygote-rnw-gap-row-reverse > * + * { margin-top: 0; margin-left: 0; margin-right: var(--zygote-parent-gap); }\n'
     block += '  .zygote-rnw-gap-col-reverse.zygote-rnw-gap-col-reverse > * + * { margin-top: 0; margin-bottom: var(--zygote-parent-gap); }\n'
+    // 3. Wrapped flex rows: the first item of every wrapped line must not keep
+    //    the inter-item left margin. polyfills-legacy.ts tags those line starts
+    //    (after layout) so the fallback margin does not indent rows 2..N.
+    block += '  .zygote-gap-line-start { margin-left: 0 !important; }\n'
+    block += '  .zygote-gap-line-start-reverse { margin-right: 0 !important; }\n'
     block += '}\n'
     out.push(postcss.parse(block))
   }

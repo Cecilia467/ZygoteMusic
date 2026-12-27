@@ -48,7 +48,7 @@ export function Input({ ref, variant, className, style, size, clearBtn, clearBut
     <View className="min-w-0 grow shrink flex-row items-center">
       {field}
       {props.value ? (
-        <Button variant="ghost" size="icon" className="size-9" accessibilityLabel={clearButtonLabel} onPress={clear}>
+        <Button variant="ghost" size="icon" className="size-10" accessibilityLabel={clearButtonLabel} onPress={clear}>
           <Icon name="eraser" rawSize={18} color={theme['c-font-label']} />
         </Button>
       ) : null}

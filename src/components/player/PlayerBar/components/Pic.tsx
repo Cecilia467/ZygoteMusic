@@ -10,7 +10,8 @@ import Image from '@/components/common/Image'
 import { useCallback } from 'react'
 import { setLoadErrorPicUrl, setMusicInfo } from '@/core/player/playInfo'
 
-const PIC_HEIGHT = scaleSizeH(46)
+// Never let the cover tap target shrink below 44px on 320px-wide windows.
+const PIC_HEIGHT = Math.max(44, scaleSizeH(46))
 
 const styles = StyleSheet.create({
   image: {

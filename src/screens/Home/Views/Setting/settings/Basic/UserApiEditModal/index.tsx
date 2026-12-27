@@ -36,12 +36,16 @@ export default forwardRef<UserApiEditModalType, {}>((props, ref) => {
     <Dialog ref={dialogRef} bgHide={false} title={t('user_api_title')}>
       <View className="shrink px-2 pb-2 pt-3">
         <List />
-        <View className="mt-4 flex-row flex-wrap gap-2">
-          <Text className="text-xs">{t('user_api_readme')}</Text>
-          <Button variant="plain" accessibilityRole="link" onPress={openFAQPage}>
-            <Text className="text-xs underline">FAQ</Text>
-          </Button>
-          <Text className="text-xs">{t('user_api_note')}</Text>
+        <View className="mt-4">
+          <View className="flex-row flex-wrap items-center gap-2">
+            <Text className="min-w-0 shrink text-xs">{t('user_api_readme')}</Text>
+            <Button variant="plain" accessibilityRole="link" onPress={openFAQPage}>
+              <Text className="text-xs underline">FAQ</Text>
+            </Button>
+          </View>
+          {/* Keep the long warning as a normal block so EdgeHTML wraps it at the
+              dialog width instead of sizing the flex item to its max-content. */}
+          <Text className="mt-1 min-w-0 text-xs">{t('user_api_note')}</Text>
         </View>
       </View>
       <View className="flex-row gap-2 p-2">

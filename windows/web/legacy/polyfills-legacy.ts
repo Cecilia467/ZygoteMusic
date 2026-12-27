@@ -417,6 +417,63 @@ function refreshRnwGaps(): void {
   rnwGapTagged = desired
 }
 
+// --- wrapped flex-row gap fallback ----------------------------------------
+// EdgeHTML has no flex `gap`; the stylesheet fallback gives every child except
+// the first a left margin. When a row wraps, the first child of each new line
+// still receives that margin and the whole line looks indented. Tag the first
+// child of every visual line so the fallback can clear its left margin. Only
+// row/row-reverse containers with an active gap fallback are touched; the
+// margin change does not alter line breaks (it only removes the extra indent).
+const GAP_LINE_CLASSES = ['zygote-gap-line-start', 'zygote-gap-line-start-reverse']
+
+function refreshGapWrapLines(): void {
+  const containers = document.querySelectorAll('.flex-wrap') as any
+  for (let i = 0; i < containers.length; i++) {
+    const el = containers[i]
+    let dir = ''
+    try {
+      const cls = el.className
+      if (typeof cls !== 'string') continue
+      const hasFallback = el.classList.contains('zygote-gap-row') ||
+        el.classList.contains('zygote-gap-row-reverse') ||
+        el.classList.contains('zygote-rnw-gap-row') ||
+        el.classList.contains('zygote-rnw-gap-row-reverse')
+      if (!hasFallback) continue
+      const cs = getComputedStyle(el)
+      if ((cs.display || '').indexOf('flex') < 0) continue
+      dir = cs.flexDirection || ''
+    } catch (e) { continue }
+    const isReverse = dir === 'row-reverse'
+    if (dir !== 'row' && !isReverse) continue
+    const activeClass = isReverse ? 'zygote-gap-line-start-reverse' : 'zygote-gap-line-start'
+    const inactiveClass = isReverse ? 'zygote-gap-line-start' : 'zygote-gap-line-start-reverse'
+    const kids = el.children || []
+    let prevTop = NaN
+    for (let j = 0; j < kids.length; j++) {
+      const kid = kids[j]
+      if (!kid || kid.nodeType !== 1) continue
+      const kr = kid.getBoundingClientRect()
+      if (kr.width <= 0 || kr.height <= 0) {
+        try { if (kid.classList.contains(activeClass)) kid.classList.remove(activeClass) } catch (e) {}
+        continue
+      }
+      // First child overall already has no margin; every later child whose top
+      // differs from the previous child starts a new visual line.
+      const isLineStart = j > 0 && Number.isFinite(prevTop) && Math.abs(kr.top - prevTop) > 1.5
+      try {
+        if (isLineStart) {
+          if (!kid.classList.contains(activeClass)) kid.classList.add(activeClass)
+          if (kid.classList.contains(inactiveClass)) kid.classList.remove(inactiveClass)
+        } else {
+          if (kid.classList.contains(activeClass)) kid.classList.remove(activeClass)
+          if (kid.classList.contains(inactiveClass)) kid.classList.remove(inactiveClass)
+        }
+      } catch (e) {}
+      prevTop = kr.top
+    }
+  }
+}
+
 let refreshScheduled = false
 function refreshLegacyDom(): void {
   try {
@@ -429,6 +486,7 @@ function refreshLegacyDom(): void {
     if (LEGACY_MODE) {
       refreshGapRows()
       refreshRnwGaps()
+      refreshGapWrapLines()
     }
   } catch (e) {
     if (typeof console !== 'undefined') console.error('[zygote] legacy DOM shim failed', e)

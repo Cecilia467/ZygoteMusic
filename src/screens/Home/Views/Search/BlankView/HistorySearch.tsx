@@ -69,7 +69,7 @@ export default forwardRef<HistorySearchType, HistorySearchProps>(({ onSearch, on
     <Card className="gap-1 py-1.5">
       <CardHeader className="flex-row items-center justify-between px-2">
         <Text accessibilityRole="header" className="shrink font-semibold" size={12}>{t('search_history_search')}</Text>
-        <Button variant="ghost" size="icon" className="h-8 w-11" hitSlop={6} accessibilityLabel={clearHistoryLabels[global.i18n.locale]} onPress={handleClear}>
+        <Button variant="ghost" size="icon" className="h-11 w-11" hitSlop={6} accessibilityLabel={clearHistoryLabels[global.i18n.locale]} onPress={handleClear}>
           <Icon name="eraser" rawSize={16} />
         </Button>
       </CardHeader>

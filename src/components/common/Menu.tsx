@@ -11,7 +11,9 @@ import { createStyle } from '@/utils/tools'
 import { Text } from '@/components/ui/text'
 import { scaleSizeH, scaleSizeW, setSpText } from '@/utils/pixelRatio'
 
-const menuItemHeight = scaleSizeH(44)
+// Never shrink a menu row below a 44px touch target on narrow mobile/UWP
+// layouts (scaleSizeH(44) is ~37px at 320px wide).
+const menuItemHeight = Math.max(44, scaleSizeH(44))
 const defaultMenuItemWidth = scaleSizeW(100)
 
 // 估算文本宽度，避免菜单项因宽度不足而显示“...”

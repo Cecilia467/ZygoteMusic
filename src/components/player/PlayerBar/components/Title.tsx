@@ -30,7 +30,7 @@ export default function Title() {
   const placeholder = !musicInfo.id
 
   return (
-    <Button variant="plain" accessibilityLabel={title || t('player_no_music')} onLongPress={handleLongPress} onPress={handlePress}>
+    <Button variant="plain" className="min-h-8 justify-center" accessibilityLabel={title || t('player_no_music')} onLongPress={handleLongPress} onPress={handlePress}>
       <Text className={placeholder ? 'text-sm font-semibold leading-5 text-muted-foreground' : 'text-sm font-semibold leading-5 text-foreground'} numberOfLines={1}>{title || t('player_no_music')}</Text>
     </Button>
   )

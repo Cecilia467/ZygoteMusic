@@ -6,7 +6,7 @@ export function Badge({ children, className, ...props }: ViewProps) {
   return (
     <View className={cn('shrink-0 flex-row items-center justify-center px-1', className)} {...props}>
       {typeof children === 'string' || typeof children === 'number'
-        ? <Text size={10} numberOfLines={1} className="font-semibold">{children}</Text>
+        ? <Text size={10} numberOfLines={1} className="font-semibold leading-4">{children}</Text>
         : children}
     </View>
   )

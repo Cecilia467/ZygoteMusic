@@ -83,7 +83,7 @@ const styles = createStyle({
   container: {
     flexDirection: 'column',
     width: '26%',
-    maxWidth: 180,
+    maxWidth: 200,
     minWidth: 110,
     flexGrow: 0,
     flexShrink: 0,

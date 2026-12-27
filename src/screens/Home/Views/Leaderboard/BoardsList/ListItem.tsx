@@ -21,7 +21,9 @@ export interface ListItemProps {
 }
 
 export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMenu }: ListItemProps) => {
-  const itemHeight = scaleSizeH(44)
+  // Keep category rows at a 44px touch target on narrow mobile/UWP windows
+  // (scaleSizeH(44) is ~37px at 320px wide).
+  const itemHeight = Math.max(44, scaleSizeH(44))
   const buttonRef = useRef<ButtonRef>(null)
 
   const setPosition = useCallback((event?: any) => {
@@ -35,7 +37,7 @@ export default ({ item, activeId, index, longPressIndex, onBoundChange, onShowMe
       <Button
         ref={buttonRef}
         variant="plain"
-        className="flex-1 justify-center px-4"
+        className="flex-1 justify-center px-3"
         accessibilityState={{ selected: active }}
         onLongPress={setPosition}
         onPress={() => { onBoundChange(item) }}

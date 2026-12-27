@@ -86,7 +86,7 @@ export default memo(() => {
   }
 
   return (
-    <ScrollView overScrollMode="never" bounces={false} className="flex-1" contentContainerClassName="gap-3 p-4" keyboardShouldPersistTaps="handled">
+    <ScrollView overScrollMode="never" bounces={false} className="flex-1" contentContainerClassName="gap-3 p-4" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View className="items-center gap-1 py-5">
         <Text variant="h1" className="text-3xl">{APP_NAME}</Text>
         <Text className="text-center text-muted-foreground">{t('about_author')}: 曦予</Text>
@@ -143,3 +143,7 @@ export default memo(() => {
     </ScrollView>
   )
 })
+
+const styles = {
+  content: { maxWidth: 760, width: '100%' as const, alignSelf: 'center' as const },
+}

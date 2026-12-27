@@ -24,7 +24,10 @@ function Track({ buffered, progress, preview, full }: Pick<ProgressProps, 'buffe
   )
 }
 
-const compactTrackLayout = 'h-3 justify-center'
+// 12px of layout height with a 24px hit area: the negative vertical margins
+// keep the player bar geometry unchanged while making the thin track easier to
+// grab on touch devices (Windows 10 Mobile / Android).
+const compactTrackLayout = 'h-6 -my-1.5 justify-center'
 
 export function ProgressPlain({ progress, buffered, full }: ProgressProps) {
   return (

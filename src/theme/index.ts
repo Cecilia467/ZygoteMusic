@@ -5,17 +5,16 @@ const normalLine = 'rgba(255, 255, 255, 0.32)'
 const scrim = 'rgba(0, 0, 0, 0.82)'
 
 function createPalette(artwork: boolean) {
-  // Translucent mode still needs readable surfaces: the artwork shows through the
-  // page/gaps and the backdrop, while headers, cards and buttons keep a local dark
-  // backing instead of being fully transparent (text used to sit directly on the
-  // blurred artwork, and dialogs/menus could become unreadable).
-  const panel = artwork ? 'rgba(20, 20, 20, 0.78)' : page
-  const surface = artwork ? 'rgba(28, 28, 28, 0.88)' : '#1e1e1e'
+  // 通透模式（壁纸/封面模式）：面板、卡片、输入框、按钮一律无底色，只保留边框线；
+  // 背景由壁纸 + 压暗遮罩（DynamicBackground shade / c-overlay scrim）承担。
+  // 浮动菜单/对话框保留 0.94 深色底，避免文字直接压在壁纸上不可读。
+  // 该调色板同时供 Android 与 Windows/UWP 使用，保证多端设计一致。
+  const panel = artwork ? 'transparent' : page
+  const surface = artwork ? 'transparent' : '#1e1e1e'
   return {
     // Floating menus need a local backing even over a dimmed list of text.
     'c-content-background': page,
-    // Dialogs / menus / popovers must stay opaque enough to read over artwork.
-    'c-popover': artwork ? 'rgba(20, 20, 20, 0.98)' : page,
+    'c-popover': artwork ? 'rgba(20, 20, 20, 0.94)' : page,
     'c-panel': panel,
     'c-surface': surface,
     'c-overlay': artwork ? scrim : 'rgba(0, 0, 0, 0.10)',
@@ -24,11 +23,11 @@ function createPalette(artwork: boolean) {
     'c-font-label': artwork ? '#dedede' : '#aaaaaa',
     'c-border-background': artwork ? normalLine : '#363636',
     'c-divider': artwork ? 'rgba(255, 255, 255, 0.18)' : 'rgba(54, 54, 54, 0.55)',
-    'c-primary': artwork ? 'rgba(244, 244, 244, 0.16)' : foreground,
+    'c-primary': artwork ? 'transparent' : foreground,
     'c-primary-foreground': artwork ? foreground : page,
     'c-primary-border': foreground,
     'c-secondary-border': artwork ? foreground : surface,
-    'c-selected': artwork ? 'rgba(244, 244, 244, 0.14)' : 'rgba(244, 244, 244, 0.10)',
+    'c-selected': artwork ? 'transparent' : 'rgba(244, 244, 244, 0.10)',
     'c-selected-border': artwork ? foreground : 'transparent',
     'c-track': 'rgba(244, 244, 244, 0.35)',
   }

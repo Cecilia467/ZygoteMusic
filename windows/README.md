@@ -273,7 +273,7 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 | UWP Mock 桥冒烟 | `node windows/web/tests/uwp-mock-smoke.mjs` | 通过（直接 notify 与 outbox 两种传输；存储、文件、HTTP 分块/二进制、媒体 URL 解析、退出） |
 | UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | Release 启动成功且**不产生日志文件**（旧的 `zygote.log` 被清理）；Debug 启动可见 Home + 许可协议渲染、桥 RPC 成功、设置/列表落盘、`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/evidence/`（含 `debug-ui-selftest.log`）、`windows/package/screenshots/` |
 
-最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.4**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.4_x64_Release.appx`（已实际启动验证，启动后工作集约 333 MB）、`ZygoteMusic_1.0.0.4_x86_Release.appx`、`ZygoteMusic_1.0.0.4_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.4_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.4_x64_Debug.appx`（仅诊断/性能分析用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
+最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.5**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.5_x64_Release.appx`（已实际启动验证，启动后工作集约 319 MB）、`ZygoteMusic_1.0.0.5_x86_Release.appx`、`ZygoteMusic_1.0.0.5_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.5_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.4/1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.5_x64_Debug.appx`（仅诊断/性能分析用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
 
 > 测试脚本、截图与详细报告位于 `windows/web/tests/`、`windows/web/.artifacts/`、`windows/package/screenshots/`（构建产物与临时报告已 gitignore）。
 
@@ -349,3 +349,16 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - 离线导入的完整后置链路（选择器返回 → 复制到 `temp:/tempFile` → 读取 → 导入 → 列表/kv/提示）通过桥层 stub `files.pickFile` + 真实文件读写实测成功（`Local BOM Import Test v1.2.3`）；系统对话框本身因桌面锁屏无法完成物理点选，仅验证到对话框正常打开。
 
 证据与细节见 `windows/package/evidence/blur-import-verification-0606.md`。回归：根 `tsc`/`lint`、Web `tsc`、根测试 68/68、Windows 测试 218/218、E2E 88/88。
+
+---
+
+## 14. 1.0.0.5 回调通透模式设计：无底色、仅框线、其余压暗（Android + UWP 同步）
+
+按用户要求把 1.0.0.2 为提升可读性加入的半透明深色填充撤掉，恢复原设计：
+
+- **面板/卡片/输入框/按钮/选中项一律无底色**：`artworkColors` 中 `c-panel`、`c-surface`、`c-primary`、`c-selected` 恢复为 `transparent`；仅保留框线 `c-border-background: rgba(255,255,255,0.32)`、`c-divider: rgba(255,255,255,0.18)`、`c-primary-border/c-selected-border/c-secondary-border: #f4f4f4`。
+- **其余部分压暗**：壁纸层保持全屏遮罩 `rgba(8,9,14,0.66)`；对话框/抽屉遮罩 `c-overlay` / `c-drawer-overlay` 恢复 `rgba(0,0,0,0.82)`，打开弹窗时背景整体压暗。
+- **浮动菜单/对话框**保留 `c-popover: rgba(20,20,20,0.94)` 的深色底（原设计即如此，避免文字直接压在壁纸上不可读）；1.0.0.2 的 portal 根变量同步修复保留，因此弹窗仍能拿到该变量和前景色，不会回到“全透明不可读”。
+- **多端同步**：Android 与 Windows/UWP 共用 `src/theme/index.ts` 与 `DynamicBackground` 遮罩，两端同时生效；Android APK 与 UWP 1.0.0.5 均已重新构建。项目没有云端账号同步，“多端同步”是设计/代码层同步；跨设备数据仍通过「备份与恢复」手动迁移。
+
+真实 UWP 实测（Debug x64，最终 web 包，用户状态 `dynamicBg=true`）：根变量 `--c-panel/--c-surface/--c-primary/--c-selected: transparent`、`--c-popover: rgba(20,20,20,0.94)`、`--c-overlay: rgba(0,0,0,0.82)`；Home 上 33 个透明背景，非透明背景只有页面底 `rgb(20,20,20)`、全屏压暗层 `rgba(8,9,14,0.66)`、1 px 分隔线与 2 px 前景进度线，无任何面板/卡片/输入框/按钮底色；打开「自定义源管理」后全屏遮罩 `rgba(0,0,0,0.82)`、对话框底 `rgba(20,20,20,0.94)`、标题 `rgb(244,244,244)` 且居左。详见 `windows/package/evidence/translucent-design-0606.md`。

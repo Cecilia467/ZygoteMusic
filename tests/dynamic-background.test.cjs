@@ -51,7 +51,7 @@ test('dynamic background defaults off, survives settings updates and follows the
   assert.deepEqual(changes, ['/one.jpg', null, 'https://example.org/two.jpg', null])
 })
 
-test('artwork keeps readable local backings instead of fully transparent panels, and preserves outlines/foreground contrast', () => {
+test('artwork removes control fills, keeps outline-only panels and dims the artwork behind them', () => {
   const { colors, artworkColors, cssVariables } = load('theme/index.ts', {})
   const css = fs.readFileSync(path.join(__dirname, '../global.css'), 'utf8')
   const roles = new Map(Array.from(css.matchAll(/--color-([\w-]+): var\((--[\w-]+)\)/g), match => [match[1], match[2]]))
@@ -67,18 +67,16 @@ test('artwork keeps readable local backings instead of fully transparent panels,
       assert.equal(color('primary-foreground'), color('background'))
       continue
     }
-    // Translucent mode: dialogs stay almost opaque; headers/cards keep a dark local
-    // backing so text is readable over the blurred artwork (no fully transparent fills).
-    assert.equal(color('popover'), 'rgba(20, 20, 20, 0.98)')
-    assert.equal(color('panel'), 'rgba(20, 20, 20, 0.78)')
-    for (const role of ['card', 'secondary', 'input', 'muted']) {
-      assert.equal(color(role), 'rgba(28, 28, 28, 0.88)', role)
-    }
-    assert.equal(color('primary'), 'rgba(244, 244, 244, 0.16)')
-    assert.equal(color('selected'), 'rgba(244, 244, 244, 0.14)')
+    // Translucent mode: no fills on panels/cards/inputs/buttons — only outline
+    // lines; the blurred artwork is dimmed by the wallpaper shade / overlay scrim.
+    // Floating popovers keep a near-opaque backing so menus/dialogs stay readable.
+    assert.match(color('popover'), /^rgba\(20, 20, 20, 0\.9\d\)$/)
     for (const role of ['panel', 'card', 'primary', 'secondary', 'input', 'muted', 'selected']) {
-      assert.notEqual(color(role), 'transparent', role)
+      assert.equal(color(role), 'transparent', role)
     }
+    // Overlays dim everything behind dialogs/drawers.
+    assert.equal(vars['--c-overlay'], 'rgba(0, 0, 0, 0.82)')
+    assert.equal(vars['--c-drawer-overlay'], 'rgba(0, 0, 0, 0.82)')
     assert.equal(color('primary-foreground'), color('foreground'))
     for (const role of ['border', 'primary-line', 'secondary-line', 'selected-line']) {
       assert.notEqual(color(role), 'transparent', role)

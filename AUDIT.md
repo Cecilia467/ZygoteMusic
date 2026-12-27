@@ -1,5 +1,7 @@
 # Zygote Music 自查审计（2026-12-27，基线 1.0.0.5 / `a7fac8cc`）
 
+> **重要：Windows（UWP）支持已弃用并移除。** 由于 Windows 10 Mobile 的 EdgeHTML 内核版本过低，无法可靠运行本应用，自 2026-12-27 起 UWP 工程、Web 兼容层、构建/安装脚本、证书与安装包全部移除。本文档中所有 UWP/Windows Web 相关章节仅作历史存档，不代表当前支持的功能或构建方式；当前支持平台为 Android 与 iOS。
+
 用户授权：自行检查 bug 与未实现部分，列成文档，然后逐项修复。
 审计方式：3 个只读子审计（UWP 桥/Shim、共享业务流/弹窗、播放器/歌词）+ 主代理在真实 UWP（Debug x64 EdgeHTML 18）中驱动场景验证。
 状态说明：`待修复` / `修复中` / `已修复` / `未实现（记录）` / `环境限制（无法本机验证）`。
@@ -567,3 +569,13 @@
 - 清理 `windows/package/` 中 1.0.0.15 的 5 个包与 2 个 zip，只保留 1.0.0.16；`windows/ZygoteUwp/AppPackages/` 只保留 1.0.0.16 四个目录；重新生成 `windows/package/SHA256SUMS.txt`（11 行：5 个顶层包 + 6 个依赖）。
 - 最终 1.0.0.16 包：x64 Release 9,343,308 字节 `f4f64e61…a799`；x86 Release 9,176,636 字节 `72053999…fd54`；ARM Release 8,873,397 字节 `8e6f79d5…fa90`；appxbundle 27,396,761 字节 `27076ead…8a08`；x64 Debug 9,364,210 字节 `9c6d3c06…53d6`。`ZygoteMusic_1.0.0.16_Release.zip` 78,902,689 字节，SHA-256 `0928912cfca66a401af1f417795d4fd535f808b35b5f459610150f544c05ad4c`；`ZygoteMusic_1.0.0.16_Debug_x64.zip` 19,686,366 字节，SHA-256 `1773b1295987beebd7e9a8f9aea7cc8e32bf528d07197cfd693beb2e2fc15661`。
 - 回归：`tsc`/`lint`/`web:typecheck`、根测试 **261/261**、web **315/315**、legacy-browser **61/61**、E2E **89/89**、`npm run pack` 通过；构建进程已清理。Windows 10 Mobile 15063 模拟器已成功安装 x86 包与依赖，但模拟器前端需要管理员权限配置网络，未完成手机界面截图验证。
+
+---
+
+## 二十二、移除 UWP 支持并标记“已弃用”
+
+- 原因：Windows 10 Mobile 的 EdgeHTML 内核版本过低，无法可靠运行；UWP/Windows Web 移植不再维护。
+- 移除内容：整个 `windows/` 目录（`ZygoteUwp` UWP 工程、`scripts/uwp` 构建/安装脚本、`web` 资源包与 EdgeHTML 兼容层、`package` 安装包/证书/zip 产物）；根测试中依赖 `windows/web` shim 的 `local-media-tags.test.cjs`、`local-media.test.cjs`、`media-cache.test.cjs` 及 UWP 专用 `uwp-mobile-layout.test.cjs`；`package.json` 中 `web:*`、`uwp:*` 脚本及仅 Windows/Web 使用的依赖；`global.css` 对 `windows/web` 的 `@source`、`tsconfig.json`/`.eslintrc.cjs`/`.gitignore` 中的 UWP 条目；并回退共享代码里仅为 UWP Mobile 添加的窗口尺寸/紧凑布局特殊分支。
+- 保留：Android/iOS 共享业务代码与构建；`tests/version-sync.test.cjs` 改为校验 package.json、Android、iOS 与 About 元数据一致（不再检查 UWP）；共享代码中较早的 UWP 兼容分支暂留但不参与构建/支持，后续可按需清理。
+- 标记：根 `README.md` 顶部和 Windows 章节、本审计文档顶部明确标注“Windows（UWP）支持已弃用并移除（Deprecated）”；当前仅支持 Android 与 iOS。
+- 验证：`npm install --package-lock-only` 更新锁文件；`npx tsc --noEmit`、`npm run lint`、`node --test tests` 全部通过（根测试 **228/228**；删除 Windows/UWP 专用用例后数量减少）；`npm run pack` Android Release 构建成功，APK：`zygote-v1.0.0-universal.apk` 79,638,868 字节，SHA-256 `016b37ff1c90f183d9b08b8a485219fbca2d581351f3bebdcee53282aa4ec705`；`zygote-v1.0.0-arm64-v8a.apk` 28,336,830 字节，SHA-256 `258280f04a1e1abab1413408f295ab772398b4840f884b53b473f11008b2b608`。构建进程已清理。

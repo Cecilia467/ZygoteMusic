@@ -2,7 +2,7 @@
  * Normalisation helpers for UWP launch activations (protocol + file
  * associations). Pure functions so they can be unit-tested with `node --test`.
  *
- * Native contract (windows/ZygoteUwp, see task-9):
+ * Native launch contract (legacy UWP shell notes are historical):
  *   app.getLaunchInfo -> { launches: [{ kind, uri, filePath, name, ext, argument }] }
  *   bridge event `app.launch` -> one item
  *   window.__ZYGOTE_UWP_LAUNCH__ -> Linking-like { getInitialURL(), addEventListener('url') }

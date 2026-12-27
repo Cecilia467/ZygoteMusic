@@ -24,7 +24,7 @@ const getGlobalObject = (): any => {
   return global as any
 }
 
-/** Low-level bridge handle installed by windows/web/shims/native/index.ts. */
+/** Low-level bridge handle installed by the native/web shim layer (legacy UWP notes are historical). */
 export const getUwpBridge = (): any => {
   try {
     return getGlobalObject().__ZYGOTE_BRIDGE__ ?? null

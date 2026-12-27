@@ -1,18 +1,8 @@
-import { DeviceEventEmitter, Dimensions } from 'react-native'
+import { Dimensions } from 'react-native'
 import { getWindowSize as getWindowSizeRaw } from './nativeModules/utils'
 // import { log } from './log'
 
 export type SizeHandler = (size: { width: number, height: number }) => void
-
-const isUwpMobileHost = () => {
-  try {
-    const host = (globalThis as any).__ZYGOTE_UWP__
-    return !!(host && host.platform === 'uwp' && host.isMobile)
-  } catch {
-    return false
-  }
-}
-let uwpMobileSizeBound = false
 
 export const getWindowSize = async() => {
   return getWindowSizeRaw().then((size) => {
@@ -63,20 +53,6 @@ export const windowSizeTools = {
       }
     }
     // console.log('init windowSizeTools')
-    if (isUwpMobileHost() && !uwpMobileSizeBound) {
-      uwpMobileSizeBound = true
-      // Native window.resized payloads are DIPs; shims emit them as physical
-      // pixels (DIPs * devicePixelRatio), matching the UtilsModule contract.
-      // Divide by Dimensions.scale here so the app keeps DIP/CSS-pixel sizes
-      // even when the EdgeHTML WebView reports a wrong innerWidth/DPR.
-      DeviceEventEmitter.addListener('screen-size-changed', (event: { width?: number, height?: number }) => {
-        const width = Number(event?.width) || 0
-        const height = Number(event?.height) || 0
-        if (!(width > 0) || !(height > 0)) return
-        const scale = Dimensions.get('window').scale || 1
-        windowSizeTools.setWindowSize(width / scale, height / scale)
-      })
-    }
     return size
   },
   setWindowSize(width: number, height: number) {

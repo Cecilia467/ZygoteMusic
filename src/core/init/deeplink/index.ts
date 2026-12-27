@@ -106,7 +106,7 @@ const runLinkAction = async(link: string) => {
 // ---------------------------------------------------------------------------
 // UWP launch activations (lxmusic:// / xyplayer:// protocol + file associations)
 //
-// Native contract (see windows/ZygoteUwp, task-9):
+// Native launch contract (legacy UWP shell notes are historical):
 //   - `app.getLaunchInfo` RPC -> { launches: [{ kind:'protocol'|'file'|'toast'|'launch', uri, filePath, name, ext, argument }] }
 //     Returns every launch received since app start; this is the primary cold-start source
 //     because native events emitted before the page was ready are dropped.

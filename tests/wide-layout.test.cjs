@@ -15,7 +15,7 @@ test('wide layout: phones keep the compact layout in both orientations', () => {
 
 test('wide layout: tablets and desktop windows get the side navigation rail', () => {
   assert.equal(isWideLayout(1024, 768), true) // landscape tablet
-  assert.equal(isWideLayout(1139, 732), true) // desktop window (UWP audit size)
+  assert.equal(isWideLayout(1139, 732), true) // desktop/tablet window
   assert.equal(isWideLayout(1920, 1200), true) // maximized desktop / Continuum
   assert.equal(isWideLayout(1280, 800), true)
   assert.equal(isWideLayout(800, 1280), true) // portrait tablet

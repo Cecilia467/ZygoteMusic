@@ -1,9 +1,7 @@
 import { memo, useMemo, useEffect, useRef, useCallback, useState } from 'react'
 import { View, FlatList, type FlatListProps, type NativeSyntheticEvent, type NativeScrollEvent, type LayoutChangeEvent } from 'react-native'
-// import { useLayout } from '@/utils/hooks'
 import { type Line, useLrcPlay, useLrcSet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
-// import { useComponentIds } from '@/store/common/hook'
 import usePlayerMotion from '@/components/player/usePlayerMotion'
 import { useSettingValue } from '@/store/setting/hook'
 import LyricText from '../components/LyricText'
@@ -13,9 +11,6 @@ import { scrollTo } from '@/utils/scroll'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
 import { Text } from '@/components/ui/text'
 import { useI18n } from '@/lang'
-// import { screenkeepAwake } from '@/utils/nativeModules/utils'
-// import { log } from '@/utils/log'
-// import { toast } from '@/utils/tools'
 
 type FlatListType = FlatListProps<Line>
 
@@ -63,10 +58,10 @@ const LrcLine = memo(({ line, lineNum, activeLine, onLayout }: LineProps) => {
     nextProps.activeLine != nextProps.lineNum
 })
 const wait = async() => new Promise(resolve => setTimeout(resolve, 100))
-// Keep the active line close to the top edge. The old 42%-of-viewport anchor
-// (and even the 180px cap) left a large, persistent blank above the first line.
-const MAX_ANCHOR_OFFSET = 48
-const getAnchorOffset = (listHeight: number) => Math.min(listHeight * 0.42, MAX_ANCHOR_OFFSET)
+// The active line is centered at 50% of the lyric viewport. Half a viewport of
+// header and footer space is required so the first and last lines can reach the
+// center anchor; the old full-viewport header was a layout bug, not centering.
+const getAnchorOffset = (listHeight: number) => listHeight * 0.5
 
 export default () => {
   const motion = usePlayerMotion()
@@ -89,35 +84,23 @@ export default () => {
   const listHeightRef = useRef(0)
   const anchorOffsetRef = useRef(-1)
   const isShowLyricProgressSetting = useSettingValue('playDetail.isShowLyricProgressSetting')
-  // useLock()
-  // const [imgUrl, setImgUrl] = useState(null)
-  // const theme = useGetter('common', 'theme')
-  // const { onLayout, ...layout } = useLayout()
 
-  // useEffect(() => {
-  //   const url = playMusicInfo ? playMusicInfo.musicInfo.img : null
-  //   if (imgUrl == url) return
-  //   setImgUrl(url)
-  // // eslint-disable-next-line react-hooks/exhaustive-deps
-  // }, [playMusicInfo])
-
-  // const imgWidth = useMemo(() => layout.width * 0.75, [layout.width])
   const handleScrollToActive = (index = lineRef.current.line) => {
     if (index < 0) return
     if (flatListRef.current) {
-      // console.log('handleScrollToActive', index)
       const measuredHeight = listHeightRef.current
       const anchorOffset = anchorOffsetRef.current >= 0 ? anchorOffsetRef.current : null
       const viewportHeight = scrollInfoRef.current?.layoutMeasurement.height ?? measuredHeight
-      const anchor = anchorOffset ?? viewportHeight * 0.42
+      const anchor = anchorOffset ?? viewportHeight * 0.5
       const layoutInfo = listLayoutInfoRef.current
-      // Prefer an exact offset computed from measured line heights. This also
-      // works for the first line before VirtualizedList has measured a cell for
-      // scrollToIndex (where viewPosition alone could leave the list at 0 and
-      // expose the whole header spacer as a blank area).
+      const headerHeight = layoutInfo.spaceHeight > 0 ? layoutInfo.spaceHeight : anchor
+      // Prefer an exact offset computed from measured line heights. The active
+      // line's center lands on the anchor; for early lines the target clamps to
+      // the header's natural position instead of scrolling past the start.
       let target: number | null = null
-      if (layoutInfo.spaceHeight > 0 && layoutInfo.lineHeights[index] > 0) {
-        let offset = layoutInfo.spaceHeight
+      const currentHeight = layoutInfo.lineHeights[index]
+      if (currentHeight > 0) {
+        let offset = headerHeight
         let complete = true
         for (let line = 0; line < index; line++) {
           const height = layoutInfo.lineHeights[line]
@@ -125,7 +108,7 @@ export default () => {
           offset += height
         }
         if (complete) {
-          offset += layoutInfo.lineHeights[index] / 2
+          offset += currentHeight / 2
           target = Math.max(0, offset - anchor)
         }
       }
@@ -149,7 +132,7 @@ export default () => {
       }
       const viewPosition = anchorOffset != null && measuredHeight > 0
         ? anchorOffset / measuredHeight
-        : 0.42
+        : 0.5
       if (scrollCancelRef.current) {
         scrollCancelRef.current()
         scrollCancelRef.current = null
@@ -199,7 +182,6 @@ export default () => {
     }, 3000)
   }
 
-
   useEffect(() => {
     return () => {
       if (delayScrollTimeout.current) {
@@ -214,7 +196,6 @@ export default () => {
   }, [])
 
   useEffect(() => {
-    // linesRef.current = lyricLines
     listLayoutInfoRef.current.lineHeights = []
     lineRef.current.prevLine = 0
     lineRef.current.line = 0
@@ -279,19 +260,13 @@ export default () => {
     playLineRef.current?.updateLayoutInfo(listLayoutInfoRef.current)
   }, [])
 
-  const handleSpaceLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
-    listLayoutInfoRef.current.spaceHeight = nativeEvent.layout.height
-    playLineRef.current?.updateLayoutInfo(listLayoutInfoRef.current)
-    requestAnimationFrame(() => {
-      if (!isPauseScrollRef.current) handleScrollToActive()
-    })
-  }, [])
-
   const handleListLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     const height = nativeEvent.layout.height
     if (!(height > 0)) return
+    const anchor = getAnchorOffset(height)
     listHeightRef.current = height
-    anchorOffsetRef.current = getAnchorOffset(height)
+    anchorOffsetRef.current = anchor
+    listLayoutInfoRef.current.spaceHeight = anchor
     setListHeight(prev => prev === height ? prev : height)
   }, [])
 
@@ -308,16 +283,14 @@ export default () => {
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`
 
   const anchorOffset = listHeight > 0 ? getAnchorOffset(listHeight) : 0
-  // Only the small anchor height is needed above the first line. Keeping the
-  // old full-viewport header meant a failed initial scroll exposed a whole
-  // screen of blank space; the footer still reserves enough room to scroll the
-  // last line up to the anchor.
+  // Symmetric half-viewport spacers let both the first and the last line reach
+  // the center anchor, so the active line is always centered in the viewport.
   const headerSpace = useMemo(() => (
-    <View style={[styles.space, { height: anchorOffset }]} onLayout={handleSpaceLayout}></View>
-  ), [handleSpaceLayout, anchorOffset])
+    <View style={[styles.space, { height: anchorOffset }]}></View>
+  ), [anchorOffset])
   const footerSpace = useMemo(() => (
-    <View style={[styles.space, { height: Math.max(0, listHeight - anchorOffset) }]}></View>
-  ), [listHeight, anchorOffset])
+    <View style={[styles.space, { height: anchorOffset }]}></View>
+  ), [anchorOffset])
 
   useEffect(() => {
     if (!(listHeight > 0)) return
@@ -367,7 +340,6 @@ const styles = createStyle({
     flex: 1,
     paddingLeft: 20,
     paddingRight: 20,
-    // backgroundColor: 'rgba(0,0,0,0.1)',
   },
   space: {
     height: 0,
@@ -375,21 +347,12 @@ const styles = createStyle({
   line: {
     paddingTop: 10,
     paddingBottom: 10,
-    // opacity: 0,
   },
   lineText: {
     textAlign: 'center',
-    // fontSize: 16,
-    // lineHeight: 20,
-    // paddingTop: 5,
-    // paddingBottom: 5,
-    // opacity: 0,
   },
   lineTranslationText: {
     textAlign: 'center',
-    // fontSize: 13,
-    // lineHeight: 17,
     paddingTop: 5,
-    // paddingBottom: 5,
   },
 })

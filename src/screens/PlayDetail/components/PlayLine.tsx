@@ -38,8 +38,8 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine, anchorOffs
       toValue: visible ? 1 : 0,
       duration: ANIMATION_DURATION,
       useNativeDriver: true,
-    }).start(() => {
-      if (!visible) setVisible(false)
+    }).start(({ finished }) => {
+      if (finished && !visible) setVisible(false)
     })
   }
 
@@ -60,7 +60,6 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine, anchorOffs
       requestAnimationFrame(() => {
         setShow(visible)
       })
-      // setVisible()
     },
   }))
 
@@ -69,17 +68,20 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine, anchorOffs
   }
 
   if (!scrollInfo || !visible) return null
-  const offset = scrollInfo.contentOffset.y + (anchorOffset ?? scrollInfo.layoutMeasurement.height * 0.4)
+  const offset = scrollInfo.contentOffset.y + (anchorOffset ?? scrollInfo.layoutMeasurement.height * 0.5)
   let lineOffset = listLayoutInfo.spaceHeight
   let targetLineNum = -1
   for (let line = 0; line < listLayoutInfo.lineHeights.length; line++) {
-    lineOffset += listLayoutInfo.lineHeights[line]
+    // Lines that have not been laid out yet have no height; treat them as zero
+    // instead of turning the accumulated offset into NaN.
+    lineOffset += listLayoutInfo.lineHeights[line] ?? 0
     if (lineOffset < offset) continue
     targetLineNum = line
     break
   }
   if (targetLineNum == -1) targetLineNum = listLayoutInfo.lineHeights.length - 1
-  const time = lyricLines[targetLineNum]?.time ?? 0
+  const lineNum = Math.min(Math.max(targetLineNum, 0), lyricLines.length - 1)
+  const time = lyricLines[lineNum]?.time ?? 0
   const timeLabel = formatPlayTime2(time / 1000)
   return (
     <Animated.View pointerEvents="box-none" style={{ ...styles.playLine, ...(anchorOffset != null ? { top: anchorOffset } : null), opacity: opsAnim }}>

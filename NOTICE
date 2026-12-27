@@ -11,6 +11,15 @@ player, navigation, and user interface. The project source license is Apache Lic
 React Native Reusables UI components: Copyright (c) 2025 Founded Labs (MIT).
 Simplified/Traditional Chinese conversion: Copyright (c) 2021 Shigma (MIT).
 
+MIUIx / HyperOS theme tokens are vendored from react-native-hyper-ui
+(https://github.com/luckylca/react-native-hyper-ui, commit c4748146), Copyright (c) 2026 luckylca (MIT).
+Its palette and radius values are ported by that project from Miuix (compose-miuix-ui/miuix, Apache-2.0).
+The vendored license and notice are kept in src/theme/vendor/miuix/.
+
+MD3E colours are generated at runtime with material-color-utilities
+(https://github.com/material-foundation/material-color-utilities), Copyright 2021 Google LLC (Apache-2.0),
+using SchemeExpressive with the Material 3 baseline seed. MD3E shape steps follow Material 3 Expressive tokens.
+
 Launcher artwork adapted from Lucide HalfNote (ISC License).
 Copyright (c) 2026 Lucide Icons and Contributors
 

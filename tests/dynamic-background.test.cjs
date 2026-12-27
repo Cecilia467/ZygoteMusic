@@ -7,13 +7,40 @@ const vm = require('node:vm')
 const ts = require('typescript')
 
 function load(file, imports, events) {
-  const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8'), {
-    fileName: file,
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText
-  const exports = {}
-  vm.runInNewContext(code, { exports, global: { state_event: events }, require: name => imports[name] })
-  return exports
+  const cache = new Map()
+  const loadFile = current => {
+    if (cache.has(current)) return cache.get(current).exports
+    const filename = path.join(__dirname, '../src', current)
+    const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      fileName: current,
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
+    }).outputText
+    const module = { exports: {} }
+    cache.set(current, module)
+    const resolveRelative = name => {
+      const base = path.posix.join(path.posix.dirname(current), name)
+      for (const candidate of [base, `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}/index.ts`, `${base}/index.tsx`]) {
+        if (fs.existsSync(path.join(__dirname, '../src', candidate))) return loadFile(candidate)
+      }
+      return null
+    }
+    vm.runInNewContext(code, {
+      exports: module.exports,
+      module,
+      global: { state_event: events },
+      require: name => {
+        if (Object.hasOwn(imports, name)) return imports[name]
+        if (name.startsWith('@/')) return undefined
+        if (name.startsWith('.')) {
+          const relative = resolveRelative(name)
+          if (relative) return relative
+        }
+        return require(name)
+      },
+    }, { filename })
+    return module.exports
+  }
+  return loadFile(file)
 }
 
 test('dynamic background defaults off, survives settings updates and follows the current artwork only', async () => {
@@ -117,10 +144,10 @@ test('theme provider switches native and Uniwind colors together without remount
   assert.equal(render(), artwork)
   style = 'md3e'
   const md3eArtwork = render()
-  assert.equal(md3eArtwork['--c-primary'], '#D0BCFF')
+  assert.equal(md3eArtwork['--c-primary'], palette.getThemePalette('md3e', true)['c-primary'])
   style = 'miuix'
   const miuixArtwork = render()
-  assert.equal(miuixArtwork['--c-primary'], '#1F6FEB')
+  assert.equal(miuixArtwork['--c-primary'], '#277AF7')
   style = 'translucent'
   assert.equal(render(), artwork)
   pic = null

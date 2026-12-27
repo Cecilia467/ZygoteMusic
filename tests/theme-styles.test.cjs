@@ -9,37 +9,80 @@ const root = path.resolve(__dirname, '..')
 const jsx = require('react/jsx-runtime')
 
 function load(file, imports = {}) {
-  const filename = path.join(root, 'src', file)
-  const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-    fileName: filename,
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-      jsx: ts.JsxEmit.ReactJSX,
-      esModuleInterop: true,
-    },
-  }).outputText
-  const exports = {}
-  vm.runInNewContext(code, {
-    exports,
-    global: { state_event: { on() {}, off() {} } },
-    require: name => {
-      if (Object.hasOwn(imports, name)) return imports[name]
-      throw new Error(`unexpected import: ${name}`)
-    },
-  }, { filename })
-  return exports
+  const cache = new Map()
+  const loadFile = current => {
+    if (cache.has(current)) return cache.get(current).exports
+    const filename = path.join(root, 'src', current)
+    const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      fileName: filename,
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+        esModuleInterop: true,
+      },
+    }).outputText
+    const module = { exports: {} }
+    cache.set(current, module)
+    const resolveRelative = name => {
+      const base = path.posix.join(path.posix.dirname(current), name)
+      for (const candidate of [base, `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}/index.ts`, `${base}/index.tsx`]) {
+        if (fs.existsSync(path.join(root, 'src', candidate))) return loadFile(candidate)
+      }
+      return null
+    }
+    vm.runInNewContext(code, {
+      exports: module.exports,
+      module,
+      global: { state_event: { on() {}, off() {} } },
+      require: name => {
+        if (Object.hasOwn(imports, name)) return imports[name]
+        if (name.startsWith('@/')) return undefined
+        if (name.startsWith('.')) {
+          const relative = resolveRelative(name)
+          if (relative) return relative
+        }
+        return require(name)
+      },
+    }, { filename })
+    return module.exports
+  }
+  return loadFile(file)
 }
 
-const luminance = hex => {
-  const channels = hex.match(/\w\w/g).map(value => parseInt(value, 16) / 255).map(value => {
+const parseColor = value => {
+  const hex = value.match(/^#([0-9a-f]{6})$/i)
+  if (hex) {
+    return [
+      parseInt(hex[1].slice(0, 2), 16),
+      parseInt(hex[1].slice(2, 4), 16),
+      parseInt(hex[1].slice(4, 6), 16),
+      1,
+    ]
+  }
+  const rgba = value.match(/^rgba?\(([^)]+)\)$/i)
+  if (!rgba) throw new Error(`unsupported colour: ${value}`)
+  const [red, green, blue, alpha = 1] = rgba[1].split(',').map(Number)
+  return [red, green, blue, alpha]
+}
+const luminance = rgb => {
+  const channels = rgb.slice(0, 3).map(value => value / 255).map(value => {
     return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
   })
   return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
 }
 const contrast = (a, b) => {
-  const first = luminance(a)
-  const second = luminance(b)
+  const background = parseColor(b)
+  const foreground = parseColor(a)
+  const alpha = foreground[3]
+  // 透明前景（如 MIUIx 的 rgba 文本）先叠到实色背景上再计算对比度。
+  const blended = [
+    foreground[0] * alpha + background[0] * (1 - alpha),
+    foreground[1] * alpha + background[1] * (1 - alpha),
+    foreground[2] * alpha + background[2] * (1 - alpha),
+  ]
+  const first = luminance(blended)
+  const second = luminance(background)
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
@@ -81,9 +124,23 @@ test('translucent, MD3E and MIUIx expose distinct readable palettes and shape to
 
   const md3e = theme.getThemePalette('md3e', false)
   const miuix = theme.getThemePalette('miuix', false)
+  const md3eSource = load('theme/md3e.ts')
+  assert.equal(md3eSource.MD3E_SEED, '#6750A4')
+  assert.equal(md3e['c-primary'], md3eSource.MD3E_ROLES.primary)
+  assert.equal(md3e['c-font'], md3eSource.MD3E_ROLES.onSurface)
+  assert.equal(md3e['c-content-background'], md3eSource.MD3E_ROLES.background)
+  assert.equal(md3e['r-control'], md3eSource.MD3E_SHAPE.control)
+  // MIUIx 直接使用 react-native-hyper-ui 移植自 Miuix 的令牌。
+  assert.equal(miuix['c-primary'], '#277AF7')
+  assert.equal(miuix['c-content-background'], '#000000')
+  assert.equal(miuix['r-card'], 16)
+  assert.equal(miuix['r-control'], 16)
+  assert.equal(miuix['r-popover'], 28)
   assert.notEqual(md3e['c-content-background'], miuix['c-content-background'])
   assert.notEqual(md3e['c-primary'], miuix['c-primary'])
-  assert.equal(md3e['r-control'], 999, 'MD3E controls should be pill-shaped')
+  assert.equal(md3e['r-control'], 9999, 'MD3E controls should be pill-shaped')
+  assert.equal(md3e['r-card'], 28)
+  assert.equal(md3e['r-popover'], 28)
   assert.ok(md3e['r-card'] > miuix['r-card'] && miuix['r-card'] > 0)
   assert.ok(miuix['r-control'] > 0)
   assert.ok(miuix['r-popover'] > 0)
@@ -102,8 +159,8 @@ test('translucent, MD3E and MIUIx expose distinct readable palettes and shape to
     assert.notEqual(artwork['c-panel'], plain['c-panel'])
     assert.match(artwork['c-panel'], /^rgba\(/)
     assert.match(artwork['c-popover'], /^rgba\(/)
-    // 主按钮文字与强调色底保持可读对比度（WCAG AA）。
-    assert.ok(contrast(plain['c-primary'], plain['c-primary-foreground']) >= 4.5, `${style} primary contrast`)
+    // MD3E 官方角色满足 WCAG AA；MIUIx 保留上游白字 + HyperOS 蓝的原始配对（约 4.0:1）。
+    assert.ok(contrast(plain['c-primary'], plain['c-primary-foreground']) >= (style === 'md3e' ? 4.5 : 3.0), `${style} primary contrast`)
     assert.ok(contrast(plain['c-font'], plain['c-surface']) >= 4.5, `${style} body contrast`)
     assert.ok(contrast(plain['c-font-label'], plain['c-panel']) >= 4.5, `${style} label contrast`)
     // 颜色变量交给 Uniwind，圆角数值不进入 CSS 变量。
@@ -113,6 +170,21 @@ test('translucent, MD3E and MIUIx expose distinct readable palettes and shape to
     assert.equal(theme.getThemePageColor(style), plain['c-content-background'])
   }
   assert.equal(theme.getThemePageColor('translucent'), '#141414')
+  assert.equal(theme.getThemePageColor('md3e'), md3eSource.MD3E_ROLES.background)
+  assert.equal(theme.getThemePageColor('miuix'), '#000000')
+})
+
+test('third-party theme sources and licenses stay recorded', () => {
+  const notice = fs.readFileSync(path.join(root, 'NOTICE'), 'utf8')
+  assert.match(notice, /material-color-utilities/)
+  assert.match(notice, /react-native-hyper-ui/)
+  assert.match(notice, /compose-miuix-ui\/miuix/)
+  const vendor = path.join(root, 'src/theme/vendor/miuix')
+  assert.match(fs.readFileSync(path.join(vendor, 'LICENSE'), 'utf8'), /MIT License/)
+  assert.match(fs.readFileSync(path.join(vendor, 'NOTICE.md'), 'utf8'), /HyperOS/)
+  assert.match(fs.readFileSync(path.join(vendor, 'SOURCE.md'), 'utf8'), /c4748146a4c32251b34d16564147165eab2e0a10/)
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+  assert.match(pkg.dependencies['@material/material-color-utilities'], /^\^?0\.3\.0$/)
 })
 
 test('theme switcher renders the default 通透 / MD3E / MIUI options and updates the setting', () => {

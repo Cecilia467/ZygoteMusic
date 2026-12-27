@@ -1,3 +1,7 @@
+import { MD3E_ROLES, MD3E_SHAPE } from './md3e'
+import { darkColors as miuixDark, radius as miuixRadius } from './vendor/miuix/tokens'
+import { hyperosWallpaperTokens } from './vendor/miuix/wallpaper'
+
 // One palette for both Uniwind and native-only props (SVG, sliders, animations).
 const page = '#141414'
 const foreground = '#f4f4f4'
@@ -7,6 +11,14 @@ const scrim = 'rgba(0, 0, 0, 0.82)'
 export const THEME_STYLES = ['translucent', 'md3e', 'miuix'] as const
 export type ThemeStyle = typeof THEME_STYLES[number]
 export const DEFAULT_THEME_STYLE: ThemeStyle = 'translucent'
+
+const rgba = (hex: string, alpha: number) => {
+  const value = hex.replace('#', '')
+  const red = parseInt(value.slice(0, 2), 16)
+  const green = parseInt(value.slice(2, 4), 16)
+  const blue = parseInt(value.slice(4, 6), 16)
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`
+}
 
 function createTranslucentPalette(artwork: boolean) {
   // 通透模式（壁纸/封面模式）：面板、卡片、输入框、按钮一律无底色，只保留边框线；
@@ -43,56 +55,60 @@ function createTranslucentPalette(artwork: boolean) {
 
 export type ThemePalette = ReturnType<typeof createTranslucentPalette>
 
-// Material Design 3 Expressive：紫罗兰主色、珊瑚次级描边、大圆角与胶囊控件。
-// 动态封面开启时使用带色调的半透明面板，关闭时使用不透明 tonal surface。
+// MD3E：颜色由 Google material-color-utilities 的 SchemeExpressive 生成（见 md3e.ts），
+// 不再手写十六进制值；这里只把官方角色映射到应用的语义令牌，并为动态封面派生半透明表面。
 function createMd3ePalette(artwork: boolean): ThemePalette {
+  const roles = MD3E_ROLES
   return {
-    'c-content-background': '#121016',
-    'c-popover': artwork ? 'rgba(43, 41, 48, 0.96)' : '#2B2930',
-    'c-panel': artwork ? 'rgba(29, 27, 32, 0.74)' : '#1D1B20',
-    'c-surface': artwork ? 'rgba(42, 37, 48, 0.84)' : '#2A2530',
-    'c-overlay': artwork ? 'rgba(0, 0, 0, 0.55)' : 'rgba(0, 0, 0, 0.48)',
-    'c-drawer-overlay': artwork ? 'rgba(0, 0, 0, 0.62)' : 'rgba(0, 0, 0, 0.56)',
-    'c-font': artwork ? '#F3EEF7' : '#E6E0E9',
-    'c-font-label': artwork ? '#D5CEDC' : '#CAC4D0',
-    'c-border-background': artwork ? 'rgba(230, 224, 233, 0.24)' : 'rgba(230, 224, 233, 0.16)',
-    'c-divider': artwork ? 'rgba(230, 224, 233, 0.18)' : 'rgba(230, 224, 233, 0.12)',
-    'c-primary': '#D0BCFF',
-    'c-primary-foreground': '#381E72',
-    'c-primary-border': '#D0BCFF',
-    'c-secondary-border': '#FFB4A8',
-    'c-selected': artwork ? 'rgba(208, 188, 255, 0.20)' : 'rgba(208, 188, 255, 0.16)',
-    'c-selected-border': 'rgba(208, 188, 255, 0.78)',
-    'c-track': artwork ? 'rgba(208, 188, 255, 0.40)' : 'rgba(208, 188, 255, 0.32)',
-    'r-card': 28,
-    'r-control': 999,
-    'r-popover': 28,
+    'c-content-background': roles.background,
+    'c-popover': artwork ? rgba(roles.surfaceContainerHighest, 0.96) : roles.surfaceContainerHighest,
+    'c-panel': artwork ? rgba(roles.surfaceContainer, 0.78) : roles.surfaceContainer,
+    'c-surface': artwork ? rgba(roles.surfaceContainerHigh, 0.86) : roles.surfaceContainerHigh,
+    'c-overlay': rgba(roles.scrim, artwork ? 0.55 : 0.48),
+    'c-drawer-overlay': rgba(roles.scrim, artwork ? 0.62 : 0.56),
+    'c-font': roles.onSurface,
+    'c-font-label': roles.onSurfaceVariant,
+    'c-border-background': artwork ? rgba(roles.outline, 0.65) : roles.outlineVariant,
+    'c-divider': rgba(roles.outlineVariant, artwork ? 0.72 : 0.85),
+    'c-primary': roles.primary,
+    'c-primary-foreground': roles.onPrimary,
+    'c-primary-border': roles.primary,
+    'c-secondary-border': roles.tertiary,
+    'c-selected': artwork ? rgba(roles.primaryContainer, 0.72) : roles.primaryContainer,
+    'c-selected-border': roles.primary,
+    'c-track': rgba(roles.primary, artwork ? 0.40 : 0.32),
+    'r-card': MD3E_SHAPE.card,
+    'r-control': MD3E_SHAPE.control,
+    'r-popover': MD3E_SHAPE.popover,
   }
 }
 
-// MIUIx / HyperOS 风格：近黑石墨底、HyperOS 蓝强调色、更克制的圆角与填充。
+// MIUIx：直接采用 react-native-hyper-ui 从 Miuix Colors.kt / TextStyles.kt 移植的令牌
+// （MIT，见 vendor/miuix/LICENSE）。动态封面开启时改用其 HyperOS 壁纸半透明表面。
 function createMiuixPalette(artwork: boolean): ThemePalette {
+  const colors = miuixDark
+  const wallpaper = hyperosWallpaperTokens.colors.dark
   return {
-    'c-content-background': '#0B0B0D',
-    'c-popover': artwork ? 'rgba(32, 32, 36, 0.96)' : '#202024',
-    'c-panel': artwork ? 'rgba(20, 20, 23, 0.72)' : '#141417',
-    'c-surface': artwork ? 'rgba(27, 27, 32, 0.84)' : '#1B1B20',
-    'c-overlay': artwork ? 'rgba(0, 0, 0, 0.52)' : 'rgba(0, 0, 0, 0.50)',
-    'c-drawer-overlay': artwork ? 'rgba(0, 0, 0, 0.60)' : 'rgba(0, 0, 0, 0.58)',
-    'c-font': artwork ? '#F7F7FA' : '#F5F5F7',
-    'c-font-label': artwork ? '#C4C4CC' : '#A8A8B0',
-    'c-border-background': artwork ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.14)',
-    'c-divider': artwork ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.10)',
-    'c-primary': '#1F6FEB',
-    'c-primary-foreground': '#FFFFFF',
-    'c-primary-border': '#5B9BFF',
-    'c-secondary-border': artwork ? 'rgba(255, 255, 255, 0.24)' : 'rgba(255, 255, 255, 0.16)',
-    'c-selected': artwork ? 'rgba(52, 130, 255, 0.24)' : 'rgba(31, 111, 235, 0.18)',
-    'c-selected-border': 'rgba(91, 155, 255, 0.82)',
-    'c-track': artwork ? 'rgba(91, 155, 255, 0.44)' : 'rgba(91, 155, 255, 0.36)',
-    'r-card': 20,
-    'r-control': 14,
-    'r-popover': 24,
+    'c-content-background': colors.surface,
+    'c-popover': artwork ? wallpaper.surfaceContainerHighest : colors.surfaceContainer,
+    'c-panel': artwork ? wallpaper.surfaceVariant : colors.surface,
+    'c-surface': artwork ? wallpaper.surfaceContainer : colors.surfaceContainer,
+    'c-overlay': colors.windowDimming,
+    'c-drawer-overlay': colors.windowDimming,
+    'c-font': artwork ? colors.onGlass : colors.onSurface,
+    'c-font-label': artwork ? colors.onGlassSecondary : colors.onSurfaceVariantSummary,
+    'c-border-background': artwork ? wallpaper.outline : colors.outline,
+    'c-divider': artwork ? wallpaper.dividerLine : colors.dividerLine,
+    'c-primary': colors.primary,
+    'c-primary-foreground': colors.onPrimary,
+    'c-primary-border': colors.sliderKeyPointForeground,
+    'c-secondary-border': artwork ? wallpaper.border : colors.outline,
+    'c-selected': artwork ? rgba(colors.tertiaryContainer, 0.8) : colors.tertiaryContainer,
+    'c-selected-border': colors.primary,
+    'c-track': colors.sliderBackground,
+    'r-card': miuixRadius.component,
+    'r-control': miuixRadius.component,
+    'r-popover': miuixRadius.bottomSheet,
   }
 }
 

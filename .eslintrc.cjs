@@ -79,6 +79,7 @@ module.exports = {
   ignorePatterns: [
     'node_modules',
     'src/uniwind-types.d.ts',
+    'src/theme/vendor/**',
     '*.min.js',
     '*Test.ts',
   ],

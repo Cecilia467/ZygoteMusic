@@ -3,12 +3,16 @@
 // https://github.com/Binaryify/NeteaseCloudMusicApi/blob/master/module/top_playlist.js
 // https://github.com/Binaryify/NeteaseCloudMusicApi/blob/master/module/playlist_detail.js
 
-import { weapi, linuxapi } from './utils/crypto'
 import { httpFetch } from '../../request'
 import { formatPlayTime, sizeFormate, dateFormat, formatPlayCount } from '../../index'
 import musicDetailApi from './musicDetail'
 import { eapiRequest } from './utils/index'
 import { formatSingerName } from '../utils'
+
+const wyHeaders = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
+  Referer: 'https://music.163.com/',
+}
 
 export default {
   _requestObj_tags: null,
@@ -72,35 +76,28 @@ export default {
     const { id, cookie } = await this.getListId(rawId)
     if (cookie) this.cookie = cookie
 
-    const requestObj_listDetail = httpFetch('https://music.163.com/api/linux/forward', {
-      method: 'post',
+    // The old encrypted weapi/linuxapi endpoints now answer HTTP 200 with an empty
+    // body. The public /api/ endpoints used by music.163.com's own web player are
+    // still available and return the same playlist/privileges shape.
+    const requestObj_listDetail = httpFetch(`https://music.163.com/api/v6/playlist/detail?id=${encodeURIComponent(id)}&n=${this.limit_song}&s=8`, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
+        ...wyHeaders,
         Cookie: this.cookie,
       },
-      credentials: 'omit',
-      cache: 'default',
-      form: linuxapi({
-        method: 'POST',
-        url: 'https://music.163.com/api/v3/playlist/detail',
-        params: {
-          id,
-          n: this.limit_song,
-          s: 8,
-        },
-      }),
     })
     const { statusCode, body } = await requestObj_listDetail.promise
-    if (statusCode !== 200 || body.code !== this.successCode) return this.getListDetail(id, page, ++tryNum)
+    if (statusCode !== 200 || !body || body.code !== this.successCode || !body.playlist) return this.getListDetail(rawId, page, ++tryNum)
     let limit = 1000
     let rangeStart = (page - 1) * limit
     // console.log(body)
     let list
-    if (body.playlist.trackIds.length == body.privileges.length) {
+    const trackIds = body.playlist.trackIds ?? []
+    const privileges = body.privileges ?? []
+    if (trackIds.length == privileges.length) {
       list = this.filterListDetail(body)
     } else {
       try {
-        list = (await musicDetailApi.getList(body.playlist.trackIds.slice(rangeStart, limit * page).map(trackId => trackId.id))).list
+        list = (await musicDetailApi.getList(trackIds.slice(rangeStart, limit * page).map(trackId => trackId.id))).list
       } catch (err) {
         console.log(err)
         if (err.message == 'try max num') {
@@ -115,7 +112,7 @@ export default {
       list,
       page,
       limit,
-      total: body.playlist.trackIds.length,
+      total: trackIds.length,
       source: 'wy',
       info: {
         play_count: formatPlayCount(body.playlist.playCount),
@@ -209,21 +206,21 @@ export default {
   getList(sortId, tagId, page, tryNum = 0) {
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
     if (this._requestObj_list) this._requestObj_list.cancelHttp()
-    this._requestObj_list = httpFetch('https://music.163.com/weapi/playlist/list', {
-      method: 'post',
-      form: weapi({
-        cat: tagId || '全部', // 全部,华语,欧美,日语,韩语,粤语,小语种,流行,摇滚,民谣,电子,舞曲,说唱,轻音乐,爵士,乡村,R&B/Soul,古典,民族,英伦,金属,朋克,蓝调,雷鬼,世界音乐,拉丁,另类/独立,New Age,古风,后摇,Bossa Nova,清晨,夜晚,学习,工作,午休,下午茶,地铁,驾车,运动,旅行,散步,酒吧,怀旧,清新,浪漫,性感,伤感,治愈,放松,孤独,感动,兴奋,快乐,安静,思念,影视原声,ACG,儿童,校园,游戏,70后,80后,90后,网络歌曲,KTV,经典,翻唱,吉他,钢琴,器乐,榜单,00后
-        order: sortId, // hot,new
-        limit: this.limit_list,
-        offset: this.limit_list * (page - 1),
-        total: true,
-      }),
+    const params = [
+      `cat=${encodeURIComponent(tagId || '全部')}`,
+      `order=${encodeURIComponent(sortId)}`,
+      `limit=${this.limit_list}`,
+      `offset=${this.limit_list * (page - 1)}`,
+      'total=true',
+    ].join('&')
+    this._requestObj_list = httpFetch(`https://music.163.com/api/playlist/list?${params}`, {
+      headers: wyHeaders,
     })
-    return this._requestObj_list.promise.then(({ body }) => {
+    return this._requestObj_list.promise.then(({ statusCode, body }) => {
       // console.log(body)
-      if (body.code !== this.successCode) return this.getList(sortId, tagId, page, ++tryNum)
+      if (statusCode !== 200 || !body || body.code !== this.successCode) return this.getList(sortId, tagId, page, ++tryNum)
       return {
-        list: this.filterList(body.playlists),
+        list: this.filterList(body.playlists ?? []),
         total: parseInt(body.total),
         page,
         limit: this.limit_list,
@@ -251,13 +248,12 @@ export default {
   getTag(tryNum = 0) {
     if (this._requestObj_tags) this._requestObj_tags.cancelHttp()
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
-    this._requestObj_tags = httpFetch('https://music.163.com/weapi/playlist/catalogue', {
-      method: 'post',
-      form: weapi({}),
+    this._requestObj_tags = httpFetch('https://music.163.com/api/playlist/catalogue', {
+      headers: wyHeaders,
     })
-    return this._requestObj_tags.promise.then(({ body }) => {
+    return this._requestObj_tags.promise.then(({ statusCode, body }) => {
       // console.log(JSON.stringify(body))
-      if (body.code !== this.successCode) return this.getTag(++tryNum)
+      if (statusCode !== 200 || !body || body.code !== this.successCode) return this.getTag(++tryNum)
       return this.filterTagInfo(body)
     })
   },
@@ -289,13 +285,12 @@ export default {
   getHotTag(tryNum = 0) {
     if (this._requestObj_hotTags) this._requestObj_hotTags.cancelHttp()
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
-    this._requestObj_hotTags = httpFetch('https://music.163.com/weapi/playlist/hottags', {
-      method: 'post',
-      form: weapi({}),
+    this._requestObj_hotTags = httpFetch('https://music.163.com/api/playlist/hottags', {
+      headers: wyHeaders,
     })
-    return this._requestObj_hotTags.promise.then(({ body }) => {
+    return this._requestObj_hotTags.promise.then(({ statusCode, body }) => {
       // console.log(JSON.stringify(body))
-      if (body.code !== this.successCode) return this.getTag(++tryNum)
+      if (statusCode !== 200 || !body || body.code !== this.successCode) return this.getHotTag(++tryNum)
       return this.filterHotTagInfo(body.tags)
     })
   },

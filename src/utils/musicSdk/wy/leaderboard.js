@@ -1,4 +1,3 @@
-import { weapi } from './utils/crypto'
 import { httpFetch } from '../../request'
 import musicDetailApi from './musicDetail'
 
@@ -109,20 +108,20 @@ export default {
   _requestBoardsObj: null,
   getBoardsData() {
     if (this._requestBoardsObj) this._requestBoardsObj.cancelHttp()
-    this._requestBoardsObj = httpFetch('https://music.163.com/weapi/toplist', {
-      method: 'post',
-      form: weapi({}),
+    this._requestBoardsObj = httpFetch('https://music.163.com/api/toplist', {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
+        Referer: 'https://music.163.com/',
+      },
     })
     return this._requestBoardsObj.promise
   },
   getData(id) {
-    const requestBoardsDetailObj = httpFetch('https://music.163.com/weapi/v3/playlist/detail', {
-      method: 'post',
-      form: weapi({
-        id,
-        n: 100000,
-        p: 1,
-      }),
+    const requestBoardsDetailObj = httpFetch(`https://music.163.com/api/v6/playlist/detail?id=${encodeURIComponent(id)}&n=100000&s=8`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
+        Referer: 'https://music.163.com/',
+      },
     })
     return requestBoardsDetailObj.promise
   },

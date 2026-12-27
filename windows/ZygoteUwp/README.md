@@ -282,7 +282,7 @@ Developer Mode on, non-admin user, no physical Windows 10 Mobile device.
 | Window sizing | resizable; `window.setSize` via `TryResizeView`; preferred launch size 1200×820 DIPs (clamped) | full screen; `window.setSize` returns `applied:false`; `window.setOrientation` via `AutoRotationPreferences` |
 | Back | tablet-mode / back button raises `BackRequested` → `back.pressed` | hardware/software back → `back.pressed`; the web app pops its stack or exits |
 | Files | `local:`/`temp:`/`cache:` sandbox + pickers; raw `C:\` only for already-accessible locations | same; rely on `pick:` handles for user files (SD card via pickers / `removableStorage` capability) |
-| Audio | HTML5 `<audio>` in EdgeHTML; codec support per OS | same; background playback not guaranteed from WebView |
+| Audio | Native \Windows.Media.Playback.MediaPlayer\ (v1.0.0.13+, capability \udio\) with automatic fallback to HTML5 \<audio>\ in EdgeHTML; codec support per OS | same; background playback via native player + \ackgroundMediaPlayback\ + ExtendedExecutionSession |
 | Notifications | toast via `ToastNotificationManager`; can be suppressed by Focus Assist/settings | toast supported |
 | Release packaging | x64 / x86 appx, IL (no .NET Native here) | ARM appx, IL (no .NET Native here); for Store/AOT install the VS .NET Native component and set `UseDotNetNativeToolchain=true` |
 

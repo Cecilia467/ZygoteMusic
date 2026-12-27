@@ -443,3 +443,11 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **歌词获取失败**：QQ 音乐歌词改为新版 QRC 与旧版 `c.y.qq.com` base64 LRC 接口并行竞速，旧接口不依赖数字 songId；修复翻译时间精度匹配；咪咕 MRC 解密改为 32 位双半字实现（UWP 约 6.5 s → 约 1.4 s，不再卡主线程）；歌词成功后清除遗留的“歌词获取失败”状态。
 - **平板/电脑模式**：新增 `isWideLayout`；宽屏用左侧 `SideNav` 竖向导航替代底部 Tab，歌单标签栏与“我的列表”歌单库固定为左侧栏，列表/播放栏限制最大宽度并居中；手机保持原紧凑布局。
 - **验证**：根测试 248/248、Windows web 306/306、E2E 89/89、宽屏浏览器/EdgeHTML 模拟 24/24；真实 UWP EdgeHTML 18（1152×864 Debug x64）验证真实点击打开歌单、固定标签侧栏、QQ/咪咕歌词缓存写入；`tsc`/`lint`/`web:typecheck` 通过。
+
+---
+
+## 21. 1.0.0.13：热门搜索闪烁修复与 UWP 后台播放/音频控制
+
+- **热门搜索不停换行刷新**：EdgeHTML 的行首去边距回退改为确定性贪心排版（`legacy/wrap-lines.mjs` 的 `computeWrapLineStarts`），不再根据会被自身改动的渲染位置判断行首，消除 `class` 来回切换与 `MutationObserver` 自激循环。EdgeHTML 模拟 8 个宽度与真实 UWP 1152×864 均 `mutations=0`、布局稳定。
+- **UWP 后台播放/音频控制**：新增原生 `MediaPlayer` 音频后端（`NativeAudioHost.cs` + `audio.*` 桥接）与 HTMLAudioElement 兼容适配器（`shims/player/native-audio.mjs`）；原生音频激活时跳过 blob 下载/读取，由壳直接解析 http(s)/local:/temp:/cache:/pick: 路径。原生 `MediaPlayer` 打不开媒体时引擎自动回退一次到 WebView HTMLAudio 并重试当前歌曲。保留 ExtendedExecutionSession 与 SMTC 媒体卡；播放/暂停/停止/拖动进度同时直接作用于原生播放器，下一曲/上一曲仍由 Web 队列处理。宿主能力新增 `audio`。
+- **验证**：根测试 248/248、Windows web 测试 314/314、E2E 89/89、`legacy-browser` 61/61、宽屏 24/24；真实 UWP Debug x64 验证热门搜索稳定、SMTC 状态、后台保活 `Allowed/active=true`、pause/play/next/seek 控制与 HTMLAudio 回退（原生 `MediaPlayer` 在本次自动化会话返回 `SourceNotSupported`，真机可听输出未确认）。

@@ -25,7 +25,7 @@ window.__ZYGOTE_UWP__ = {
   isDesktop: true,
   theme: "dark",              // "dark" | "light"
   capabilities: ["app", "window", "system", "device", "locale", "clipboard", "share",
-                 "notifications", "storage", "secure", "files", "http", "download", "log"]
+                 "notifications", "storage", "secure", "files", "http", "download", "audio", "log"]
 }
 window.__ZYGOTE_UWP_HOST__ = { version: 1 }
 ```
@@ -349,3 +349,33 @@ Default `User-Agent`: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537
   download with progress/cancel), http.fetch/abort with hard guard, diagnostic logging. JSON handled by the
   dependency-free `Bridge/MiniJson.cs` DOM (Newtonsoft.Json 11/12/13 all hit a `MethodAccessException` in the UWP
   runtime when `JToken.ToString` first initialised `JsonWriter`, so it was removed entirely).
+
+---
+
+## 9. Native audio (v1.0.0.13, capability `audio`)
+
+The UWP shell can own playback through `Windows.Media.Playback.MediaPlayer` so audio keeps playing in
+the background (`backgroundMediaPlayback`) and remains controllable from the system media card. The web
+player detects capability `audio`, installs an HTMLAudioElement-compatible adapter
+(`windows/web/shims/player/native-audio.mjs`) and sends:
+
+| Method | Params | Result / notes |
+| --- | --- | --- |
+| `audio.load` | `{url}` | Resolves `http(s)://`, `ms-appx:///`, `local:/temp:/cache:/pick:/music:`, absolute paths and `file:///`; sets the MediaPlayer source without auto-play. Returns `audio.getState`. |
+| `audio.play` / `audio.pause` / `audio.stop` | — | Controls the native player. `stop` clears the source and emits `state:"idle"`. |
+| `audio.seek` | `{positionMs}` | Seeks the native player (clamped to the known duration). Emits `audio.state` with `seeked:true`. |
+| `audio.configure` | `{volume?, rate?}` | Volume 0..1 and playback rate 0.25..4. |
+| `audio.getState` | — | `{state, opened, positionMs, durationMs, bufferedMs, volume, rate, error, hasSource, source}`. |
+
+Event `audio.state` (native → JS) carries `{state, positionMs, durationMs, bufferedMs, rate, volume, error, seeked?}`.
+States: `idle | opening | opened | buffering | playing | paused | ended | error`. The web engine maps them to
+`loadedmetadata / durationchange / canplay / playing / pause / waiting / ended / error / timeupdate / seeked`.
+
+- `MediaSessionHost` remains the only SMTC owner (`MediaPlayer.CommandManager.IsEnabled=false`). Media-key
+  play/pause/stop/seek are applied directly to the native player and refresh SMTC before the `media.button`
+  event is forwarded to the web queue; next/previous still go through the web player.
+- If `MediaPlayer` fails before opening a source (`SourceNotSupported`, etc.), the web engine falls back once
+  to the WebView `HTMLAudioElement` and retries the current track through the normal blob resolver
+  (`playable-url.ts`). `__ZYGOTE_NATIVE_AUDIO_ACTIVE__` is set to `false` during fallback.
+- `ExtendedExecutionSession` stays active while the state is playing/buffering/connecting; `audio.state` also
+  keeps the web player progress/SMTC timeline updated while the WebView is alive.

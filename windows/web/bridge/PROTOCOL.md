@@ -31,7 +31,7 @@ window.__ZYGOTE_UWP__ = {
   theme: 'dark',
   capabilities: ['app', 'window', 'system', 'device', 'locale', 'clipboard',
                  'share', 'notifications', 'storage', 'secure', 'files',
-                 'http', 'download', 'log']
+                 'http', 'download', 'audio', 'log']
 }
 ```
 
@@ -405,3 +405,16 @@ browser fallback:
   subscribe to `ScriptNotify` (and allow it in WebView settings where needed).
 * Build target is ES2015 (`vite.config.ts`); avoid APIs missing in EdgeHTML 15
   in new code.
+
+---
+
+## Native audio (UWP, capability `audio`)
+
+Hosts advertising `audio` expose `audio.load {url}`, `audio.play`, `audio.pause`, `audio.stop`,
+`audio.seek {positionMs}`, `audio.configure {volume?, rate?}` and `audio.getState`, and emit
+`audio.state {state, positionMs, durationMs, bufferedMs, rate, volume, error, seeked?}`. The web player
+uses `window.__ZYGOTE_CREATE_AUDIO__` (installed by `shims/native/index.ts` when the capability is present)
+to create an HTMLAudioElement-compatible adapter backed by the shell's `MediaPlayer`. While
+`window.__ZYGOTE_NATIVE_AUDIO_ACTIVE__` is true, `playable-url.ts` returns raw URLs/paths unchanged so the
+shell can resolve `http(s)`/`local:`/`temp:`/`cache:`/`pick:` sources itself. A native open failure makes
+the engine fall back once to `HTMLAudioElement` and re-enable the blob resolver.

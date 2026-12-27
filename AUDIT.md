@@ -356,3 +356,28 @@
 
 - 根测试 **248/248**；Windows web 测试 **306/306**；E2E **89/89**；`npx tsc --noEmit`、`npm run lint`、`npm run web:typecheck` 通过。
 - UWP 1.0.0.12 Debug x64 真机验证点击/宽屏/歌词；Release 全架构与 Android Release APK 重新打包（见 `windows/package/README.md`）。
+
+---
+
+## 十三、1.0.0.13：热门搜索闪烁修复与 UWP 后台播放/音频控制适配
+
+### 1. 热门搜索不停换行刷新
+
+- **根因**：EdgeHTML 没有 flex `gap`，`polyfills-legacy.ts` 用子项 `margin-left` 模拟间距，并给换行后的行首项加 `zygote-gap-line-start` 清除左边距。旧实现按“当前渲染位置”判断行首；清除行首左边距后该项可能又挤回上一行，下一轮就被取消标记，再次换行，两个布局来回切换。`MutationObserver` 监听 class 变化又触发下一轮，形成每 100–250ms 上百次 class 切换的循环（实测 600×700 与 1152×864 出现两种行布局交替）。
+- **修复**：新增 `windows/web/legacy/wrap-lines.mjs` 的 `computeWrapLineStarts(widths, gap, contentWidth)`，只根据子项宽度、间距与容器内容宽度做确定性贪心排版，输出稳定的行首集合；`refreshGapWrapLines` 不再读取会被自身修改的 `getBoundingClientRect().top`。同一组宽度/间距永远收敛到同一布局，class 只改一次。
+- **验证**：EdgeHTML 模拟（`CSSLayerBlockRule`/`ResizeObserver` 隐藏 + 去 gap 的 legacy CSS）在 320×568、360×640、393×852、500×700、600×700、800×600、1152×864、1920×1200 八个宽度下，热门搜索 20 个词条 2 秒观察窗口均为 `mutations=0`、`uniqueLineLayouts=1`（修复前 600×700 为 390 次、1152×864 为 195 次）。真实 UWP（EdgeHTML 18，1152×864 Debug x64，热门搜索开启、酷我源）19 个词条：`mutations=0`、`classToggles=0`、`uniqueLayouts=1`，行分布 `8,7,4`。
+- 单测 `windows/web/tests/wrap-lines.test.mjs` 3 项：600×700 词条宽度序列收敛到 `[3,6,9,13,17]` 行首、宽度/间距边界、隐藏子项与非法宽度。
+
+### 2. UWP 后台播放与音频控制（原生 MediaPlayer + HTMLAudio 回退）
+
+- **原生音频输出**：新增 `windows/ZygoteUwp/Bridge/NativeAudioHost.cs`，在 UWP 壳内持有 `Windows.Media.Playback.MediaPlayer`（`AudioCategory=Media`、`AutoPlay=false`、关闭 `CommandManager` 避免与 `MediaSessionHost` 的 SMTC 重复）。媒体源支持 `http(s)://`、`local:/temp:/cache:/pick:/music:`、绝对路径与 `ms-appx:///`；播放状态/位置/时长/缓冲每 250ms 通过 `audio.state` 事件回传，并保留 `MediaSource`/`MediaPlaybackItem` 强引用。
+- **桥接方法**：`audio.load {url}`、`audio.play`、`audio.pause`、`audio.stop`、`audio.seek {positionMs}`、`audio.configure {volume?, rate?}`、`audio.getState`；事件 `audio.state {state, positionMs, durationMs, bufferedMs, rate, volume, error, seeked?}`。宿主能力表新增 `audio`。
+- **Web 播放器适配**：新增 `windows/web/shims/player/native-audio.mjs`，提供与 `HTMLAudioElement` 兼容的 `src/load/play/pause/currentTime/duration/paused/ended/readyState/buffered/error/volume/playbackRate` 与媒体事件；`engine.mjs` 在宿主提供 `__ZYGOTE_CREATE_AUDIO__` 时优先使用原生音频。`playable-url.ts` 在原生音频激活时跳过 blob 下载/读取，直接把 `http(s)`/`local:/temp:/cache:/pick:` 路径交给壳解析。
+- **回退**：若原生 `MediaPlayer` 打不开媒体（例如 `SourceNotSupported`），引擎只回退一次到 WebView 的 `HTMLAudioElement`，恢复 `__ZYGOTE_NATIVE_AUDIO_ACTIVE__=false` 后通过原有 blob 解析器重试当前歌曲，避免原生音频不可用导致无法播放。
+- **后台与媒体控制**：保留 `ExtendedExecutionSession`（播放/缓冲时请求，暂停/停止时释放）；`MediaSessionHost` 的 SMTC 仍负责系统媒体卡/锁屏信息与媒体键。新增 `ApplyNativeControl`：播放/暂停/停止/拖动进度会先直接作用于原生 `MediaPlayer` 并刷新 SMTC 状态，再通过 `media.button` 通知 Web 播放器同步队列；下一曲/上一曲仍由 Web 播放器队列处理。修复 SMTC 无曲目时读取 `DisplayUpdater.MusicProperties` 抛错导致 `media.getState` 返回 `error` 的诊断噪音。
+- **真实 UWP 验证（Debug x64）**：`__ZYGOTE_NATIVE_AUDIO__` 已安装，`audio` 能力存在；SMTC 正确显示 `paused → buffering/Playing`，`background.active=true, result=Allowed`；`media.simulateButton` 的 pause/play/next/seek 均送达 Web 播放器（`buttons` 计数 1→4、`lastAction` 正确、播放器状态/曲目切换）。**限制**：本次自动化会话中 `MediaPlayer` 对所有源（含应用内 `ms-appx:///Assets/www/assets/Silence02s.mp3` 与本地真实 MP3）都返回 `SourceNotSupported`，因此真机可听音频输出与物理锁屏/最小化后台播放未能在此环境确认；已验证引擎回退到 HTMLAudio 后继续走 `files.download` 加载同一首歌，媒体控制与后台保活状态仍正常。UWP 的 `backgroundMediaPlayback` 能力与 `ExtendedExecutionSession` 均已保留。
+
+### 3. 验证汇总
+
+- 根测试 **248/248**；Windows web 测试 **314/314**（新增 `wrap-lines` 3、`native-audio` 3、`playable-url` 原生音频旁路 1、`player-engine` 原生回退 1）；E2E **89/89**；`legacy-browser.mjs` **61/61**；宽屏布局 24/24（上一轮）；`npx tsc --noEmit`、`npm run lint`、`npm run web:typecheck` 通过。
+- UWP 1.0.0.13 Release 全架构 + Debug x64、Android Release APK 重新打包（见 `windows/package/README.md`）。

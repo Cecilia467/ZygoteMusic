@@ -15,12 +15,14 @@ import IsAutoHidePlayBar from './IsAutoHidePlayBar'
 import IsAllowProgressBarSeek from './IsAllowProgressBarSeek'
 import IsAlwaysKeepStatusbarHeight from './IsAlwaysKeepStatusbarHeight'
 import SafeArea from './SafeArea'
+import ThemeStyle from './ThemeStyle'
 
 export default memo(() => {
   const t = useI18n()
   const dynamicBg = useSettingValue('theme.dynamicBg')
   return (
     <Section>
+      <ThemeStyle />
       <CheckBoxItem
         check={dynamicBg}
         label={t('setting_basic_theme_dynamic_bg')}

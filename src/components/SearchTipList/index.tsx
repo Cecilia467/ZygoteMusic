@@ -52,6 +52,8 @@ export default function SearchTipList<T>({ ref, onPressBg, ...props }: SearchTip
         transform: [{ scaleY: progress }],
         backgroundColor: theme['c-popover'],
         borderBottomColor: theme['c-border-background'],
+        borderBottomLeftRadius: theme['r-popover'],
+        borderBottomRightRadius: theme['r-popover'],
       }]}>
         <FlatList
           removeClippedSubviews

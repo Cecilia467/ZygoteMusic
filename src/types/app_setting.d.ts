@@ -97,6 +97,11 @@ declare global {
       'theme.dynamicBg': boolean
 
       /**
+       * 主题风格：通透（默认）/ Material Design 3 Expressive / MIUIx
+       */
+      'theme.style': 'translucent' | 'md3e' | 'miuix'
+
+      /**
        * 字体阴影
        */
       'theme.fontShadow': boolean

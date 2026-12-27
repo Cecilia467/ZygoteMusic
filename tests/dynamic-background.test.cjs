@@ -88,6 +88,7 @@ test('artwork removes control fills, keeps outline-only panels and dims the artw
 
 test('theme provider switches native and Uniwind colors together without remounting children', () => {
   let pic = null
+  let style = 'translucent'
   const palette = load('theme/index.ts', {})
   const { default: Provider } = load('store/Provider/ThemeProvider.tsx', {
     react: { useEffect: () => {} },
@@ -96,6 +97,7 @@ test('theme provider switches native and Uniwind colors together without remount
     '@/theme': palette,
     '../theme/state': { ThemeContext: { Provider: 'ThemeContext' } },
     '../common/hook': { useBgPic: () => pic },
+    '../setting/hook': { useSettingValue: () => style },
   })
   const children = {}
   const render = () => {
@@ -103,7 +105,7 @@ test('theme provider switches native and Uniwind colors together without remount
     const scope = root.props.children
     assert.equal(scope.props.children, children)
     assert.equal(scope.key, null)
-    const expected = pic ? palette.artworkColors : palette.colors
+    const expected = palette.getThemePalette(style, Boolean(pic))
     assert.equal(root.props.value, expected)
     assert.deepEqual(scope.props.variables, palette.cssVariables(expected))
     return scope.props.variables
@@ -112,6 +114,14 @@ test('theme provider switches native and Uniwind colors together without remount
   pic = 'one.jpg'
   const artwork = render()
   pic = 'two.jpg'
+  assert.equal(render(), artwork)
+  style = 'md3e'
+  const md3eArtwork = render()
+  assert.equal(md3eArtwork['--c-primary'], '#D0BCFF')
+  style = 'miuix'
+  const miuixArtwork = render()
+  assert.equal(miuixArtwork['--c-primary'], '#1F6FEB')
+  style = 'translucent'
   assert.equal(render(), artwork)
   pic = null
   assert.equal(render(), fallback)
@@ -219,21 +229,28 @@ test('wallpaper pauses on covered pages and open overlays, then resumes the paus
 })
 
 test('secondary actions are unframed while primary actions, selected tabs and explicit outlines keep borders', () => {
+  const palette = load('theme/index.ts', {})
+  const md3e = palette.getThemePalette('md3e', false)
   const { Button } = load('components/ui/button.tsx', {
     'react/jsx-runtime': require('react/jsx-runtime'),
     'class-variance-authority': require('class-variance-authority'),
     'react-native': { Pressable: 'Pressable' },
     './text': { TextContext: { Provider: 'Provider' } },
     './utils': load('components/ui/utils.ts', { clsx: require('clsx'), 'tailwind-merge': require('tailwind-merge') }),
+    '@/store/theme/hook': { useTheme: () => md3e },
   })
   const button = (variant, size) => Button({ variant, size }).props.children.props
   const action = button('ghost', 'icon')
   assert.doesNotMatch(action.className, /\bborder\b|\bbg-/)
-  assert.equal(action.style({ pressed: true })[1].opacity, 0.72)
+  assert.equal(action.style({ pressed: true }).at(-1).opacity, 0.72)
   for (const size of ['sm', 'compact', 'default', null]) {
     assert.doesNotMatch(button('ghost', size).className, /\bborder\b|\bbg-/)
   }
   assert.match(button('secondary', 'default').className, /border-secondary-line/)
   assert.match(button('default', 'icon').className, /border-primary-line/)
   assert.match(button('outline', 'icon').className, /border-border/)
+  // MD3E 的胶囊圆角通过主题令牌注入原生样式，ghost/plain 仍保持无框。
+  assert.equal(button('default', 'icon').style({ pressed: false })[0].borderRadius, md3e['r-control'])
+  assert.equal(button('ghost', 'icon').style({ pressed: false })[0].borderRadius, md3e['r-control'])
+  assert.equal(button('plain', null).style({ pressed: false })[0].borderRadius, undefined)
 })

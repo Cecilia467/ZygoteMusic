@@ -46,7 +46,10 @@ export function Input({ ref, variant, className, style, size, clearBtn, clearBut
       className={cn('min-w-0 shrink px-2 py-1 text-sm leading-5 text-foreground',
         !props.multiline && 'h-10', variant !== 'inline' && 'border border-border bg-input focus:border-foreground',
         clearBtn && 'flex-1', props.editable === false && 'opacity-50', className)}
-      style={[{ fontFamily, ...(size != null && { fontSize: setSpText(size) }) }, style]}
+      style={[
+        { fontFamily, borderRadius: variant !== 'inline' ? theme['r-control'] : undefined, ...(size != null && { fontSize: setSpText(size) }) },
+        style,
+      ]}
     />
   )
   if (!clearBtn) return field

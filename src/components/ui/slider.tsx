@@ -28,9 +28,9 @@ export const Slider = memo(({ style, minimumValue, onValueChange, ...props }: Sl
       {...props}
       style={[{ flex: 1, height: 40 }, style]}
       minimumValue={minimumValue}
-      minimumTrackTintColor={theme['c-font']}
+      minimumTrackTintColor={theme['c-primary-border']}
       maximumTrackTintColor={theme['c-track']}
-      thumbTintColor={theme['c-font']}
+      thumbTintColor={theme['c-primary-border']}
       onValueChange={handleValueChange}
     />
   )

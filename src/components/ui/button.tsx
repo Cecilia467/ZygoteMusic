@@ -2,6 +2,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { Pressable } from 'react-native'
 import { Text, TextContext } from './text'
 import { cn } from './utils'
+import { useTheme } from '@/store/theme/hook'
 
 const buttonVariants = cva('group shrink-0', {
   variants: {
@@ -29,6 +30,7 @@ export type ButtonProps = React.ComponentPropsWithRef<typeof Pressable> & Varian
 
 export function Button({ variant = 'default', size = variant === 'plain' ? null : 'default', className, style, children, ...props }: ButtonProps) {
   const plain = variant === 'plain'
+  const theme = useTheme()
   return (
     <TextContext.Provider value={plain ? 'body' : variant === 'default' ? 'primary' : 'button'}>
       <Pressable
@@ -39,7 +41,11 @@ export function Button({ variant = 'default', size = variant === 'plain' ? null 
           buttonVariants({ variant, size }),
           className,
         )}
-        style={state => [typeof style === 'function' ? style(state) : style, props.disabled ? { opacity: 0.45 } : state.pressed && { opacity: 0.72 }]}
+        style={state => [
+          { borderRadius: plain ? undefined : theme['r-control'] },
+          typeof style === 'function' ? style(state) : style,
+          props.disabled ? { opacity: 0.45 } : state.pressed && { opacity: 0.72 },
+        ]}
       >
         {typeof children === 'string' || typeof children === 'number'
           ? <Text className="shrink text-center">{children}</Text>

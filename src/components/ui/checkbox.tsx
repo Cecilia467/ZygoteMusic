@@ -44,7 +44,7 @@ export function CheckBox({ check, label, children, onChange, disabled, need, siz
         <View>
           <Icon name="checkbox-blank-outline" size={18 * size} color={theme['c-border-background']} />
           <Animated.View style={{ position: 'absolute', transform: [{ scale }] }}>
-            <Icon name="checkbox-marked" size={18 * size} />
+            <Icon name="checkbox-marked" size={18 * size} color={theme['c-primary-border']} />
           </Animated.View>
         </View>
         <View className="shrink pr-1" style={{ marginRight: scaleSizeW(marginRight) }}>

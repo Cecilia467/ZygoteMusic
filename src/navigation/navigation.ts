@@ -7,10 +7,13 @@ import {
   COMMENT_SCREEN,
 } from './screenNames'
 
-import { colors } from '@/theme'
+import { getThemePageColor } from '@/theme'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
+import settingState from '@/store/setting/state'
+
+const getComponentBackgroundColor = () => getThemePageColor(settingState.setting['theme.style'])
 
 export async function pushHomeScreen() {
   return Navigation.setRoot({
@@ -36,7 +39,7 @@ export async function pushHomeScreen() {
                 backgroundColor: 'transparent',
               },
               layout: {
-                componentBackgroundColor: colors['c-content-background'],
+                componentBackgroundColor: getComponentBackgroundColor(),
               },
             },
           },
@@ -113,7 +116,7 @@ export function pushSonglistDetailScreen(componentId: string, info: ListInfoItem
             backgroundColor: 'transparent',
           },
           layout: {
-            componentBackgroundColor: colors['c-content-background'],
+            componentBackgroundColor: getComponentBackgroundColor(),
           },
           animations: {
             push: {
@@ -188,7 +191,7 @@ export function pushCommentScreen(componentId: string) {
             backgroundColor: 'transparent',
           },
           layout: {
-            componentBackgroundColor: colors['c-content-background'],
+            componentBackgroundColor: getComponentBackgroundColor(),
           },
           animations: {
             push: {

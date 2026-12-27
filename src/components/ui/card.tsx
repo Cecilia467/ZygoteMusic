@@ -1,20 +1,24 @@
 import { Text, TextContext } from '@/components/ui/text'
 import { cn } from '@/components/ui/utils'
 import { View } from 'react-native'
+import { useTheme } from '@/store/theme/hook'
 
 function Card({
   className,
   floating,
+  style,
   ...props
 }: React.ComponentProps<typeof View> & { floating?: boolean }) {
+  const theme = useTheme()
   return (
     <TextContext.Provider value="body">
       <View
         className={cn(
-          'flex-col border border-border',
+          'flex-col overflow-hidden border border-border',
           floating ? 'shrink bg-popover' : 'gap-6 bg-card py-4',
           className,
         )}
+        style={[{ borderRadius: floating ? theme['r-popover'] : theme['r-card'] }, style]}
         {...props}
       />
     </TextContext.Provider>

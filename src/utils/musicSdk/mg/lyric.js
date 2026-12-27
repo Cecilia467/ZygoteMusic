@@ -74,7 +74,6 @@ const mrcTools = {
           return lrcInfo
         })
       }),
-      cancelHttp() {},
     }
   },
 }

@@ -155,7 +155,8 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
     },
     onPanResponderRelease: (_, gesture) => {
       const dx = drawerPosition == 'left' ? gesture.dx : -gesture.dx
-      if (dx > drawerWidth * 0.35 || gesture.vx > 0.3) openDrawer()
+      const vx = drawerPosition == 'left' ? gesture.vx : -gesture.vx
+      if (dx > drawerWidth * 0.35 || vx > 0.3) openDrawer()
       else closeDrawer()
     },
     onPanResponderTerminate: () => { closeDrawer() },
@@ -171,11 +172,11 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
     },
     onPanResponderMove: (_, gesture) => {
       const dx = drawerPosition == 'left' ? gesture.dx : -gesture.dx
-      animatedValue.setValue(drawerWidth ? Math.max(0, Math.min(1, 1 - dx / drawerWidth)) : 1)
+      animatedValue.setValue(drawerWidth ? Math.max(0, Math.min(1, 1 + dx / drawerWidth)) : 1)
     },
     onPanResponderRelease: (_, gesture) => {
       const dx = drawerPosition == 'left' ? gesture.dx : -gesture.dx
-      if (drawerWidth && 1 - dx / drawerWidth < 0.65) closeDrawer()
+      if (drawerWidth && 1 + dx / drawerWidth < 0.65) closeDrawer()
       else openDrawer()
     },
     onPanResponderTerminate: () => { openDrawer() },
@@ -205,13 +206,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
         {children}
       </View>
       <View style={styles.overlay} pointerEvents={isOpen ? 'auto' : 'none'}>
-        {/*
-          Only mount the pressable backdrop while the drawer is actually open.
-          On web/UWP a child with `pointer-events: auto` stays hittable even when
-          its parent has `pointer-events: none`, so a permanently mounted
-          Backdrop used to swallow every click on the page below (audit: playlist
-          rows could not be opened with a real mouse/touch).
-        */}
+        {/* Keep the backdrop pressable only while open so it cannot swallow page touches. */}
         <Backdrop drawer opacity={animatedValue} onDismiss={isOpen ? closeDrawer : undefined} />
         <Animated.View
           {...panelPan.panHandlers}

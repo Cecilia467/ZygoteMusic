@@ -17,7 +17,7 @@ const MIN_VALUE = 60
 const MAX_VALUE = 200
 
 export default () => {
-  const playbackRate = Math.trunc(useSettingValue('player.playbackRate') * 100)
+  const playbackRate = Math.round(useSettingValue('player.playbackRate') * 100)
   const [sliderSize, setSliderSize] = useState(playbackRate)
   const [isSliding, setSliding] = useState(false)
   const t = useI18n()

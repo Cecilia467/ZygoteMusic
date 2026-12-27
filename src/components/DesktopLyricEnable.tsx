@@ -13,10 +13,9 @@ export interface DesktopLyricEnableType {
   setEnabled: (enabled: boolean) => void
 }
 
-export default forwardRef<DesktopLyricEnableType, {}>((props, ref) => {
+export default forwardRef<DesktopLyricEnableType, {}>((_, ref) => {
   const t = useI18n()
   const [visible, setVisible] = useState(false)
-  // const setIsShowDesktopLyric = useDispatch('common', 'setIsShowDesktopLyric')
   const confirmAlertRef = useRef<ConfirmAlertType>(null)
   // 已发起开启请求但尚未成功（通常是缺少悬浮窗权限，等待用户从系统授权页返回后重试）
   const pendingEnableRef = useRef(false)

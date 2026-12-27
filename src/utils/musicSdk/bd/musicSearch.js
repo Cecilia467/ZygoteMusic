@@ -1,9 +1,5 @@
-// import '../../polyfill/array.find'
-
 import { httpFetch } from '../../request'
 import { formatPlayTime } from '../../index'
-// import { debug } from '../../utils/env'
-// import { formatSinger } from './util'
 
 export default {
   limit: 30,
@@ -43,8 +39,6 @@ export default {
           size,
         }
       }
-      // types.reverse()
-
       list.push({
         singer: item.author.replace(',', '、'),
         name: item.title,
@@ -68,9 +62,7 @@ export default {
 
     return this.musicSearch(str, page, limit).then(result => {
       if (!result || result.error_code !== 22000) return this.search(str, page, limit, retryNum)
-      let list = this.handleResult(result.result.song_info.song_list)
-
-      if (list == null) return this.search(str, page, limit, retryNum)
+      const list = this.handleResult(result.result.song_info.song_list)
 
       this.total = result.result.song_info.total
       this.page = page

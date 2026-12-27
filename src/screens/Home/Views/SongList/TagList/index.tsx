@@ -12,7 +12,6 @@ export default ({ source, activeTagId, pinned = false }: {
 } = {}) => {
   const [visible, setVisible] = useState(pinned)
   const listRef = useRef<ListType>(null)
-  // const [info, setInfo] = useState({ souce: 'kw', activeId: '' })
 
 
   useEffect(() => {

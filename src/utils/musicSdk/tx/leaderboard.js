@@ -64,7 +64,6 @@ export default {
     },
   ],
   listDetailRequest(id, period, limit) {
-    // console.log(id, period, limit)
     return httpFetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
       method: 'post',
       headers: {
@@ -95,18 +94,11 @@ export default {
   },
   periods: {},
   periodUrl: 'https://c.y.qq.com/node/pc/wk_v15/top.html',
-  _requestBoardsObj: null,
-  getBoardsData() {
-    if (this._requestBoardsObj) this._requestBoardsObj.cancelHttp()
-    this._requestBoardsObj = httpFetch('https://c.y.qq.com/v8/fcg-bin/fcg_myqq_toplist.fcg?g_tk=1928093487&inCharset=utf-8&outCharset=utf-8&notice=0&format=json&uin=0&needNewCode=1&platform=h5')
-    return this._requestBoardsObj.promise
-  },
   getData(url) {
     const requestDataObj = httpFetch(url)
     return requestDataObj.promise
   },
   filterData(rawList) {
-    // console.log(rawList)
     return rawList.map(item => {
       let types = []
       let _types = {}
@@ -138,7 +130,6 @@ export default {
           size,
         }
       }
-      // types.reverse()
       return {
         singer: formatSingerName(item.singer, 'name'),
         name: item.title,
@@ -178,43 +169,7 @@ export default {
       return info && info.period
     })
   },
-  filterBoardsData(rawList) {
-    // console.log(rawList)
-    let list = []
-    for (const board of rawList) {
-      // 排除 MV榜
-      if (board.id == 201) continue
-
-      if (board.topTitle.startsWith('巅峰榜·')) {
-        board.topTitle = board.topTitle.substring(4, board.topTitle.length)
-      }
-      if (!board.topTitle.endsWith('榜')) board.topTitle += '榜'
-      list.push({
-        id: 'tx__' + board.id,
-        name: board.topTitle,
-        bangid: String(board.id),
-      })
-    }
-    return list
-  },
-  async getBoards(retryNum = 0) {
-    // if (++retryNum > 3) return Promise.reject(new Error('try max num'))
-    // let response
-    // try {
-    //   response = await this.getBoardsData()
-    // } catch (error) {
-    //   return this.getBoards(retryNum)
-    // }
-    // // console.log(response.body)
-    // if (response.statusCode !== 200 || response.body.code !== 0) return this.getBoards(retryNum)
-    // const list = this.filterBoardsData(response.body.data.topList)
-    // console.log(list)
-    // console.log(JSON.stringify(list))
-    // this.list = list
-    // return {
-    //   list,
-    //   source: 'tx',
-    // }
+  async getBoards() {
     this.list = boardList
     return {
       list: boardList,

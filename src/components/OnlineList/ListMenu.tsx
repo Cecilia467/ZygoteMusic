@@ -10,11 +10,6 @@ export interface SelectInfo {
   index: number
   single: boolean
 }
-const initSelectInfo = {}
-
-const hasUrlCache = async(musicInfo: LX.Music.MusicInfo) => {
-  return hasMusicUrlByMusic(musicInfo)
-}
 export interface ListMenuProps {
   onPlay: (selectInfo: SelectInfo) => void
   onPlayLater: (selectInfo: SelectInfo) => void
@@ -37,7 +32,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
   const t = useI18n()
   const [visible, setVisible] = useState(false)
   const menuRef = useRef<MenuType>(null)
-  const selectInfoRef = useRef<SelectInfo>(initSelectInfo as SelectInfo)
+  const selectInfoRef = useRef<SelectInfo | null>(null)
   const [menus, setMenus] = useState<Menus>([])
 
   useImperativeHandle(ref, () => ({
@@ -67,12 +62,14 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
       { action: 'dislike', label: t('dislike'), disabled: hasDislike(musicInfo) },
     ]
     setMenus(menu)
-    void hasUrlCache(musicInfo).then((_has_url_cache) => {
+    void hasMusicUrlByMusic(musicInfo).then((_has_url_cache) => {
+      // 菜单可能已切换到另一首歌，过期结果不能覆盖当前菜单状态
+      if (selectInfoRef.current?.musicInfo !== musicInfo) return
       let isUpdated = false
       if (has_url_cache != _has_url_cache) {
         has_url_cache = _has_url_cache
         menu[menu.findIndex(m => m.action == 'removeCache')].disabled = !has_url_cache
-        isUpdated ||= true
+        isUpdated = true
       }
 
       if (isUpdated) setMenus([...menu])
@@ -81,6 +78,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
 
   const handleMenuPress = ({ action }: typeof menus[number]) => {
     const selectInfo = selectInfoRef.current
+    if (!selectInfo) return
     switch (action) {
       case 'play':
         props.onPlay(selectInfo)
@@ -99,7 +97,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
         break
       case 'musicSourceDetail':
         props.onMusicSourceDetail(selectInfo)
-        // setVIsibleMusicPosition(true)
         break
       case 'removeCache':
         props.onRemoveCache(selectInfo)

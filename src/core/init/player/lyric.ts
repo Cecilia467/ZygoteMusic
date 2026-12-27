@@ -46,7 +46,7 @@ export default async(setting: LX.AppSetting) => {
       'desktopLyric.position.y': position.y,
     })
   })
-  onLyricLinePlay(({ text, extendedLyrics }) => {
+  onLyricLinePlay(({ text }) => {
     if (!text && !playerState.isPlay) {
       void updateRemoteLyric()
     } else {

@@ -14,11 +14,8 @@ import settingState from '@/store/setting/state'
 const MAX_MIN = 1440
 const rxp = /([1-9]\d*)/
 const formatTime = (time: number) => {
-  // let d = parseInt(time / 86400)
-  // d = d ? d.toString() + ':' : ''
-  // time = time % 86400
-  let h = Math.trunc(time / 3600)
-  let hStr = h ? h.toString() + ':' : ''
+  const h = Math.trunc(time / 3600)
+  const hStr = h ? h.toString() + ':' : ''
   time = time % 3600
   const m = Math.trunc(time / 60).toString().padStart(2, '0')
   const s = Math.trunc(time % 60).toString().padStart(2, '0')
@@ -49,7 +46,7 @@ interface TimeInputType {
   getText: () => string
   focus: () => void
 }
-const TimeInput = forwardRef<TimeInputType, {}>((props, ref) => {
+const TimeInput = forwardRef<TimeInputType, {}>((_, ref) => {
   const [text, setText] = useState('')
   const inputRef = useRef<InputType>(null)
   const t = useI18n()
@@ -102,29 +99,28 @@ export const useTimeInfo = () => {
   const t = useI18n()
 
   useEffect(() => {
-    let active: boolean | null = null
     const remove = onTimeUpdate((time, isPlayedStop) => {
-      if (time < 0) {
-        if (active) {
-          setExitTimeInfo({
+      // 计时结束时会连续回调 (time=-1, isPlayedStop=false) 与 (time=-1, isPlayedStop=true)，
+      // 等待播放结束期间 isPlayedStop 也会变化，因此必须按字段比较而不是只跟踪 active 变化。
+      const next = time < 0
+        ? {
             cancelText: isPlayedStop ? t('timeout_exit_btn_wait_cancel') : '',
             confirmText: '',
             isPlayedStop,
             active: false,
-          })
-          active = false
-        }
-      } else {
-        if (active !== true) {
-          setExitTimeInfo({
+          }
+        : {
             cancelText: t('timeout_exit_btn_cancel'),
             confirmText: t('timeout_exit_btn_update'),
             isPlayedStop,
             active: true,
-          })
-          active = true
-        }
-      }
+          }
+      setExitTimeInfo(prev => (
+        prev.active === next.active &&
+        prev.isPlayedStop === next.isPlayedStop &&
+        prev.cancelText === next.cancelText &&
+        prev.confirmText === next.confirmText
+      ) ? prev : next)
     })
 
     return () => {
@@ -152,9 +148,6 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
     alertRef.current?.setVisible(true)
     requestAnimationFrame(() => {
       if (settingState.setting['player.timeoutExit']) timeInputRef.current?.setText(settingState.setting['player.timeoutExit'])
-      //   setTimeout(() => {
-      //     timeInputRef.current?.focus()
-      //   }, 300)
     })
   }
   useImperativeHandle(ref, () => ({
@@ -180,12 +173,11 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
   }
   const handleConfirm = () => {
     let timeStr = timeInputRef.current?.getText() ?? ''
-    if (rxp.test(timeStr)) {
-      // if (timeStr != RegExp.$1) toast(t('input_error'))
-      timeStr = RegExp.$1
+    const matched = rxp.exec(timeStr)
+    if (matched) {
+      timeStr = matched[1]
       if (parseInt(timeStr) > MAX_MIN) {
         toast(t('timeout_exit_tip_max', { num: MAX_MIN }))
-        // timeStr = timeStr.substring(0, timeStr.length - 1)
         return
       }
     } else {
@@ -245,4 +237,3 @@ const styles = createStyle({
     marginLeft: 8,
   },
 })
-

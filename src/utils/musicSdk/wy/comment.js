@@ -124,12 +124,12 @@ export default {
 
     const cursorInfo = cursorTools.getCursor(songmid, page, limit)
 
-    const _requestObj = httpFetch('https://music.163.com/weapi/comment/resource/comments/get', {
+    this._requestObj = httpFetch('https://music.163.com/weapi/comment/resource/comments/get', {
       method: 'post',
       headers: {
         'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
         origin: 'https://music.163.com',
-        Refere: 'http://music.163.com/',
+        Referer: 'http://music.163.com/',
       },
       form: weapi({
         cursor: cursorInfo.cursor,
@@ -141,8 +141,7 @@ export default {
         threadId: id,
       }),
     })
-    const { body, statusCode } = await _requestObj.promise
-    // console.log(body)
+    const { body, statusCode } = await this._requestObj.promise
     if (statusCode != 200 || body.code !== 200) throw new Error('获取评论失败')
     cursorTools.setCursor(songmid, body.data.cursor, cursorInfo.orderType, cursorInfo.offset, page)
     return { source: 'wy', comments: this.filterComment(body.data.comments), total: body.data.totalCount, page, limit, maxPage: Math.ceil(body.data.totalCount / limit) || 1 }
@@ -152,12 +151,12 @@ export default {
 
     const id = 'R_SO_4_' + songmid
 
-    const _requestObj2 = httpFetch(`https://music.163.com/weapi/v1/resource/hotcomments/${id}`, {
+    this._requestObj2 = httpFetch(`https://music.163.com/weapi/v1/resource/hotcomments/${id}`, {
       method: 'post',
       headers: {
         'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
         origin: 'https://music.163.com',
-        Refere: 'http://music.163.com/',
+        Referer: 'http://music.163.com/',
       },
       form: weapi({
         rid: id,
@@ -166,7 +165,7 @@ export default {
         beforeTime: Date.now().toString(),
       }),
     })
-    const { body, statusCode } = await _requestObj2.promise
+    const { body, statusCode } = await this._requestObj2.promise
     if (statusCode != 200 || body.code !== 200) throw new Error('获取热门评论失败')
     const total = body.total ?? 0
     return { source: 'wy', comments: this.filterComment(body.hotComments), total, page, limit, maxPage: Math.ceil(total / limit) || 1 }

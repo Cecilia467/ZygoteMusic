@@ -1,5 +1,3 @@
-// import needle from 'needle'
-// import progress from 'request-progress'
 import BackgroundTimer from 'react-native-background-timer'
 import { requestMsg } from './message'
 import { bHh } from './musicSdk/options'
@@ -8,8 +6,6 @@ import { deflateRaw } from 'pako'
 const defaultHeaders = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
 }
-// var proxyUrl = "http://" + user + ":" + password + "@" + host + ":" + port;
-// var proxiedRequest = request.defaults({'proxy': proxyUrl});
 
 
 /**
@@ -55,7 +51,6 @@ export const httpGet = (url, options, callback) => {
   requestObj.request.then(resp => {
     callback(null, resp, resp.body)
   }).catch(err => {
-    // debugRequest && console.log(JSON.stringify(err))
     callback(err, null, null)
   })
 
@@ -64,35 +59,7 @@ export const httpGet = (url, options, callback) => {
   }
 }
 
-/*
-const fetchWithTimeout = (resource, options) => {
-  const { timeout = 8000 } = options
-
-  const controller = new global.AbortController()
-  const id = BackgroundTimer.setTimeout(() => controller.abort(), timeout)
-
-  return {
-    request: global.fetch(resource, {
-      ...options,
-      signal: controller.signal,
-    }).then(response => {
-      BackgroundTimer.clearTimeout(id)
-      return response
-    }),
-    abort() {
-      controller.abort()
-    },
-  }
-} */
-
-
-const handleDeflateRaw = data => new Promise((resolve, reject) => {
-  resolve(Buffer.from(deflateRaw(data)))
-  // deflateRaw(data, (err, buf) => {
-  //   if (err) return reject(err)
-  //   resolve(buf)
-  // })
-})
+const handleDeflateRaw = async data => Buffer.from(deflateRaw(data))
 
 const regx = /(?:\d\w)+/g
 
@@ -103,7 +70,6 @@ const handleRequestData = async(url, {
   cache = 'no-store',
   ...options
 }) => {
-  // console.log(url, options)
   headers = Object.assign({
     Accept: 'application/json',
   }, headers)
@@ -121,12 +87,6 @@ const handleRequestData = async(url, {
       delete options.form
     } else if (options.formData) {
       headers['Content-Type'] = 'multipart/form-data'
-      const formBody = []
-      for (let [key, value] of Object.entries(options.form)) {
-        let encodedKey = encodeURIComponent(key)
-        let encodedValue = encodeURIComponent(value)
-        formBody.push(`${encodedKey}=${encodedValue}`)
-      }
       options.body = options.formData
       delete options.formData
     } else {
@@ -181,7 +141,6 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
         ...options,
         signal: controller.signal,
       }).then(resp => (options.binary ? resp.blob() : resp.text()).then(text => {
-        // console.log(options, headers, text)
         return {
           headers: resp.headers.map,
           body: text,
@@ -202,13 +161,10 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
           } catch {}
           return resp
         }
-      }).catch(err => {
-        // console.log(err, err.code, err.message)
-        return Promise.reject(err)
-      }).finally(() => {
-        if (id == null) return
-        BackgroundTimer.clearTimeout(id)
       })
+    }).finally(() => {
+      if (id == null) return
+      BackgroundTimer.clearTimeout(id)
     }),
     abort() {
       controller.abort()

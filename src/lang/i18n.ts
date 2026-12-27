@@ -32,16 +32,17 @@ const hookTools = {
     this.hooks.push(hook)
   },
   remove(hook: Hook) {
-    this.hooks.splice(this.hooks.indexOf(hook), 1)
+    const index = this.hooks.indexOf(hook)
+    if (index < 0) return
+    this.hooks.splice(index, 1)
   },
   update(locale: Parameters<Hook>[0]) {
-    for (const hook of this.hooks) hook(locale)
+    for (const hook of [...this.hooks]) hook(locale)
   },
 }
 
 const useI18n = () => {
   const [locale, updateLocale] = useState(i18n?.locale ?? 'en_us')
-  // console.log('hook run')
   useEffect(() => {
     const hook: Hook = (locale) => {
       updateLocale(locale)
@@ -75,10 +76,9 @@ const createI18n = (_locale: Langs = locale): I18n => {
       hookTools.update(_locale)
     },
     fillMessage(message: string, vals: TranslateValues): string {
-      for (const [key, val] of Object.entries(vals)) {
-        message = message.replace(new RegExp('{' + key + '}', 'g'), String(val))
-      }
-      return message
+      return message.replace(/\{([A-Za-z0-9_]+)\}/g, (match, key: string) => {
+        return Object.prototype.hasOwnProperty.call(vals, key) ? String(vals[key]) : match
+      })
     },
     getMessage(key: keyof Message, val?: TranslateValues): string {
       let targetMessage = this.message[key] ?? this.messages[this.fallbackLocale][key] ?? ''

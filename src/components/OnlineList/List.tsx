@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import { FlatList, Platform, type FlatListProps } from 'react-native'
 
-// import { useMusicList } from '@/store/list/hook'
 import ListItem from './ListItem'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { scaleSizeH } from '@/utils/pixelRatio'
@@ -59,9 +58,10 @@ const List = forwardRef<ListType, ListProps>(({
   ListEmptyComponent,
   rowType,
 }, ref) => {
-  // const t = useI18n()
-  const flatListRef = useRef<FlatList>(null)
   const [currentList, setList] = useState<LX.Music.MusicInfoOnline[]>([])
+  // 行组件被 memo 缓存，分页追加后旧行仍持有旧的 onPress 闭包，
+  // 因此选择/播放逻辑统一从 ref 读取最新列表，避免区间选择漏掉新追加的歌曲。
+  const currentListRef = useRef<LX.Music.MusicInfoOnline[]>([])
   const [showSource, setShowSource] = useState(false)
   const isMultiSelectModeRef = useRef(false)
   const selectModeRef = useRef<SelectMode>('single')
@@ -77,11 +77,10 @@ const List = forwardRef<ListType, ListProps>(({
   const rowInfo = useRef(getRowInfo(rowType))
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
-  // const currentListIdRef = useRef('')
-  // console.log('render music list')
 
   useImperativeHandle(ref, () => ({
     setList(list, isAppend, showSource) {
+      currentListRef.current = list
       setList(list)
       setShowSource(showSource)
       if (!isAppend && selectedListRef.current.length) setSelectedList(selectedListRef.current = [])
@@ -99,7 +98,7 @@ const List = forwardRef<ListType, ListProps>(({
     selectAll(isAll) {
       let list: LX.Music.MusicInfoOnline[]
       if (isAll) {
-        list = [...currentList]
+        list = [...currentListRef.current]
       } else {
         list = []
       }
@@ -120,12 +119,14 @@ const List = forwardRef<ListType, ListProps>(({
 
 
   const handleUpdateSelectedList = (newList: LX.Music.MusicInfoOnline[]) => {
-    if (selectedListRef.current.length && newList.length == currentList.length) onSelectAll(true)
-    else if (selectedListRef.current.length == currentList.length) onSelectAll(false)
+    const list = currentListRef.current
+    if (selectedListRef.current.length && newList.length == list.length) onSelectAll(true)
+    else if (selectedListRef.current.length == list.length) onSelectAll(false)
     selectedListRef.current = newList
     setSelectedList(newList)
   }
   const handleSelect = (item: LX.Music.MusicInfoOnline, pressIndex: number) => {
+    const list = currentListRef.current
     let newList: LX.Music.MusicInfoOnline[]
     if (selectModeRef.current == 'single') {
       prevSelectIndexRef.current = pressIndex
@@ -143,9 +144,9 @@ const List = forwardRef<ListType, ListProps>(({
         if (prevIndex == currentIndex) {
           newList = []
         } else if (currentIndex > prevIndex) {
-          newList = currentList.slice(prevIndex, currentIndex + 1)
+          newList = list.slice(prevIndex, currentIndex + 1)
         } else {
-          newList = currentList.slice(currentIndex, prevIndex + 1)
+          newList = list.slice(currentIndex, prevIndex + 1)
           newList.reverse()
         }
       } else {
@@ -165,8 +166,8 @@ const List = forwardRef<ListType, ListProps>(({
         if (settingState.setting['list.isClickPlayList'] && onPlayList != null) {
           onPlayList(index)
         } else {
-          // console.log(currentList[index])
-          handlePlay(currentList[index], { resetTrialList: resetTrialListOnPlay })
+          const musicInfo = currentListRef.current[index]
+          if (musicInfo) handlePlay(musicInfo, { resetTrialList: resetTrialListOnPlay })
         }
       }
     })
@@ -216,7 +217,6 @@ const List = forwardRef<ListType, ListProps>(({
   return (
     <ArtworkVisibility.Provider value={artworkVisibility}>
       <FlatList
-        ref={flatListRef}
         className="flex-1"
         data={currentList}
         numColumns={rowInfo.current.rowNum ?? 1}

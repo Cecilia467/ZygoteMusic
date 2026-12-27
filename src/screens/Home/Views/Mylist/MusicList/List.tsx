@@ -8,7 +8,6 @@ import { FlatList, Platform, type NativeScrollEvent, type NativeSyntheticEvent, 
 import listState from '@/store/list/state'
 import playerState from '@/store/player/state'
 import { getListPosition, getListPrevSelectId, saveListPosition } from '@/utils/data'
-// import { useMusicList } from '@/store/list/hook'
 import { getListMusics, setActiveList } from '@/core/list'
 import ListItem from './ListItem'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
@@ -50,7 +49,6 @@ const usePlayIndex = () => {
 
 
 const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, onSelectAll }, ref) => {
-  // const t = useI18n()
   const flatListRef = useRef<FlatList>(null)
   const [currentList, setList] = useState<LX.List.ListMusics>([])
   const listFirstScrollRef = useRef(false)
@@ -67,7 +65,6 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   const rowInfo = useRef(getRowInfo())
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
-  // console.log('render music list')
 
   useImperativeHandle(ref, () => ({
     setIsMultiSelectMode(isMultiSelectMode) {
@@ -323,9 +320,6 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
 })
 
 const styles = createStyle({
-  container: {
-    flex: 1,
-  },
   list: {
     flexGrow: 1,
     flexShrink: 1,

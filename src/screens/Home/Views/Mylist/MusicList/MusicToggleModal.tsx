@@ -214,6 +214,7 @@ const Modal = forwardRef<ModalType, {}>((props, ref) => {
   const dialogRef = useRef<DialogType>(null)
   const isUnmountedRef = useUnmounted()
   const [toggleSource, setToggleSource] = useState<LX.Music.MusicInfoOnline | null>(null)
+  const requestIdRef = useRef(0)
 
   const handlePlay = useCallback((musicInfo: LX.Music.MusicInfoOnline) => {
     setToggleSource(musicInfo)
@@ -223,13 +224,14 @@ const Modal = forwardRef<ModalType, {}>((props, ref) => {
   }, [])
 
   const loadData = useCallback((selectInfo: SelectInfo = infoRef.current) => {
+    const requestId = ++requestIdRef.current
     setSourceInfo({ sourceInfo: [], lists: {}, loading: true, error: false })
     searchMusic({
       name: selectInfo.musicInfo.name,
       singer: selectInfo.musicInfo.singer,
       source: '',
     }).then((result: Array<{ source: LX.OnlineSource, list: LX.Music.MusicInfoOnline[] }>) => {
-      if (isUnmountedRef.current) return
+      if (isUnmountedRef.current || requestId !== requestIdRef.current) return
       const tags: LX.OnlineSource[] = []
       const lists: Partial<Record<LX.OnlineSource, LX.Music.MusicInfoOnline[]>> = {}
       for (const s of result) {
@@ -239,14 +241,15 @@ const Modal = forwardRef<ModalType, {}>((props, ref) => {
       setSourceInfo({ sourceInfo: tags, lists, loading: false, error: false })
       if (tags.length) setSource(tags[0])
     }).catch(() => {
-      if (isUnmountedRef.current) return
-      setSourceInfo({ ...sourceInfo, error: true })
+      if (isUnmountedRef.current || requestId !== requestIdRef.current) return
+      setSourceInfo({ sourceInfo: [], lists: {}, loading: false, error: true })
     })
-  }, [isUnmountedRef, sourceInfo])
+  }, [isUnmountedRef])
   useImperativeHandle(ref, () => ({
     show(info) {
       infoRef.current = info
       setSource('')
+      setToggleSource(null)
       loadData(info)
       requestAnimationFrame(() => {
         dialogRef.current?.setVisible(true)
@@ -326,8 +329,6 @@ const styles = createStyle({
   tabContainer: {
     flexGrow: 0,
     flexShrink: 0,
-    // paddingLeft: 5,
-    // paddingRight: 5,
     paddingVertical: 6,
   },
   list: {

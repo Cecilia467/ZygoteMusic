@@ -4,12 +4,6 @@ import { search } from '@/core/search/songlist'
 import Songlist, { type SonglistProps, type SonglistType } from '@/screens/Home/Views/SongList/components/Songlist'
 import searchSonglistState, { type Source } from '@/store/search/songlist/state'
 
-// export type MusicListProps = Pick<OnlineListProps,
-// 'onLoadMore'
-// | 'onPlayList'
-// | 'onRefresh'
-// >
-
 export interface MusicListType {
   loadList: (text: string, source: Source) => void
 }
@@ -28,7 +22,6 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
 
   useImperativeHandle(ref, () => ({
     async loadList(text, source) {
-      // const listDetailInfo = searchSonglistState.listDetailInfo
       const seq = ++requestSeqRef.current
       searchInfoRef.current = { text, source }
       listRef.current?.setList([], source == 'all')
@@ -43,7 +36,6 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
         listRef.current?.setStatus('loading')
         const page = 1
         return search(text, page, source).then((list) => {
-          // const result = setListInfo(listDetail, id, page)
           if (!isLatest(seq)) return
           requestAnimationFrame(() => {
             if (!isLatest(seq)) return
@@ -72,7 +64,6 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     const seq = ++requestSeqRef.current
     listRef.current?.setStatus('refreshing')
     search(text, page, source, true).then((list) => {
-      // const result = setListInfo(listDetail, searchSonglistState.listDetailInfo.id, page)
       if (!isLatest(seq)) return
       listRef.current?.setList(list, source == 'all')
       listRef.current?.setStatus(isEnd(source, page) ? 'end' : 'idle')
@@ -88,7 +79,6 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     const info = searchSonglistState.listInfos[source]!
     const page = info.list.length ? info.page + 1 : 1
     search(text, page, source).then((list) => {
-      // const result = setListInfo(listDetail, searchSonglistState.listDetailInfo.id, page)
       if (!isLatest(seq)) return
       listRef.current?.setList(list, source == 'all')
       listRef.current?.setStatus(isEnd(source, page) ? 'end' : 'idle')

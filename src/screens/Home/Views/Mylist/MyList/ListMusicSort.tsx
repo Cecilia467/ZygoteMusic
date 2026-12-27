@@ -101,17 +101,6 @@ const runWhenIdle = (callback: () => void) => {
   setTimeout(callback, 0)
 }
 
-// const getName = (id: string, name: string) => {
-//   switch (id) {
-//     case LIST_IDS.DEFAULT:
-//       return global.i18n.t(name)
-//     case LIST_IDS.LOVE:
-//       return global.i18n.t(name)
-//     default:
-//       return name
-//   }
-// }
-
 export default forwardRef<ListMusicSortType, {}>((props, ref) => {
   const alertRef = useRef<ConfirmAlertType>(null)
   const [title, setTitle] = useState('')
@@ -138,7 +127,6 @@ export default forwardRef<ListMusicSortType, {}>((props, ref) => {
 
   const handleSort = async() => {
     const [name, type] = formTypeRef.current!.getForm()
-    // console.log(type, name)
     if (!type || (!name && type != 'random')) return
     const id = selectedListInfo.current.id
     alertRef.current?.setVisible(false)
@@ -194,7 +182,6 @@ const styles = createStyle({
   },
   title: {
     textAlign: 'center',
-    // paddingTop: 15,
     paddingBottom: 25,
   },
   formSection: {
@@ -205,4 +192,3 @@ const styles = createStyle({
     flexWrap: 'wrap',
   },
 })
-

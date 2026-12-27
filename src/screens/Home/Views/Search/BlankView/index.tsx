@@ -38,7 +38,7 @@ export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => 
   }), [visible])
 
   if (!visible) return null
-  const showPlaceholder = !hasHotSearch && !hasHistorySearch
+  const showPlaceholder = !(isShowHotSearch && hasHotSearch) && !(isShowHistorySearch && hasHistorySearch)
   return (
     <ScrollView
       overScrollMode="never"

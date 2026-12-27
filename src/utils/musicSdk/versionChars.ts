@@ -1,6 +1,5 @@
 export const versionChars = [
   // 伴奏 / 无人声
-  // instrumental: [
   'instrumental',
   'inst',
   'karaoke',
@@ -21,10 +20,8 @@ export const versionChars = [
   'インスト',
   '반주',
   '노래방',
-  // ],
 
   // 现场
-  // live: [
   'live',
   'concert',
   'tour',
@@ -38,10 +35,8 @@ export const versionChars = [
   'ライブ',
   '공연',
   '라이브',
-  // ],
 
   // 翻唱
-  // cover: [
   'cover',
   'tribute',
   'rendition',
@@ -51,10 +46,8 @@ export const versionChars = [
   '改编',
   'カバー',
   '커버',
-  // ],
 
   // 混音
-  // remix: [
   'remix',
   'mix',
   'club',
@@ -70,10 +63,8 @@ export const versionChars = [
   '电音',
   'リミックス',
   '리믹스',
-  // ],
 
   // 原声 / 不插电
-  // acoustic: [
   'acoustic',
   'unplugged',
   'stripped',
@@ -81,19 +72,15 @@ export const versionChars = [
   '不插电',
   'アコースティック',
   '어쿠스틱',
-  // ],
 
   // Demo
-  // demo: [
   'demo',
   '小样',
   '试听',
   'デモ',
   '데모',
-  // ],
 
   // 速度变化
-  // speed: [
   'slowed',
   'slowed reverb',
   'sped up',
@@ -103,10 +90,8 @@ export const versionChars = [
   '加速',
   '变速',
   'ナイトコア',
-  // ],
 
   // 特殊乐器版
-  // special_instrumental: [
   'piano',
   'guitar',
   'orchestra',
@@ -120,5 +105,4 @@ export const versionChars = [
   'ギター',
   '피아노',
   '기타',
-  // ]
 ]

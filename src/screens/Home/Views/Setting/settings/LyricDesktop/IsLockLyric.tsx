@@ -1,8 +1,6 @@
 import { memo } from 'react'
-import { View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
 
 
 import CheckBoxItem from '../../components/CheckBoxItem'
@@ -18,15 +16,5 @@ export default memo(() => {
     })
   }
 
-  return (
-    <View style={styles.content}>
-      <CheckBoxItem check={isLock} onChange={setLock} label={t('setting_lyric_desktop_lock')} />
-    </View>
-  )
-})
-
-
-const styles = createStyle({
-  content: {
-  },
+  return <CheckBoxItem check={isLock} onChange={setLock} label={t('setting_lyric_desktop_lock')} />
 })

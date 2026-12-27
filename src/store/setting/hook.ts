@@ -21,6 +21,8 @@ export const useSettingValue = <T extends keyof LX.AppSetting>(key: T): LX.AppSe
   const [value, update] = useState(state.setting[key])
 
   useEffect(() => {
+    // key 变化时同步到新配置项的值，避免继续返回上一个 key 的旧值
+    update(state.setting[key])
     const handleUpdate = (keys: Array<keyof LX.AppSetting>) => {
       if (!keys.includes(key)) return
       update(state.setting[key])

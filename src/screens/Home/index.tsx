@@ -38,7 +38,6 @@ export default ({ componentId }: Props) => {
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.home, componentId)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
 
     if (settingState.setting['player.startupPushPlayDetailScreen']) {
       navigations.pushPlayDetailScreen(componentId, true)

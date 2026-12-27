@@ -28,7 +28,6 @@ const SearchInput = forwardRef<SearchInputType, SearchInputProps>(({ onSearch },
       placeholder={t('search__welcome')}
       value={text}
       style={styles.input}
-      // onFocus={showTipList}
       clearBtn
       ref={ref}
     />
@@ -47,7 +46,6 @@ export interface ListSearchBarType {
 
 export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, onExitSearch }, ref) => {
   const t = useI18n()
-  // const isGetDetailFailedRef = useRef(false)
   const [visible, setVisible] = useState(false)
   const [animatePlayed, setAnimatPlayed] = useState(true)
   const animFade = useRef(new Animated.Value(0)).current
@@ -68,7 +66,6 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
 
 
   const handleShow = useCallback(() => {
-    // console.log('show List')
     setVisible(true)
     setAnimatPlayed(false)
     requestAnimationFrame(() => {

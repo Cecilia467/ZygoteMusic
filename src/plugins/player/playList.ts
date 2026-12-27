@@ -1,7 +1,6 @@
 import TrackPlayer, { State } from 'react-native-track-player'
 import BackgroundTimer from 'react-native-background-timer'
 import { defaultUrl } from '@/config'
-// import { action as playerAction } from '@/store/modules/player'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
 
@@ -59,7 +58,6 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
       userAgent: defaultUserAgent,
       musicId: mInfo.id,
       lyric,
-      // original: { ...musicInfo },
       duration,
     })
   }
@@ -72,51 +70,13 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
     artwork,
     musicId: mInfo.id,
     lyric,
-    // original: { ...musicInfo },
     duration: 0,
   })
   return track
-  // console.log('buildTrack', musicInfo.name, url)
 }
-// const buildTrack = (musicInfo: LX.Player.PlayMusic, url: LX.Player.Track['url'], duration?: LX.Player.Track['duration']): LX.Player.Track => {
-//   const mInfo = formatMusicInfo(musicInfo)
-//   const isShowNotificationImage = settingState.setting['player.isShowNotificationImage']
-//   const album = mInfo.album || undefined
-//   const artwork = isShowNotificationImage && mInfo.pic && httpRxp.test(mInfo.pic) ? mInfo.pic : undefined
-//   return url
-//     ? {
-//         id: `${trackKey}${url}`,
-//         url,
-//         title: mInfo.name || 'Unknow',
-//         artist: mInfo.singer || 'Unknow',
-//         album,
-//         artwork,
-//         userAgent: defaultUserAgent,
-//         musicId: `${mInfo.id}`,
-//         original: { ...musicInfo },
-//         duration,
-//       }
-//     : {
-//         id: `${trackKey}default`,
-//         url: defaultUrl,
-//         title: mInfo.name || 'Unknow',
-//         artist: mInfo.singer || 'Unknow',
-//         album,
-//         artwork,
-//         musicId: `${mInfo.id}`,
-//         original: { ...musicInfo },
-//         duration: 0,
-//       }
-// }
 
 export const isTempTrack = (trackId: string) => /\/\/default$/.test(trackId)
 
-
-export const getCurrentTrackId = async() => {
-  const currentTrackIndex = await TrackPlayer.getCurrentTrack()
-  const id: unknown = list[currentTrackIndex]?.id
-  return typeof id == 'string' ? id : ''
-}
 export const getCurrentTrack = async() => {
   const currentTrackIndex = await TrackPlayer.getCurrentTrack()
   return list[currentTrackIndex]
@@ -163,10 +123,8 @@ export const initTrackInfo = async(musicInfo: LX.Player.PlayMusic, mInfo: LX.Pla
 
 
 const handlePlayMusic = async(musicInfo: LX.Player.PlayMusic, url: string, time: number) => {
-// console.log(tracks, time)
   const tracks = buildTracks(musicInfo, url)
   const track = tracks[0]
-  // await updateMusicInfo(track)
   await TrackPlayer.pause()
   await TrackPlayer.add(tracks).then(() => list.push(...tracks))
   const queue = await TrackPlayer.getQueue() as LX.Player.Track[]
@@ -216,23 +174,9 @@ export const playMusic = async(musicInfo: LX.Player.PlayMusic, url: string, time
   return run
 }
 
-// let musicId = null
-// let duration = 0
 let prevArtwork: string | undefined
 const updateMetaInfo = async(mInfo: LX.Player.MusicInfo) => {
   const isShowNotificationImage = settingState.setting['player.isShowNotificationImage']
-  // const mInfo = formatMusicInfo(musicInfo)
-  // console.log('+++++updateMusicPic+++++', track.artwork, track.duration)
-
-  // if (track.musicId == musicId) {
-  //   if (global.playInfo.musicInfo.img != null) artwork = global.playInfo.musicInfo.img
-  //   if (track.duration != null) duration = global.playInfo.duration
-  // } else {
-  //   musicId = track.musicId
-  //   artwork = global.playInfo.musicInfo.img
-  //   duration = global.playInfo.duration || 0
-  // }
-  // console.log('+++++updateMetaInfo+++++', mInfo.name)
   state.isPlaying = await TrackPlayer.getState() == State.Playing
   let artwork = isShowNotificationImage ? mInfo.pic ?? prevArtwork : undefined
   if (mInfo.pic) prevArtwork = mInfo.pic
@@ -250,7 +194,8 @@ const updateMetaInfo = async(mInfo: LX.Player.MusicInfo) => {
     artist,
     album: mInfo.album ?? undefined,
     artwork,
-    duration: state.prevDuration || 0,
+    // prevDuration is -1 until the first duration sample; never publish that sentinel.
+    duration: state.prevDuration > 0 ? state.prevDuration : 0,
     lyric: getCurrentFullLyric(mInfo.id),
   }, state.isPlaying)
 }
@@ -261,20 +206,14 @@ const debounceUpdateMetaInfoTools = {
   updateMetaPromise: Promise.resolve(),
   musicInfo: null as LX.Player.MusicInfo | null,
   debounce(fn: (musicInfo: LX.Player.MusicInfo) => void | Promise<void>) {
-    // let delayTimer = null
     let isDelayRun = false
     let timer: number | null = null
     let _musicInfo: LX.Player.MusicInfo | null = null
     return (musicInfo: LX.Player.MusicInfo) => {
-      // console.log('debounceUpdateMetaInfoTools', musicInfo)
       if (timer) {
         BackgroundTimer.clearTimeout(timer)
         timer = null
       }
-      // if (delayTimer) {
-      //   BackgroundTimer.clearTimeout(delayTimer)
-      //   delayTimer = null
-      // }
       if (isDelayRun) {
         _musicInfo = musicInfo
         timer = BackgroundTimer.setTimeout(() => {
@@ -282,14 +221,12 @@ const debounceUpdateMetaInfoTools = {
           let musicInfo = _musicInfo
           _musicInfo = null
           if (!musicInfo) return
-          // isDelayRun = false
           void fn(musicInfo)
         }, 500)
       } else {
         isDelayRun = true
         void fn(musicInfo)
         BackgroundTimer.setTimeout(() => {
-          // delayTimer = null
           isDelayRun = false
         }, 500)
       }
@@ -299,9 +236,11 @@ const debounceUpdateMetaInfoTools = {
     return this.debounce(async(musicInfo: LX.Player.MusicInfo) => {
       this.musicInfo = musicInfo
       return this.updateMetaPromise.then(() => {
-        // console.log('run')
         if (this.musicInfo?.id === musicInfo.id) {
-          this.updateMetaPromise = updateMetaInfo(musicInfo)
+          // Keep the chain usable after a native metadata failure.
+          this.updateMetaPromise = updateMetaInfo(musicInfo).catch((err) => {
+            console.warn('update meta info failed', err)
+          })
         }
       })
     })
@@ -309,40 +248,3 @@ const debounceUpdateMetaInfoTools = {
 }
 
 export const delayUpdateMusicInfo = debounceUpdateMetaInfoTools.init()
-
-// export const delayUpdateMusicInfo = ((fn, delay = 800) => {
-//   let delayTimer = null
-//   let isDelayRun = false
-//   let timer = null
-//   let _track = null
-//   return track => {
-//     _track = track
-//     if (timer) {
-//       BackgroundTimer.clearTimeout(timer)
-//       timer = null
-//     }
-//     if (isDelayRun) {
-//       if (delayTimer) {
-//         BackgroundTimer.clearTimeout(delayTimer)
-//         delayTimer = null
-//       }
-//       timer = BackgroundTimer.setTimeout(() => {
-//         timer = null
-//         let track = _track
-//         _track = null
-//         isDelayRun = false
-//         fn(track)
-//       }, delay)
-//     } else {
-//       isDelayRun = true
-//       fn(track)
-//       delayTimer = BackgroundTimer.setTimeout(() => {
-//         delayTimer = null
-//         isDelayRun = false
-//       }, 500)
-//     }
-//   }
-// })(track => {
-//   console.log('+++++delayUpdateMusicPic+++++', track.artwork)
-//   updateMetaInfo(track)
-// })

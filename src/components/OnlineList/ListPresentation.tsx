@@ -1,4 +1,4 @@
-import { forwardRef, useMemo, type ComponentProps } from 'react'
+import { createElement, forwardRef, isValidElement, useMemo, type ComponentProps, type ComponentType } from 'react'
 import { Platform, RefreshControl, View, type FlatListProps } from 'react-native'
 import { Icon } from '@/components/ui/icon'
 import { Button, type ButtonRef } from '@/components/ui/button'
@@ -46,7 +46,7 @@ export function useListRefresh(status: ListStatus, onRefresh: () => void, Header
     return {
       ListHeaderComponent: (
         <>
-          {typeof Header === 'function' ? <Header /> : Header}
+          {isValidElement(Header) ? Header : Header ? createElement(Header as ComponentType) : null}
           <Button variant="plain" size="default" className="items-center justify-center" disabled={status === 'loading' || status === 'refreshing'} onPress={onRefresh}>
             <Text size={13}>{t(status === 'refreshing' ? 'list_updating' : 'list_refresh')}</Text>
           </Button>

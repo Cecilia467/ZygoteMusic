@@ -6,11 +6,6 @@ import { scaleSizeH } from '@/utils/pixelRatio'
 import { getMenuPosition } from '@/utils/tools'
 import { type BoardItem } from '@/store/leaderboard/state'
 
-// index={index}
-// longPressIndex={longPressIndex}
-// activeId={activeId}
-// showMenu={showMenu}
-// onBoundChange={handleBoundChange}
 export interface ListItemProps {
   item: BoardItem
   index: number

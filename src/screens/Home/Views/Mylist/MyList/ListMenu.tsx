@@ -8,10 +8,7 @@ import listState from '@/store/list/state'
 
 export interface SelectInfo {
   listInfo: LX.List.MyListInfo
-  // selectedList: LX.Music.MusicInfo[]
   index: number
-  // listId: string
-  // single: boolean
 }
 const initSelectInfo = {}
 
@@ -99,7 +96,6 @@ export default forwardRef<ListMenuType, ListMenuProps>(({
       { action: 'import', label: t('list_import') },
       { action: 'export', label: t('list_export') },
       { action: 'clear', disabled: !clear, label: t('list_clear') },
-      // { action: 'changePosition', label: t('change_position') },
       { action: 'remove', disabled: !remove, label: t('list_remove') },
     ])
   }
@@ -131,9 +127,6 @@ export default forwardRef<ListMenuType, ListMenuProps>(({
       case 'sync':
         onSync(selectInfo.listInfo as LX.List.UserListInfo)
         break
-        // case 'changePosition':
-
-        //   break
       case 'local_file':
         onSelectLocalFile(selectInfo.listInfo, selectInfo.index)
         break

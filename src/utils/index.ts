@@ -44,14 +44,17 @@ export const toNewMusicInfo = (oldMusicInfo: any): LX.Music.MusicInfo => {
     meta.filePath = oldMusicInfo.filePath ?? oldMusicInfo.songmid ?? ''
     meta.ext = oldMusicInfo.ext ?? /\.(\w+)$/.exec(meta.filePath as string)?.[1] ?? ''
   } else {
-    meta.qualitys = oldMusicInfo.types
-    meta._qualitys = oldMusicInfo._types
+    // 旧版/导入数据可能缺少音质字段；拷贝一份，避免转换时修改原始数据
+    const qualitys = Array.isArray(oldMusicInfo.types) ? oldMusicInfo.types.map((quality: any) => ({ ...quality })) : []
+    const _qualitys = oldMusicInfo._types && typeof oldMusicInfo._types == 'object' ? { ...oldMusicInfo._types } : {}
+    meta.qualitys = qualitys
+    meta._qualitys = _qualitys
     meta.albumId = oldMusicInfo.albumId
-    if (meta._qualitys.flac32bit && !meta._qualitys.flac24bit) {
-      meta._qualitys.flac24bit = meta._qualitys.flac32bit
-      delete meta._qualitys.flac32bit
+    if (_qualitys.flac32bit && !_qualitys.flac24bit) {
+      _qualitys.flac24bit = _qualitys.flac32bit
+      delete _qualitys.flac32bit
 
-      meta.qualitys = (meta.qualitys as any[]).map(quality => {
+      meta.qualitys = qualitys.map((quality: any) => {
         if (quality.type == 'flac32bit') quality.type = 'flac24bit'
         return quality
       })
@@ -129,18 +132,20 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
 export const fixNewMusicInfoQuality = (musicInfo: LX.Music.MusicInfo) => {
   if (musicInfo.source == 'local') return musicInfo
 
-  // @ts-expect-error
-  if (musicInfo.meta._qualitys.flac32bit && !musicInfo.meta._qualitys.flac24bit) {
-    // @ts-expect-error
-    musicInfo.meta._qualitys.flac24bit = musicInfo.meta._qualitys.flac32bit
-    // @ts-expect-error
-    delete musicInfo.meta._qualitys.flac32bit
+  // 旧版/导入数据可能缺少音质字段，避免直接解引用导致导入中断
+  // 旧数据里的 flac32bit 已不在 LX.Quality 类型中，这里按历史键单独处理
+  const qualitys = musicInfo.meta._qualitys as Record<string, { size: string | null } | undefined>
+  const legacyFlac32bit = qualitys?.flac32bit
+  if (legacyFlac32bit && !qualitys.flac24bit) {
+    qualitys.flac24bit = legacyFlac32bit
+    delete qualitys.flac32bit
 
-    musicInfo.meta.qualitys = musicInfo.meta.qualitys.map(quality => {
-      // @ts-expect-error
-      if (quality.type == 'flac32bit') quality.type = 'flac24bit'
-      return quality
-    })
+    if (Array.isArray(musicInfo.meta.qualitys)) {
+      musicInfo.meta.qualitys = musicInfo.meta.qualitys.map(quality => {
+        if ((quality.type as string) == 'flac32bit') quality.type = 'flac24bit'
+        return quality
+      })
+    }
   }
 
   return musicInfo
@@ -189,8 +194,8 @@ export const dateFormat2 = (time: number): string => {
  * @param {*} num 数字
  */
 export const formatPlayCount = (num: number): string => {
-  if (num > 100000000) return `${Math.trunc(num / 10000000) / 10}亿`
-  if (num > 10000) return `${Math.trunc(num / 1000) / 10}万`
+  if (num >= 100000000) return `${Math.trunc(num / 10000000) / 10}亿`
+  if (num >= 10000) return `${Math.trunc(num / 1000) / 10}万`
   return String(num)
 }
 

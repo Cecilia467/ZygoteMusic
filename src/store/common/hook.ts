@@ -49,7 +49,6 @@ export const usePageVisible = (visibleNames: COMPONENT_IDS[], onChange: (visible
     let visible = hasVisible(visibleNames, state.componentIds)
     const handlecheck = (ids: InitState['componentIds']) => {
       const res = hasVisible(visibleNames, ids)
-      // console.log(visible, res, res == visible)
       if (res == visible) return
       visible = res
       onChange(visible)
@@ -68,6 +67,7 @@ export const useAssertApiSupport = (source: LX.Source) => {
   const [value, update] = useState(isApiSourceSupported(source))
 
   useEffect(() => {
+    update(isApiSourceSupported(source))
     const handleUpdate = () => {
       update(isApiSourceSupported(source))
     }
@@ -76,8 +76,7 @@ export const useAssertApiSupport = (source: LX.Source) => {
     return () => {
       global.state_event.off('apiSourceUpdated', handleUpdate)
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [source])
 
   return value
 }

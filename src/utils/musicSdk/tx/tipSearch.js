@@ -1,9 +1,6 @@
 import { httpFetch } from '../../request'
 
 export default {
-  // regExps: {
-  //   relWord: /RELWORD=(.+)/,
-  // },
   requestObj: null,
   tipSearch(str) {
     this.cancelTipSearch()

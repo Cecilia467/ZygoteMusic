@@ -23,7 +23,7 @@ export default () => {
   type DorpDownMenuProps = _DorpDownMenuProps<typeof importTypes>
 
   const handleAction: DorpDownMenuProps['onPress'] = ({ action }) => {
-    if (state.list.length > 20) {
+    if (state.list.length >= 20) {
       void tipDialog({
         title: t('dialog_title_source_max'),
         message: t('user_api_max_tip'),

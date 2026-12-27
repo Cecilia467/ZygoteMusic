@@ -2,10 +2,8 @@ import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { type ComponentProps, memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { View, type ViewProps, StyleSheet, Image as FastImage } from 'react-native'
-// import FastImage, { type FastImageProps } from 'react-native-fast-image'
 import { Icon } from '@/components/ui/icon'
 import { useLayout } from '@/utils/hooks'
-// export type { OnLoadEvent } from 'react-native-fast-image'
 
 export interface ImageProps extends ViewProps {
   style: ComponentProps<typeof FastImage>['style']
@@ -21,11 +19,7 @@ export const defaultHeaders = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
 }
 
-/**
- * Resolve an image URL for the current platform. On Android this is the plain
- * URL (with the `/path → file://` rule); the web/UWP shim overrides this module
- * and routes remote images through the native HTTP bridge.
- */
+/** Resolve an image URL, converting local `/path` values to `file://` URIs. */
 export const useImageUri = (url?: string | number | null): string | undefined => {
   return useMemo(() => {
     if (typeof url == 'number') return FastImage.resolveAssetSource(url)?.uri
@@ -55,11 +49,7 @@ const Image = memo(({ url, cache, resizeMode = 'cover', thumbnailSize, style, on
   useEffect(() => {
     setError(false)
   }, [url])
-  let uri = typeof url == 'number'
-    ? FastImage.resolveAssetSource(url)?.uri
-    : url?.startsWith('/')
-      ? 'file://' + url
-      : url
+  const uri = useImageUri(url)
   const showDefault = useMemo(() => !uri || isError, [isError, uri])
   return (
     showDefault ? <EmptyPic style={style} nativeID={nativeID} thumbnailSize={thumbnailSize} />
@@ -70,8 +60,6 @@ const Image = memo(({ url, cache, resizeMode = 'cover', thumbnailSize, style, on
               uri: uri!,
               headers: defaultHeaders,
               cache: cache === false ? 'reload' : 'force-cache',
-              // priority: FastImage.priority.normal,
-              // cache: cache === false ? 'web' : 'immutable',
             }}
             onError={handleError}
             resizeMode={resizeMode}
@@ -85,9 +73,6 @@ const Image = memo(({ url, cache, resizeMode = 'cover', thumbnailSize, style, on
 
 export const getSize = (uri: string, success: (width: number, height: number) => void, failure?: (error: any) => void) => {
   FastImage.getSize(uri, success, failure)
-}
-export const clearMemoryCache = async() => {
-  // return Promise.all([FastImage.clearMemoryCache(), FastImage.clearDiskCache()])
 }
 export default Image
 

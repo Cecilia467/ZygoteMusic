@@ -80,7 +80,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       { action: 'copyName', label: t('copy_name') },
       { action: 'musicSourceDetail', disabled: isLocal, label: t('music_source_detail') },
       { action: 'removeCache', disabled: !has_url_cache, label: t('list_remove_cache') },
-      // { action: 'musicSearch', label: t('music_search') },
       { action: 'dislike', disabled: hasDislike(musicInfo), label: t('dislike') },
       { action: 'remove', label: t('delete') },
     ]
@@ -90,7 +89,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
     }
     setMenus(menu)
     void Promise.all([isLocal ? hasEditMetadata(musicInfo) : Promise.resolve(false), hasUrlCache(musicInfo)]).then(([_edit_metadata, _has_url_cache]) => {
-      // console.log(_edit_metadata)
+      if (selectInfoRef.current.musicInfo !== musicInfo) return
       let isUpdated = false
       if (edit_metadata != _edit_metadata) {
         edit_metadata = _edit_metadata
@@ -122,17 +121,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
         break
       case 'add':
         props.onAdd(selectInfo)
-        // isMoveRef.current = false
-        // selectedListRef.current.length
-        //   ? setVisibleMusicMultiAddModal(true)
-        //   : setVisibleMusicAddModal(true)
         break
       case 'move':
         props.onMove(selectInfo)
-        // isMoveRef.current = true
-        // selectedListRef.current.length
-        //   ? setVisibleMusicMultiAddModal(true)
-        //   : setVisibleMusicAddModal(true)
         break
       case 'editMetadata':
         props.onEditMetadata(selectInfo)
@@ -142,15 +133,12 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
         break
       case 'changePosition':
         props.onChangePosition(selectInfo)
-        // setVIsibleMusicPosition(true)
         break
       case 'toggleSource':
         props.onToggleSource(selectInfo)
-        // setVIsibleMusicPosition(true)
         break
       case 'musicSourceDetail':
         props.onMusicSourceDetail(selectInfo)
-        // setVIsibleMusicPosition(true)
         break
       case 'removeCache':
         props.onRemoveCache(selectInfo)

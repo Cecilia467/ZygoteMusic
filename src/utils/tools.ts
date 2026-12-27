@@ -1,5 +1,4 @@
 import { Platform, ToastAndroid, BackHandler, Linking, Dimensions, Appearance, AppState, StyleSheet, type ScaledSize, type ViewStyle, type TextStyle, type ImageStyle } from 'react-native'
-// import ExtraDimensions from 'react-native-extra-dimensions-android'
 import Clipboard from '@react-native-clipboard/clipboard'
 import { storageDataPrefix } from '@/config/constant'
 import { gzipFile, readFile, temporaryDirectoryPath, unGzipFile, unlink, writeFile } from '@/utils/fs'
@@ -17,11 +16,6 @@ import { isHorizontalMode } from './layoutMode'
 
 // https://stackoverflow.com/a/47349998
 export const getDeviceLanguage = async() => {
-  // let deviceLanguage = Platform.OS === 'ios'
-  //   ? NativeModules.SettingsManager.settings.AppleLocale ||
-  //     NativeModules.SettingsManager.settings.AppleLanguages[0] // iOS 13
-  //   : await getSystemLocales()
-  // deviceLanguage = typeof deviceLanguage === 'string' ? deviceLanguage.substring(0, 5).toLocaleLowerCase() : ''
   return getSystemLocales()
 }
 
@@ -33,30 +27,6 @@ export const osVer = Platform.constants.Release as string
 export const isActive = () => AppState.currentState == 'active'
 
 export const TEMP_FILE_PATH = temporaryDirectoryPath + '/tempFile'
-
-// fix https://github.com/facebook/react-native/issues/4934
-// export const getWindowSise = (windowDimensions?: ReturnType<(typeof Dimensions)['get']>) => {
-//   return windowSizeTools.getSize()
-//   // windowDimensions ??= Dimensions.get('window')
-//   // if (Platform.OS === 'ios') return windowDimensions
-//   // return windowDimensions
-//   // const windowSize = {
-//   //   width: ExtraDimensions.getRealWindowWidth(),
-//   //   height: ExtraDimensions.getRealWindowHeight(),
-//   // }
-//   // if (
-//   //   (windowDimensions.height > windowDimensions.width && windowSize.height < windowSize.width) ||
-//   //   (windowDimensions.width > windowDimensions.height && windowSize.width < windowSize.height)
-//   // ) {
-//   //   windowSize.height = windowSize.width
-//   // }
-//   // windowSize.width = windowDimensions.width
-
-//   // if (ExtraDimensions.isSoftMenuBarEnabled()) {
-//   //   windowSize.height -= ExtraDimensions.getSoftMenuBarHeight()
-//   // }
-//   // return windowSize
-// }
 
 /**
  * 显示toast
@@ -95,7 +65,10 @@ export const toast = (message: string, duration: 'long' | 'short' = 'short', pos
   ToastAndroid.showWithGravityAndOffset(message, _duration, _position, 0, offset)
 }
 
-export const openUrl = async(url: string): Promise<void> => Linking.canOpenURL(url).then(async() => Linking.openURL(url))
+export const openUrl = async(url: string): Promise<void> => {
+  if (!await Linking.canOpenURL(url)) return
+  await Linking.openURL(url)
+}
 
 const builtinApiSourceIds: string[] = (musicSdk as unknown as { sources?: Array<{ id: string }> }).sources?.map(item => item.id) ?? []
 
@@ -124,18 +97,11 @@ export const assertApiSupport = (source: LX.Source): boolean => {
   return isApiSourceSupported(source)
 }
 
-// const handleRemoveDataMultiple = async keys => {
-//   await removeDataMultiple(keys.splice(0, 500))
-//   if (keys.length) return handleRemoveDataMultiple(keys)
-// }
-
 export const exitApp = () => {
   BackHandler.exitApp()
 }
 
 export const handleSaveFile = async(path: string, data: any) => {
-  // if (!path.endsWith('.json')) path += '.json'
-  // const buffer = gzip(data)
   // Unique temp name: two overlapping exports/imports must never share tempFile.json.
   const tempFilePath = `${temporaryDirectoryPath}/tempFile-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`
   try {
@@ -486,7 +452,6 @@ export const getRowInfo = (type: RowInfoType = 'full'): RowInfo => {
   const win = windowSizeTools.getSize()
   let isMultiRow = isHorizontalMode(win.width, win.height)
   if (type == 'medium' && win.width / win.height < 1.8) isMultiRow = false
-  // console.log('getRowInfo')
   return {
     rowNum: isMultiRow ? 2 : undefined,
     rowWidth: isMultiRow ? '50%' : '100%',

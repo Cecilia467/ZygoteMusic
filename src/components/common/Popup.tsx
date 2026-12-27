@@ -67,7 +67,6 @@ export default forwardRef<PopupType, PopupProps>(({
             width: '100%',
             maxHeight: '78%',
             minHeight: '20%',
-            // backgroundColor: 'white',
           },
         ] as const
       case 'left':
@@ -86,7 +85,6 @@ export default forwardRef<PopupType, PopupProps>(({
             maxWidth: '78%',
             height: '100%',
             paddingTop: statusBarHeight,
-            // backgroundColor: 'white',
           },
         ] as const
       case 'right':
@@ -105,7 +103,6 @@ export default forwardRef<PopupType, PopupProps>(({
             maxWidth: '78%',
             height: '100%',
             paddingTop: statusBarHeight,
-            // backgroundColor: 'white',
           },
         ] as const
       case 'bottom':
@@ -123,7 +120,6 @@ export default forwardRef<PopupType, PopupProps>(({
             width: '100%',
             maxHeight: '78%',
             minHeight: '20%',
-            // backgroundColor: 'white',
           },
         ] as const
     }

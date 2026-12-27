@@ -22,7 +22,6 @@ const Content = () => {
   const textLinkStyle = {
     ...styles.text,
     textDecorationLine: 'underline',
-    // fontSize: 15,
   } as const
 
   return (
@@ -86,29 +85,12 @@ const Footer = ({ componentId, modalRef }: { componentId: string, modalRef: Reac
   }
 
   useEffect(() => {
-    if (isAgreePact) return
-    const timeoutTools = {
-      timeout: null as NodeJS.Timeout | null,
-      start() {
-        this.timeout = setTimeout(() => {
-          setTime(time => {
-            time--
-            if (time > 0) this.start()
-            return time
-          })
-        }, 1000)
-      },
-      clear() {
-        if (!this.timeout) return
-        clearTimeout(this.timeout)
-      },
-    }
-    timeoutTools.start()
-    return () => {
-      timeoutTools.clear()
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    if (isAgreePact || time <= 0) return
+    const timer = setTimeout(() => {
+      setTime(value => value - 1)
+    }, 1000)
+    return () => { clearTimeout(timer) }
+  }, [isAgreePact, time])
 
   const confirmText = isAgreePact ? '关闭' : time ? `接受（${time}）` : '接受'
 
@@ -162,9 +144,6 @@ const styles = createStyle({
   title: {
     textAlign: 'center',
     marginBottom: 15,
-  },
-  part: {
-    marginBottom: 10,
   },
   text: {
     fontSize: 14,

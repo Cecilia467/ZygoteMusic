@@ -24,7 +24,6 @@ export default forwardRef<ListType, ListProps>(({ onSearch }, ref) => {
       if (text) {
         setShowListView(false)
         setListType(type)
-        // const listDetailInfo = searchMusicState.listDetailInfo
         requestAnimationFrame(() => {
           listRef.current?.loadList(text, source)
         })

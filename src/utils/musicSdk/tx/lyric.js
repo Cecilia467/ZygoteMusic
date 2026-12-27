@@ -99,11 +99,8 @@ const parseTools = {
     return Math.round(ms)
   },
   fixRlrcTimeTag(rlrc, lrc) {
-    // console.log(lrc)
-    // console.log(rlrc)
     const rlrcLines = rlrc.split('\n')
     let lrcLines = lrc.split('\n')
-    // let temp = []
     let newLrc = []
     rlrcLines.forEach((line) => {
       const result = this.rxps.lineTime2.exec(line)
@@ -121,19 +118,13 @@ const parseTools = {
           newLrc.push(line.replace(this.rxps.lineTime2, lrcLineResult[0]))
           break
         }
-        // temp.push(line)
       }
-      // lrcLines = [...temp, ...lrcLines]
-      // temp = []
     })
     return newLrc.join('\n')
   },
   fixTlrcTimeTag(tlrc, lrc) {
-    // console.log(lrc)
-    // console.log(tlrc)
     const tlrcLines = tlrc.split('\n')
     let lrcLines = lrc.split('\n')
-    // let temp = []
     let newLrc = []
     tlrcLines.forEach((line) => {
       const result = this.rxps.lineTime2.exec(line)
@@ -155,10 +146,7 @@ const parseTools = {
           newLrc.push(line.replace(this.rxps.lineTime2, lrcLineResult[0]))
           break
         }
-        // temp.push(line)
       }
-      // lrcLines = [...temp, ...lrcLines]
-      // temp = []
     })
     return newLrc.join('\n')
   },
@@ -215,20 +203,18 @@ export default {
     if (songIdMap.has(songmid)) return songIdMap.get(songmid)
     if (promises.has(songmid)) return (await promises.get(songmid)).songId
     const promise = getMusicInfo(songmid)
-    promises.set(promise)
-    const info = await promise
-    songIdMap.set(songmid, info.songId)
-    promises.delete(songmid)
-    return info.songId
+    promises.set(songmid, promise)
+    try {
+      const info = await promise
+      if (!info) throw new Error('获取歌曲信息失败')
+      songIdMap.set(songmid, info.songId)
+      return info.songId
+    } finally {
+      promises.delete(songmid)
+    }
   },
   async parseLyric(lrc, tlrc, rlrc) {
     const { lyric, tlyric, rlyric } = await decodeLyric(lrc, tlrc, rlrc)
-    // return {
-
-    // }
-    // console.log('lyric', lyric)
-    // console.log('tlyric', tlyric)
-    // console.log('rlyric', rlyric)
     return parseTools.parse(lyric, tlyric, rlyric)
   },
   getLyric(mInfo) {
@@ -293,31 +279,7 @@ export default {
       return parseTools.parse(lyric, tlyric, '')
     }
     return {
-      cancelHttp() {
-
-      },
       promise: firstUsableLyric([newApiTask, legacyApiTask]),
     }
   },
 }
-
-// export default {
-//   regexps: {
-//     matchLrc: /.+"lyric":"([\w=+/]*)".+/,
-//   },
-//   getLyric(songmid) {
-//     const requestObj = httpFetch(`https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=${songmid}&g_tk=5381&loginUin=0&hostUin=0&format=json&inCharset=utf8&outCharset=utf-8&platform=yqq`, {
-//       headers: {
-//         Referer: 'https://y.qq.com/portal/player.html',
-//       },
-//     })
-//     requestObj.promise = requestObj.promise.then(({ body }) => {
-//       if (body.code != 0 || !body.lyric) return Promise.reject(new Error('Get lyric failed'))
-//       return {
-//         lyric: decodeName(b64DecodeUnicode(body.lyric)),
-//         tlyric: decodeName(b64DecodeUnicode(body.trans)),
-//       }
-//     })
-//     return requestObj
-//   },
-// }

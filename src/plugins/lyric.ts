@@ -1,6 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import Lyric, { type Lines } from 'lrc-file-parser'
-// import { getStore, subscribe } from '@/store'
 export type Line = Lines[number]
 type PlayHook = () => void
 type SetLyricHook = (lines: Lines) => void
@@ -43,7 +42,9 @@ const lrcTools = {
     hook(this.currentLines)
   },
   removeSetLyricHook(hook: SetLyricHook) {
-    this.setLyricHooks.splice(this.setLyricHooks.indexOf(hook), 1)
+    const index = this.setLyricHooks.indexOf(hook)
+    if (index < 0) return
+    this.setLyricHooks.splice(index, 1)
   },
   setLyric() {
     const extendedLyrics = [] as string[]
@@ -98,7 +99,11 @@ export const seek = (time: number) => {
 
 const subscribePlay = (hook: PlayHook) => {
   lrcTools.playHooks.push(hook)
-  return () => { lrcTools.playHooks.splice(lrcTools.playHooks.indexOf(hook), 1) }
+  return () => {
+    const index = lrcTools.playHooks.indexOf(hook)
+    if (index < 0) return
+    lrcTools.playHooks.splice(index, 1)
+  }
 }
 const subscribeInactive = () => () => {}
 const getLineSnapshot = () => lrcTools.currentLineData
@@ -120,4 +125,3 @@ export const useLrcSet = () => {
 
   return lines
 }
-

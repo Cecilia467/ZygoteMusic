@@ -57,7 +57,6 @@ const Item = ({ size, label }: {
   label: string
 }) => {
   const isActive = useActive(size)
-  // const [toggleCheckBox, setToggleCheckBox] = useState(false)
   return <OptionItem check={isActive} label={label} onChange={() => { setFontSize(size) }} need />
 }
 
@@ -85,7 +84,6 @@ export default memo(() => {
 const styles = StyleSheet.create({
   preview: {
     justifyContent: 'center',
-    // paddingTop: 3,
     paddingBottom: 10,
     height: 45,
   },

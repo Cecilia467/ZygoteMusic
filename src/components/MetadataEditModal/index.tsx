@@ -37,15 +37,20 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
   const [processing, setProcessing] = useState(false)
   const isUnmounted = useUnmounted()
 
-  const handleShow = (filePath: string) => {
+  const handleShow = (path: string) => {
+    // 上一次 show() 排队的 rAF 可能在切换文件后才执行，忽略过期请求
+    if (filePath.current !== path) return
     alertRef.current?.setVisible(true)
+    // 先清空旧文件的标签，避免读取完成前确认时把上一个文件的数据写回/回传给当前文件
+    metadata.current = { ...defaultData }
+    metadataFormRef.current?.setForm(path, metadata.current)
     void Promise.all([
-      readMetadata(filePath),
-      readPic(filePath).catch(() => ''),
-      readLyric(filePath, false).catch(() => ''),
-    ]).then(async([_metadata, pic, lyric]) => {
+      readMetadata(path),
+      readPic(path).catch(() => ''),
+      readLyric(path, false).catch(() => ''),
+    ]).then(([_metadata, pic, lyric]) => {
+      if (isUnmounted.current || filePath.current !== path) return
       if (!_metadata) return
-      if (isUnmounted.current) return
       metadata.current = {
         name: _metadata.name,
         singer: _metadata.singer,
@@ -55,8 +60,11 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         lyric,
       }
       requestAnimationFrame(() => {
-        metadataFormRef.current?.setForm(filePath, metadata.current)
+        if (isUnmounted.current || filePath.current !== path) return
+        metadataFormRef.current?.setForm(path, metadata.current)
       })
+    }).catch((err: any) => {
+      log.error(`read (${path}) metadata failed: \n${err?.message ?? err}`)
     })
   }
   useImperativeHandle(ref, () => ({
@@ -74,7 +82,7 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
 
   const handleUpdate = async() => {
     if (!metadataFormRef.current) return
-    let _metadata = metadataFormRef.current.getForm()
+    const _metadata = metadataFormRef.current.getForm()
     if (!_metadata.name) {
       toast(global.i18n.t('metadata_edit_modal_tip'), 'long')
       return
@@ -87,7 +95,7 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         _metadata.singer != metadata.current.singer ||
         _metadata.albumName != metadata.current.albumName
       ) {
-        isUpdated ||= true
+        isUpdated = true
         await writeMetadata(filePath.current, {
           name: _metadata.name,
           singer: _metadata.singer,
@@ -95,12 +103,12 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
         })
       }
       if (_metadata.pic != metadata.current.pic) {
-        isUpdated ||= true
+        isUpdated = true
         await writePic(filePath.current, _metadata.pic)
         if (_metadata.pic.startsWith(TEMP_FILE_PATH)) void unlink(_metadata.pic)
       }
       if (_metadata.lyric != metadata.current.lyric) {
-        isUpdated ||= true
+        isUpdated = true
         await writeLyric(filePath.current, _metadata.lyric)
       }
     } catch (err: any) {
@@ -132,17 +140,10 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
   )
 })
 
-
 const styles = createStyle({
   renameContent: {
     flexGrow: 1,
     flexShrink: 1,
     flexDirection: 'column',
   },
-  title: {
-    marginBottom: 20,
-    textAlign: 'center',
-  },
 })
-
-

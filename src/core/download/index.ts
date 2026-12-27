@@ -242,11 +242,14 @@ const checkExistFile = async(task: LX.Download.ListItem, savePath: string) => {
 }
 
 const downloadPic = async(musicInfo: LX.Music.MusicInfoOnline) => {
-  const picUrl = musicInfo.meta.picUrl ?? await getPicUrl({
-    musicInfo,
-    isRefresh: false,
-    allowToggleSource: settingState.setting['download.isUseOtherSource'],
-  })
+  let picUrl = musicInfo.meta.picUrl
+  if (!picUrl) {
+    picUrl = await getPicUrl({
+      musicInfo,
+      isRefresh: false,
+      allowToggleSource: settingState.setting['download.isUseOtherSource'],
+    })
+  }
   if (!picUrl) return null
 
   await mkdir(downloadTempDir).catch(() => {})
@@ -557,7 +560,14 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
 }
 
 const startTask = (task: LX.Download.ListItem) => {
-  if (runningTasks.has(task.id)) return
+  const existingJob = runningTasks.get(task.id)
+  if (existingJob) {
+    if (!existingJob.stopped) return
+    // A paused job can still be unwinding its async cleanup. Replace its map
+    // entry so resuming the task is not blocked forever; the old job's finally
+    // checks identity before deleting the new entry.
+    runningTasks.delete(task.id)
+  }
   task.speed = ''
   setStatus(task, DOWNLOAD_STATUS.RUN)
   void handleStartTask(task)

@@ -15,6 +15,8 @@ const filterExtendedLyricLabel = (lrcTimeLabels: Set<string>, extendedLyric: str
   const lines: string[] = []
   for (let i = 0; i < extendedLines.length; i++) {
     let line = extendedLines[i].trim()
+    // 全局正则会保留 lastIndex；上一行若是纯时间行会提前 continue，必须先归零
+    timeFieldExp.lastIndex = 0
     let result = timeFieldExp.exec(line)
     if (!result) continue
 
@@ -44,6 +46,8 @@ const parseLrcTimeLabel = (lrc: string) => {
   const length = lines.length
   for (let i = 0; i < length; i++) {
     const line = lines[i].trim()
+    // 同上：纯时间行（没有歌词文本）continue 后不能让 lastIndex 影响下一行
+    timeFieldExp.lastIndex = 0
     let result = timeFieldExp.exec(line)
     if (result) {
       const timeField = result[0]

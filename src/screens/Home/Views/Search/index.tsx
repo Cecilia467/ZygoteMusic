@@ -1,10 +1,6 @@
 import { useRef, useEffect, useState } from 'react'
 import { type LayoutChangeEvent, View } from 'react-native'
 
-// import music from '@/utils/musicSdk'
-// import InsetShadow from 'react-native-inset-shadow'
-// import TipList from './components/TipList'
-// import MusicList from './components/MusicList'
 import HeaderBar, { type HeaderBarProps, type HeaderBarType } from './HeaderBar'
 import searchState, { type SearchType } from '@/store/search/state'
 import searchMusicState from '@/store/search/music/state'
@@ -61,6 +57,10 @@ export default () => {
     return () => {
       active = false
       global.app_event.off('searchTypeChanged', handleTypeChange)
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current)
+        timeoutRef.current = null
+      }
     }
   }, [])
 
@@ -75,7 +75,9 @@ export default () => {
     listRef.current?.loadList(searchState.searchText, source, searchInfo.current.searchType)
   }
   const handleTipSearch: HeaderBarProps['onTipSearch'] = (text) => {
-    setTimeout(() => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current)
+    timeoutRef.current = setTimeout(() => {
+      timeoutRef.current = null
       searchTipListRef.current?.search(text, layoutHeightRef.current)
     }, 500)
   }
@@ -97,6 +99,7 @@ export default () => {
   const handleShowTipList: HeaderBarProps['onShowTipList'] = () => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current)
     timeoutRef.current = setTimeout(() => {
+      timeoutRef.current = null
       searchTipListRef.current?.show(layoutHeightRef.current)
     }, 500)
   }

@@ -8,8 +8,6 @@
 // EdgeHTML 15/18 as well as Android/Hermes.
 const DELTA_LO = 2654435769
 const MIN_LENGTH = 32
-const MAX = '9223372036854775807'
-const MIN = '-9223372036854775808'
 
 // 64-bit keys split into [low, high] 32-bit halves (same values as the former
 // decimal big-integer array).
@@ -159,5 +157,3 @@ export const decrypt = (data) => {
   teaDecrypt(parsed.lo, parsed.hi, parsed.length)
   return pairsToString(parsed.lo, parsed.hi, parsed.length)
 }
-
-export { MAX, MIN }

@@ -16,11 +16,6 @@ export const LIST_IDS = {
   PLAY_LATER: null,
 } as const
 
-// export const COMPONENT_IDS = {
-//   home: 'home',
-//   playDetail: 'playDetail',
-// } as const
-// export type COMPONENT_IDS_TYPE = keyof typeof COMPONENT_IDS
 export enum COMPONENT_IDS {
   home = 'home',
   playDetail = 'playDetail',
@@ -31,7 +26,6 @@ export enum COMPONENT_IDS {
 export enum NAV_SHEAR_NATIVE_IDS {
   playDetail_pic = 'playDetail_pic',
   playDetail_header = 'playDetail_header',
-  // playDetail_pageIndicator = 'playDetail_pageIndicator',
   playDetail_player = 'playDetail_player',
   songlistDetail_pic = 'songlistDetail_pic',
   songlistDetail_title = 'songlistDetail_title',
@@ -81,8 +75,6 @@ export const storageDataPrefixOld = {
   list: '@list__',
   listPosition: '@listposition__',
   listSort: '@listsort__',
-  // lyric: '@lyric__',
-  // musicUrl: '@music_url__',
   playInfo: '@play_info',
   notificationTipEnable: '@notification_tip_enable',
 } as const

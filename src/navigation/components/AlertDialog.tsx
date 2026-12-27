@@ -32,8 +32,7 @@ export default ({
       return true
     })
     return () => { subscription.remove() }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [bgClose, cancelValue])
 
   return (
     <AlertContent

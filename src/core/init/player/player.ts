@@ -1,7 +1,6 @@
 import { addPlayedList, clearPlayedList } from '@/core/player/playedList'
 import { finishCurrentTrack, pause, resetRandomNextMusicInfo } from '@/core/player/player'
 import { setStatusText, setIsPlay } from '@/core/player/playStatus'
-// import { resetPlayerMusicInfo } from '@/core/player/playInfo'
 import { setStop } from '@/plugins/player'
 import { delayUpdateMusicInfo } from '@/plugins/player/playList'
 import playerState from '@/store/player/state'
@@ -18,17 +17,13 @@ export default async(setting: LX.AppSetting) => {
   }
 
   const handleEnded = () => {
-    // setTimeout(() => {
     if (global.lx.isPlayedStop) {
       setStatusText(global.i18n.t('player__end'))
       return
     }
-    // resetPlayerMusicInfo()
-    // global.app_event.stop()
     global.app_event.setProgress(0)
     setStatusText(global.i18n.t('player__end'))
     void finishCurrentTrack().catch((err) => { console.warn('finish track failed', err) })
-    // })
   }
 
   const setStopStatus = () => {

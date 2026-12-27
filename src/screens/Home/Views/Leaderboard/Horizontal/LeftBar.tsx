@@ -3,7 +3,6 @@ import { View } from 'react-native'
 
 import SourceSelector, {
   type SourceSelectorType as _SourceSelectorType,
-  // type SourceSelectorProps as _SourceSelectorProps,
 } from '@/components/SourceSelector'
 import BoardsList, { type BoardsListType, type BoardsListProps } from '../BoardsList'
 import { createStyle } from '@/utils/tools'
@@ -13,7 +12,6 @@ import { getBoardsList } from '@/core/leaderboard'
 import DiscoveryHeader from '../../DiscoveryHeader'
 
 type Sources = Readonly<InitState['sources']>
-// type SourceSelectorProps = _SourceSelectorProps<Sources>
 type SourceSelectorType = _SourceSelectorType<Sources>
 
 export interface LeftBarProps {
@@ -42,7 +40,10 @@ export default forwardRef<LeftBarType, LeftBarProps>(({ onChangeList }, ref) => 
   const onSourceChange = (source: LX.OnlineSource) => {
     boundInfo.current.source = source
     void getBoardsList(source).then(list => {
-      const id = list[0].id
+      const first = list[0]
+      if (!first) return
+      const id = first.id
+      boundInfo.current.id = id
       requestAnimationFrame(() => {
         boardsListRef.current?.setList(list, id)
         requestAnimationFrame(() => {

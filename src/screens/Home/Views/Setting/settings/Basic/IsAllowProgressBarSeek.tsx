@@ -1,8 +1,6 @@
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
 import { memo } from 'react'
-import { View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 
 
@@ -15,15 +13,5 @@ export default memo(() => {
     updateSetting({ 'common.allowProgressBarSeek': allowProgressBarSeek })
   }
 
-  return (
-    <View style={styles.content}>
-      <CheckBoxItem check={allowProgressBarSeek} label={t('setting_basic_allow_progress_bar_seek')} onChange={setAllowProgressBarSeek} />
-    </View>
-  )
-})
-
-
-const styles = createStyle({
-  content: {
-  },
+  return <CheckBoxItem check={allowProgressBarSeek} label={t('setting_basic_allow_progress_bar_seek')} onChange={setAllowProgressBarSeek} />
 })

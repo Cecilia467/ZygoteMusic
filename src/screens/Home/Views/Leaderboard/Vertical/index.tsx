@@ -21,11 +21,9 @@ export default () => {
   const drawer = useRef<DrawerLayoutFixedType>(null)
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
   const musicListRef = useRef<MusicListType>(null)
-  const isUnmountedRef = useRef(false)
   const boardsListRef = useRef<BoardsListType>(null)
   const headerBarRef = useRef<HeaderBarType>(null)
   const boundInfo = useRef<{ source: LX.OnlineSource, id: string | null }>({ source: 'kw', id: null })
-  // const [width, setWidth] = useState(0)
 
   const handleBoundChange = (source: LX.OnlineSource, id: string) => {
     musicListRef.current?.loadList(source, id)
@@ -63,8 +61,11 @@ export default () => {
   const onSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
     boundInfo.current.source = source
     void getBoardsList(source).then(list => {
-      const id = list[0].id
-      const name = list[0].name
+      const first = list[0]
+      if (!first) return
+      const id = first.id
+      const name = first.name
+      boundInfo.current.id = id
       requestAnimationFrame(() => {
         boardsListRef.current?.setList(list, id)
         headerBarRef.current?.setBound(source, id, name ?? 'Unknown')
@@ -93,7 +94,6 @@ export default () => {
     global.state_event.on('navActiveIdUpdated', handleFixDrawer)
 
 
-    isUnmountedRef.current = false
     void getLeaderboardSetting().then(({ source, boardId }) => {
       boundInfo.current.source = source
       boundInfo.current.id = boardId
@@ -107,7 +107,6 @@ export default () => {
 
     return () => {
       global.state_event.off('navActiveIdUpdated', handleFixDrawer)
-      isUnmountedRef.current = true
     }
   }, [])
 
@@ -116,7 +115,6 @@ export default () => {
     <DrawerLayoutFixed
       ref={drawer}
       visibleNavNames={[COMPONENT_IDS.home]}
-      // drawerWidth={width}
       widthPercentage={0.82}
       widthPercentageMax={MAX_WIDTH}
       drawerPosition={drawerLayoutPosition}
@@ -127,15 +125,6 @@ export default () => {
         <MusicList ref={musicListRef} />
       </View>
     </DrawerLayoutFixed>
-    // <View style={styles.container}>
-    //   <LeftBar
-    //     ref={leftBarRef}
-    //     onChangeList={handleChangeBound}
-    //   />
-    //   <MusicList
-    //     ref={musicListRef}
-    //   />
-    // </View>
   )
 }
 
@@ -144,9 +133,5 @@ const styles = createStyle({
     width: '100%',
     flex: 1,
     flexDirection: 'column',
-    // borderTopWidth: BorderWidths.normal,
   },
-  // content: {
-  //   flex: 1,
-  // },
 })

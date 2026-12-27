@@ -5,51 +5,41 @@ import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import Loading from './Loading'
 
-// interface LoadingMaskProps {
-
-// }
-
 export interface LoadingMaskType {
   setVisible: (visible: boolean) => void
 }
 
-export default forwardRef<LoadingMaskType, {}>((props, ref) => {
+export default forwardRef<LoadingMaskType, {}>((_, ref) => {
   const t = useI18n()
   const animFade = useRef(new Animated.Value(0)).current
   const [maskVisible, setMaskVisible] = useState(false)
+  const visibleRef = useRef(false)
 
   useImperativeHandle(ref, () => ({
     setVisible(visible: boolean) {
-      if (maskVisible == visible) return
+      if (visibleRef.current == visible) return
+      visibleRef.current = visible
       visible ? handleShow() : handleHide()
     },
   }))
 
   const handleShow = useCallback(() => {
-    // console.log('handleShow')
     setMaskVisible(true)
 
-    Animated.parallel([
-      Animated.timing(animFade, {
-        toValue: 1,
-        duration: 200,
-        useNativeDriver: true,
-      }),
-    ]).start()
+    Animated.timing(animFade, {
+      toValue: 1,
+      duration: 200,
+      useNativeDriver: true,
+    }).start()
   }, [animFade])
 
   const handleHide = useCallback(() => {
-    // Will change fadeAnim value to 0 in 5 seconds
-    // console.log('handleHide')
-    Animated.parallel([
-      Animated.timing(animFade, {
-        toValue: 0,
-        duration: 300,
-        useNativeDriver: true,
-      }),
-    ]).start((finished) => {
-      // console.log(finished)
-      if (!finished) return
+    Animated.timing(animFade, {
+      toValue: 0,
+      duration: 300,
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (!finished || visibleRef.current) return
       setMaskVisible(false)
     })
   }, [animFade])

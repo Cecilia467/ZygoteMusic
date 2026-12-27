@@ -32,7 +32,6 @@ export default (songmid) => {
     },
   })
   return requestObj.promise.then(({ body }) => {
-    // console.log(body)
     if (body.code != 0 || body.req.code != 0) return Promise.reject(new Error('获取歌曲信息失败'))
     const item = body.req.data.track_info
     if (!item.file?.media_mid) return null
@@ -68,7 +67,6 @@ export default (songmid) => {
         size,
       }
     }
-    // types.reverse()
     let albumId = ''
     let albumName = ''
     if (item.album) {
@@ -95,4 +93,3 @@ export default (songmid) => {
     }
   })
 }
-

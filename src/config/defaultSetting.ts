@@ -34,8 +34,6 @@ const defaultSetting: LX.AppSetting = {
   'player.isShowBluetoothLyric': false,
   'player.isShowBluetoothFullLyric': false,
 
-  // 'playDetail.isZoomActiveLrc': false,
-  // 'playDetail.isShowLyricProgressSetting': false,
   'playDetail.style.align': 'left',
   'playDetail.vertical.style.lrcFontSize': 210,
   'playDetail.horizontal.style.lrcFontSize': 220,

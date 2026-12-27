@@ -3,12 +3,6 @@ import state from './state'
 
 
 export default {
-  // mergeSetting(newSetting: Partial<LX.AppSetting>) {
-  //   for (const [key, value] of Object.entries(newSetting)) {
-  //     // @ts-expect-error
-  //     state[key] = value
-  //   }
-  // },
   initSetting(newSetting: LX.AppSetting) {
     state.setting = newSetting
   },
@@ -18,4 +12,3 @@ export default {
     global.state_event.configUpdated(result.updatedSettingKeys, result.updatedSetting)
   },
 }
-

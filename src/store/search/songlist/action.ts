@@ -29,10 +29,6 @@ const handleSortList = (list: ListInfoItem[], keyword: string) => {
   return arr.map(item => item.data).reverse()
 }
 
-
-let maxTotals: Partial<Record<LX.OnlineSource, number>> = {
-
-}
 const setLists = (results: SearchResult[], page: number, text: string): ListInfoItem[] => {
   let totals = []
   let limit = 0
@@ -40,7 +36,6 @@ const setLists = (results: SearchResult[], page: number, text: string): ListInfo
   for (const source of results) {
     list.push(...source.list)
     totals.push(source.total)
-    maxTotals[source.source] = source.total
     state.maxPages[source.source] = Math.ceil(source.total / source.limit)
     limit = Math.max(source.limit, limit)
   }
@@ -57,7 +52,6 @@ const setLists = (results: SearchResult[], page: number, text: string): ListInfo
 }
 
 const setList = (datas: SearchResult, page: number, text: string): ListInfoItem[] => {
-  // console.log(datas.source, datas.list)
   let listInfo = state.listInfos[datas.source]!
   listInfo.list = page == 1 ? datas.list : [...listInfo.list, ...datas.list]
   if (page == 1 || (datas.total && datas.list.length)) listInfo.total = datas.total

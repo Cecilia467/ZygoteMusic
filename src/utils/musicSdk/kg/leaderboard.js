@@ -66,31 +66,11 @@ export default {
   getUrl(p, id, limit) {
     return `http://mobilecdnbj.kugou.com/api/v3/rank/song?version=9108&ranktype=1&plat=0&pagesize=${limit}&area_code=1&page=${p}&rankid=${id}&with_res_tag=0&show_portrait_mv=1`
   },
-  regExps: {
-    total: /total: '(\d+)',/,
-    page: /page: '(\d+)',/,
-    limit: /pagesize: '(\d+)',/,
-    listData: /global\.features = (\[.+\]);/,
-  },
-  _requestBoardsObj: null,
-  getBoardsData() {
-    if (this._requestBoardsObj) this._requestBoardsObj.cancelHttp()
-    this._requestBoardsObj = httpFetch('http://mobilecdnbj.kugou.com/api/v5/rank/list?version=9108&plat=0&showtype=2&parentid=0&apiver=6&area_code=1&withsong=1')
-    return this._requestBoardsObj.promise
-  },
   getData(url) {
     const requestDataObj = httpFetch(url)
     return requestDataObj.promise
   },
-  getSinger(singers) {
-    let arr = []
-    singers.forEach(singer => {
-      arr.push(singer.author_name)
-    })
-    return arr.join('、')
-  },
   filterData(rawList) {
-    // console.log(rawList)
     return rawList.map(item => {
       const types = []
       const _types = {}
@@ -145,37 +125,7 @@ export default {
     })
   },
 
-  filterBoardsData(rawList) {
-    // console.log(rawList)
-    let list = []
-    for (const board of rawList) {
-      if (board.isvol != 1) continue
-      list.push({
-        id: 'kg__' + board.rankid,
-        name: board.rankname,
-        bangid: String(board.rankid),
-      })
-    }
-    return list
-  },
-  async getBoards(retryNum = 0) {
-    // if (++retryNum > 3) return Promise.reject(new Error('try max num'))
-    // let response
-    // try {
-    //   response = await this.getBoardsData()
-    // } catch (error) {
-    //   return this.getBoards(retryNum)
-    // }
-    // // console.log(response.body)
-    // if (response.statusCode !== 200 || response.body.errcode !== 0) return this.getBoards(retryNum)
-    // const list = this.filterBoardsData(response.body.data.info)
-    // console.log(list)
-    // // console.log(JSON.stringify(list))
-    // this.list = list
-    // return {
-    //   list,
-    //   source: 'kg',
-    // }
+  async getBoards() {
     this.list = boardList
     return {
       list: boardList,
@@ -188,11 +138,9 @@ export default {
 
     if (body.errcode != 0) return this.getList(bangid, page, retryNum)
 
-    // console.log(body)
     let total = body.data.total
     let limit = 100
     let listData = this.filterData(body.data.info)
-    // console.log(listData)
     return {
       total,
       list: listData,

@@ -1,8 +1,6 @@
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
 import { memo } from 'react'
-import { View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 
 
@@ -17,15 +15,5 @@ export default memo(() => {
     void toggleTranslation(isShowLyricTranslation)
   }
 
-  return (
-    <View style={styles.content}>
-      <CheckBoxItem check={isShowLyricTranslation} onChange={setShowLyricTranslation} label={t('setting_play_show_translation')} />
-    </View>
-  )
-})
-
-
-const styles = createStyle({
-  content: {
-  },
+  return <CheckBoxItem check={isShowLyricTranslation} onChange={setShowLyricTranslation} label={t('setting_play_show_translation')} />
 })

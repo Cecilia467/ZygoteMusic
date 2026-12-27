@@ -202,16 +202,6 @@ declare global {
       'player.isShowBluetoothFullLyric': boolean
 
       /**
-       * 播放详情页-是否缩放当前播放的歌词行
-       */
-      // 'playDetail.isZoomActiveLrc': boolean
-
-      /**
-       * 播放详情页-是否允许通过歌词调整播放进度
-       */
-      // 'playDetail.isShowLyricProgressSetting': boolean
-
-      /**
        * 播放详情页-歌词对齐方式
        */
       'playDetail.style.align': 'center' | 'left' | 'right'
@@ -423,4 +413,3 @@ declare global {
     }
   }
 }
-

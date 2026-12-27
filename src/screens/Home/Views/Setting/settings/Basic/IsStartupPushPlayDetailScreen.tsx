@@ -1,8 +1,6 @@
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
 import { memo } from 'react'
-import { View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 
 
@@ -15,16 +13,5 @@ export default memo(() => {
     updateSetting({ 'player.startupPushPlayDetailScreen': startupPushPlayDetailScreen })
   }
 
-  return (
-    <View style={styles.content}>
-      <CheckBoxItem check={startupPushPlayDetailScreen} label={t('setting_basic_startup_push_play_detail_screen')} onChange={setStartupPushPlayDetailScreen} />
-    </View>
-  )
-})
-
-
-const styles = createStyle({
-  content: {
-    // marginBottom: 15,
-  },
+  return <CheckBoxItem check={startupPushPlayDetailScreen} label={t('setting_basic_startup_push_play_detail_screen')} onChange={setStartupPushPlayDetailScreen} />
 })

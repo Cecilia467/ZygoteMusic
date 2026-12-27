@@ -99,23 +99,6 @@ export default {
       bangid: '21845217',
     },
   ],
-  getUrl(id) {
-    return `https://music.163.com/discover/toplist?id=${id}`
-  },
-  regExps: {
-    list: /<textarea id="song-list-pre-data" style="display:none;">(.+?)<\/textarea>/,
-  },
-  _requestBoardsObj: null,
-  getBoardsData() {
-    if (this._requestBoardsObj) this._requestBoardsObj.cancelHttp()
-    this._requestBoardsObj = httpFetch('https://music.163.com/api/toplist', {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
-        Referer: 'https://music.163.com/',
-      },
-    })
-    return this._requestBoardsObj.promise
-  },
   getData(id) {
     const requestBoardsDetailObj = httpFetch(`https://music.163.com/api/v6/playlist/detail?id=${encodeURIComponent(id)}&n=100000&s=8`, {
       headers: {
@@ -126,38 +109,7 @@ export default {
     return requestBoardsDetailObj.promise
   },
 
-  filterBoardsData(rawList) {
-    // console.log(rawList)
-    let list = []
-    for (const board of rawList) {
-      // 排除 MV榜
-      // if (board.id == 201) continue
-      list.push({
-        id: 'wy__' + board.id,
-        name: board.name,
-        bangid: String(board.id),
-      })
-    }
-    return list
-  },
-  async getBoards(retryNum = 0) {
-    // if (++retryNum > 3) return Promise.reject(new Error('try max num'))
-    // let response
-    // try {
-    //   response = await this.getBoardsData()
-    // } catch (error) {
-    //   return this.getBoards(retryNum)
-    // }
-    // console.log(response.body)
-    // if (response.statusCode !== 200 || response.body.code !== 200) return this.getBoards(retryNum)
-    // const list = this.filterBoardsData(response.body.list)
-    // console.log(list)
-    // console.log(JSON.stringify(list))
-    // this.list = list
-    // return {
-    //   list,
-    //   source: 'wy',
-    // }
+  async getBoards() {
     this.list = topList
     return {
       list: topList,
@@ -166,7 +118,6 @@ export default {
   },
   async getList(bangid, page, retryNum = 0) {
     if (++retryNum > 6) return Promise.reject(new Error('try max num'))
-    // console.log(bangid)
     let resp
     try {
       resp = await this.getData(bangid)
@@ -178,7 +129,6 @@ export default {
       }
     }
     if (resp.statusCode !== 200 || resp.body.code !== 200) return this.getList(bangid, page, retryNum)
-    // console.log(resp.body)
     let musicDetail
     try {
       musicDetail = await musicDetailApi.getList(resp.body.playlist.trackIds.map(trackId => trackId.id))
@@ -190,7 +140,6 @@ export default {
         return this.getList(bangid, page, retryNum)
       }
     }
-    // console.log(musicDetail)
     return {
       total: musicDetail.list.length,
       list: musicDetail.list,

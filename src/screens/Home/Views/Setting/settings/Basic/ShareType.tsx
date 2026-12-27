@@ -26,7 +26,6 @@ const Item = ({ id, name }: {
   name: string
 }) => {
   const isActive = useActive(id)
-  // const [toggleCheckBox, setToggleCheckBox] = useState(false)
   return <OptionItem check={isActive} label={name} onChange={() => { setShareType(id) }} need />
 }
 

@@ -26,7 +26,7 @@ const getQualitys = (list: LX.Music.MusicInfoOnline[]): LX.Music.MusicQualityTyp
   return Array.from(qualityMap.values())
 }
 
-export default forwardRef<DownloadQualityModalType, {}>((props, ref) => {
+export default forwardRef<DownloadQualityModalType, {}>((_, ref) => {
   const t = useI18n()
   const theme = useTheme()
   const dialogRef = useRef<DialogType>(null)

@@ -1,8 +1,6 @@
 import {
   getUserLists as getUserListsFromStore,
   getListMusics as getListMusicsFromStore,
-  // saveListMusics as saveListMusicsFromStore,
-  // removeListMusics as removeListMusicsFromStore,
   overwriteListPosition,
   overwriteListUpdateInfo,
   removeListPosition,
@@ -59,17 +57,13 @@ const updateList = ({
   id,
   source,
   sourceListId,
-  // meta,
   locationUpdateTime,
-}: LX.List.UserListInfo & { meta?: { id?: string } }) => {
+}: LX.List.UserListInfo) => {
   let index
   switch (id) {
     case LIST_IDS.DEFAULT:
     case LIST_IDS.LOVE:
       break
-    case LIST_IDS.TEMP:
-    //   tempList.meta = meta ?? {}
-      // break
     default:
       index = userLists.findIndex(l => l.id == id)
       if (index < 0) return
@@ -82,17 +76,12 @@ const removeUserList = (id: string) => {
   const index = userLists.findIndex(l => l.id == id)
   if (index < 0) return
   userLists.splice(index, 1)
-  // removeMusicList(id)
 }
 
 const overwriteUserList = (lists: LX.List.UserListInfo[]) => {
   userLists.splice(0, userLists.length, ...lists)
 }
 
-
-// const sendMyListUpdateEvent = (ids: string[]) => {
-//   window.app_event.myListUpdate(ids)
-// }
 
 /**
  * 获取用户列表
@@ -178,15 +167,14 @@ export const userListsUpdate = (listInfos: LX.List.UserListInfo[]) => {
 export const userListsUpdatePosition = (position: number, ids: string[]) => {
   const newUserLists = [...userLists]
 
-  // console.log(position, ids)
-
   const updateLists: LX.List.UserListInfo[] = []
 
-  // const targetItem = list[position]
   const map = new Map<string, LX.List.UserListInfo>()
   for (const item of newUserLists) map.set(item.id, item)
   for (const id of ids) {
-    const listInfo = map.get(id)!
+    const listInfo = map.get(id)
+    // 未知或重复的 id 直接忽略，避免解引用 undefined
+    if (!listInfo) continue
     listInfo.locationUpdateTime = Date.now()
     updateLists.push(listInfo)
     map.delete(id)
@@ -287,23 +275,14 @@ export const listMusicUpdateInfo = async(musicInfos: LX.List.ListActionMusicUpda
 export const listMusicUpdatePosition = async(listId: string, position: number, ids: string[]): Promise<string[]> => {
   let targetList = await getListMusics(listId)
 
-  // const infos = Array(ids.length)
-  // for (let i = targetList.length; i--;) {
-  //   const item = targetList[i]
-  //   const index = ids.indexOf(item.id)
-  //   if (index < 0) continue
-  //   infos.splice(index, 1, targetList.splice(i, 1)[0])
-  // }
-  // targetList.splice(Math.min(position, targetList.length - 1), 0, ...infos)
-
-  // console.time('ts')
-
-  // const list = createSortedList(targetList, position, ids)
   const infos: LX.Music.MusicInfo[] = []
   const map = new Map<string, LX.Music.MusicInfo>()
   for (const item of targetList) map.set(item.id, item)
   for (const id of ids) {
-    infos.push(map.get(id)!)
+    const info = map.get(id)
+    // 未知或重复的 id 直接忽略，避免把 undefined 插入歌曲列表
+    if (!info) continue
+    infos.push(info)
     map.delete(id)
   }
   const list = targetList.filter(mInfo => map.has(mInfo.id))
@@ -312,7 +291,6 @@ export const listMusicUpdatePosition = async(listId: string, position: number, i
   targetList.splice(0, targetList.length)
   arrPush(targetList, list)
 
-  // console.timeEnd('ts')
   return [listId]
 }
 

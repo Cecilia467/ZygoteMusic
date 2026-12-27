@@ -54,7 +54,7 @@ export default forwardRef<ModalType, ModalProps>(({ onOpenId }, ref) => {
   const [visible, setVisible] = useState(false)
   const t = useI18n()
 
-  const handleShow = (source: Source) => {
+  const handleShow = () => {
     alertRef.current?.setVisible(true)
     requestAnimationFrame(() => {
       inputRef.current?.setText('')
@@ -64,12 +64,12 @@ export default forwardRef<ModalType, ModalProps>(({ onOpenId }, ref) => {
     })
   }
   useImperativeHandle(ref, () => ({
-    show(source) {
-      if (visible) handleShow(source)
+    show() {
+      if (visible) handleShow()
       else {
         setVisible(true)
         requestAnimationFrame(() => {
-          handleShow(source)
+          handleShow()
         })
       }
     },
@@ -120,7 +120,5 @@ const styles = createStyle({
   },
   inputTipText: {
     marginTop: 15,
-    // lineHeight: 18,
   },
 })
-

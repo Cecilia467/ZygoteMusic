@@ -1,21 +1,6 @@
 import TrackPlayer from 'react-native-track-player'
 import { updateOptions, setVolume, setPlaybackRate, migratePlayerCache } from './utils'
 
-// const listenEvent = () => {
-//   TrackPlayer.addEventListener('playback-error', err => {
-//     console.log('playback-error', err)
-//   })
-//   TrackPlayer.addEventListener('playback-state', info => {
-//     console.log('playback-state', info)
-//   })
-//   TrackPlayer.addEventListener('playback-track-changed', info => {
-//     console.log('playback-track-changed', info)
-//   })
-//   TrackPlayer.addEventListener('playback-queue-ended', info => {
-//     console.log('playback-queue-ended', info)
-//   })
-// }
-
 // 正在进行中的初始化：并发/重复调用复用同一个 Promise，而不是在 isIniting 时直接返回成功
 let initPromise: Promise<void> | null = null
 
@@ -46,7 +31,6 @@ const initial = async({ volume, playRate, cacheSize, isHandleAudioFocus, isEnabl
         await updateOptions()
         await setVolume(volume)
         await setPlaybackRate(playRate)
-        // listenEvent()
       } catch (err) {
         // 播放器已经建立成功，附加选项失败只记录，避免下次点播重复 setupPlayer
         console.warn('apply player options failed', err)

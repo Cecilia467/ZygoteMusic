@@ -9,11 +9,15 @@ import { getSearchHistory as getSearchHistoryFromStore, saveSearchHistory } from
 let isHistoryLoaded = false
 // 并发调用（如连续搜索/同时进入搜索页）共享同一次磁盘读取，避免后到的加载结果覆盖先到的修改
 let historyLoadPromise: Promise<string[]> | null = null
+// 清空历史时递增，让仍在途的磁盘读取结果失效，避免已删除的历史被重新写回。
+let historyLoadVersion = 0
 
 const loadSearchHistory = async(): Promise<string[]> => {
   historyLoadPromise ??= (async() => {
+    const version = historyLoadVersion
     try {
       const list = await getSearchHistoryFromStore()
+      if (version !== historyLoadVersion) return [...searchState.historyList]
       isHistoryLoaded = true
       searchActions.setHistoryWord([...list])
       return [...list]
@@ -56,6 +60,7 @@ export const removeHistoryWord = (index: number) => {
 }
 export const clearHistoryList = () => {
   // 空列表也是有效状态，标记为已加载，避免短时间内重新进入搜索页时又从磁盘读回旧历史
+  historyLoadVersion += 1
   isHistoryLoaded = true
   const list = searchActions.clearHistoryList()
   void saveSearchHistory(list)

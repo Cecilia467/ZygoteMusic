@@ -3,7 +3,7 @@ import { decodeName, formatPlayTime, sizeFormate, dateFormat, formatPlayCount } 
 import infSign from './vendors/infSign.min'
 import { signatureParams } from './util'
 
-const handleSignature = (id, page, limit) => new Promise((resolve, reject) => {
+const handleSignature = (id, page, limit) => new Promise(resolve => {
   infSign({ appid: 1058, type: 0, module: 'playlist', page, pagesize: limit, specialid: id }, null, {
     useH5: !0,
     isCDN: !0,
@@ -57,44 +57,8 @@ export default {
     // https://www.kugou.com/yy/special/single/1067062.html
     listDetailLink: /^.+\/(\d+)\.html(?:\?.*|&.*$|#.*$|$)/,
   },
-  // async getGlobalSpecialId(specialId) {
-  //   return httpFetch(`http://mobilecdnbj.kugou.com/api/v5/special/info?specialid=${specialId}`, {
-  //     headers: {
-  //       'User-Agent': 'Mozilla/5.0 (Linux; Android 10; HLK-AL00) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.5112.102 Mobile Safari/537.36 EdgA/104.0.1293.70',
-  //     },
-  //   }).promise.then(({ body }) => {
-  //     // console.log(body)
-  //     if (!body.data.global_specialid) Promise.reject(new Error('Failed to get global collection id.'))
-  //     return body.data.global_specialid
-  //   })
-  // },
-  // async getListInfoBySpecialId(special_id, retry = 0) {
-  //   if (++retry > 2) throw new Error('failed')
-  //   return httpFetch(`https://m.kugou.com/plist/list/${special_id}/?json=true`, {
-  //     headers: {
-  //       'User-Agent': 'Mozilla/5.0 (Linux; Android 10; HLK-AL00) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.5112.102 Mobile Safari/537.36 EdgA/104.0.1293.70',
-  //     },
-  //     follow_max: 2,
-  //   }).promise.then(({ body }) => {
-  //     // console.log(body)
-  //     if (!body.info.list) return this.getListInfoBySpecialId(special_id, retry)
-  //     let listinfo = body.info.list
-  //     return {
-  //       listInfo: {
-  //         name: listinfo.specialname,
-  //         image: listinfo.imgurl.replace('{size}', '150'),
-  //         intro: listinfo.intro,
-  //         author: listinfo.nickname,
-  //         playcount: listinfo.playcount,
-  //         total: listinfo.songcount,
-  //       },
-  //       globalSpecialId: listinfo.global_specialid,
-  //     }
-  //   })
-  // },
   async getSongListDetailByGlobalSpecialId(id, page, limit = 100, retry = 0) {
     if (++retry > 2) throw new Error('failed')
-    // console.log(id)
     const params = `specialid=0&need_sort=1&module=CloudMusic&clientver=11409&pagesize=${limit}&global_collection_id=${id}&userid=0&page=${page}&type=1&area_code=1&appid=1005`
     return httpFetch(`http://pubsongscdn.tx.kugou.com/v2/get_other_list_file?${params}&signature=${signatureParams(params)}`, {
       cache: 'default',
@@ -121,7 +85,6 @@ export default {
     let listInfo = body.match(this.regExps.listInfo)
     if (!listData) return this.getListDetailBySpecialId(id, page, ++tryNum)
     let list = await this.getMusicInfos(JSON.parse(listData[1]))
-    // listData = this.filterData(JSON.parse(listData[1]))
     let name
     let pic
     if (listInfo) {
@@ -141,30 +104,8 @@ export default {
         name,
         img: pic,
         desc,
-        // author: body.result.info.userinfo.username,
-        // play_count: formatPlayCount(body.result.listen_num),
       },
     }
-
-    // const globalSpecialId = await this.getGlobalSpecialId(id)
-    // const limit = 100
-    // const listData = await this.getSongListDetailByGlobalSpecialId(globalSpecialId, page, limit)
-    // if (!Array.isArray(listData))
-    // return this.getUserListDetail2(globalSpecialId)
-    // return {
-    //   list: this.filterDatav9(listData),
-    //   page,
-    //   limit,
-    //   total: listInfo.total,
-    //   source: 'kg',
-    //   info: {
-    //     name: listInfo.name,
-    //     img: listInfo.image,
-    //     desc: listInfo.intro,
-    //     author: listInfo.author,
-    //     play_count: formatPlayCount(listInfo.playcount),
-    //   },
-    // }
   },
   getInfoUrl(tagId) {
     return tagId
@@ -330,7 +271,7 @@ export default {
           this.deDuplication(list)
             .map(item => ({ hash: item.hash })),
         ))
-        .then(([...datas]) => datas.flat()))
+        .then(datas => datas.flat()))
   },
 
   async getUserListDetailByCode(id) {
@@ -378,9 +319,7 @@ export default {
       info: {
         name: info.name,
         img: (info.img_size && info.img_size.replace('{size}', 240)) || info.img,
-        // desc: body.result.info.list_desc,
         author: info.username,
-        // play_count: formatPlayCount(info.count),
       },
     }
   },
@@ -408,9 +347,7 @@ export default {
       info: {
         name: songInfo.info.name,
         img: songInfo.info.img,
-        // desc: body.result.info.list_desc,
         author: songInfo.info.username,
-        // play_count: formatPlayCount(info.count),
       },
     }
   },
@@ -462,7 +399,7 @@ export default {
         },
       }).then(data => data.list.info))
     }
-    let result = await Promise.all(tasks).then(([...datas]) => datas.flat())
+    let result = await Promise.all(tasks).then(datas => datas.flat())
     result = await this.getMusicInfos(result)
     // console.log(result)
     return {
@@ -474,9 +411,7 @@ export default {
       info: {
         name: listInfo.name,
         img: listInfo.pic && listInfo.pic.replace('{size}', 240),
-        // desc: body.result.info.list_desc,
         author: listInfo.list_create_username,
-        // play_count: formatPlayCount(listInfo.count),
       },
     }
   },
@@ -489,7 +424,7 @@ export default {
       page += 1
       tasks.push(this.getSongListDetailByGlobalSpecialId(id, page, limit))
     }
-    return Promise.all(tasks).then(([...datas]) => datas.flat())
+    return Promise.all(tasks).then(datas => datas.flat())
   },
   async getListDetailByGcidChain(id, chain) {
     const params = 'srcappid=2919&clientver=20000&clienttime=1789566751657&mid=1789566751657&uuid=1789566751657&dfid=-&listid=15&type=0&pagesize=50&global_collection_id=' + id + '&page=1&share_type=collect&appid=1058&chain=' + chain
@@ -521,7 +456,7 @@ export default {
         },
       }).then(data => data.list.info))
     }
-    const hashs = await Promise.all(tasks).then(([...datas]) => datas.flat())
+    const hashs = await Promise.all(tasks).then(datas => datas.flat())
     let list = await this.getMusicInfos(hashs)
     return {
       list,
@@ -534,7 +469,6 @@ export default {
         img: info.pic && info.pic.replace('{size}', 240),
         desc: info.intro,
         author: info.list_create_username,
-        // play_count: formatPlayCount(info.playcount),
       },
     }
   },
@@ -593,9 +527,8 @@ export default {
     }).promise
     let result = body.match(/var\sdataFromSmarty\s=\s(\[.+?\])/)
     if (result) result = JSON.parse(result[1])
-    this.cache.set(chain, result)
     result = await this.getMusicInfos(result)
-    // console.log(info, songInfo)
+    this.cache.set(key, result)
     return result
   },
 
@@ -614,9 +547,7 @@ export default {
       info: {
         name: listInfo.specialname,
         img: listInfo.imgurl && listInfo.imgurl.replace('{size}', 240),
-        // desc: body.result.info.list_desc,
         author: listInfo.nickname,
-        // play_count: formatPlayCount(info.count),
       },
     }
   },
@@ -635,9 +566,7 @@ export default {
       info: {
         name: listInfo.specialname,
         img: listInfo.imgurl && listInfo.imgurl.replace('{size}', 240),
-        // desc: body.result.info.list_desc,
         author: listInfo.nickname,
-        // play_count: formatPlayCount(info.count),
       },
     }
   },
@@ -719,8 +648,6 @@ export default {
         } else return this.getUserListDetail3(location.replace(/.+\/(\w+).html(?:\?.*|&.*$|#.*$|$)/, '$1'), page)
       }
       if (location.includes('global_collection_id')) return this.getUserListDetail2(location.replace(/^.*?global_collection_id=(\w+)(?:&.*$|#.*$|$)/, '$1'))
-      // console.log('location', location)
-      // return this.getUserListDetail(link, page, ++retryNum)
     }
     if (typeof body == 'string') return this.getUserListDetail2(body.replace(/^[\s\S]+?"global_collection_id":"(\w+)"[\s\S]+?$/, '$1'))
     if (body.errcode !== 0) return this.getUserListDetail(link, page, ++retryNum)
@@ -739,7 +666,6 @@ export default {
     } else if (id.startsWith('id_')) {
       id = id.replace('id_', '')
     }
-    // if ((/[?&:/]/.test(id))) id = id.replace(this.regExps.listDetailLink, '$1')
 
     return this.getListDetailBySpecialId(id, page)
   },
@@ -797,69 +723,6 @@ export default {
       }
     })
   },
-  // getSinger(singers) {
-  //   let arr = []
-  //   singers?.forEach(singer => {
-  //     arr.push(singer.name)
-  //   })
-  //   return arr.join('、')
-  // },
-  // v9 API
-  // filterDatav9(rawList) {
-  //   console.log(rawList)
-  //   return rawList.map(item => {
-  //     const types = []
-  //     const _types = {}
-  //     item.relate_goods.forEach(qualityObj => {
-  //       if (qualityObj.level === 2) {
-  //         let size = sizeFormate(qualityObj.size)
-  //         types.push({ type: '128k', size, hash: qualityObj.hash })
-  //         _types['128k'] = {
-  //           size,
-  //           hash: qualityObj.hash,
-  //         }
-  //       } else if (qualityObj.level === 4) {
-  //         let size = sizeFormate(qualityObj.size)
-  //         types.push({ type: '320k', size, hash: qualityObj.hash })
-  //         _types['320k'] = {
-  //           size,
-  //           hash: qualityObj.hash,
-  //         }
-  //       } else if (qualityObj.level === 5) {
-  //         let size = sizeFormate(qualityObj.size)
-  //         types.push({ type: 'flac', size, hash: qualityObj.hash })
-  //         _types.flac = {
-  //           size,
-  //           hash: qualityObj.hash,
-  //         }
-  //       } else if (qualityObj.level === 6) {
-  //         let size = sizeFormate(qualityObj.size)
-  //         types.push({ type: 'flac24bit', size, hash: qualityObj.hash })
-  //         _types.flac24bit = {
-  //           size,
-  //           hash: qualityObj.hash,
-  //         }
-  //       }
-  //     })
-  //     const nameInfo = item.name.split(' - ')
-  //     return {
-  //       singer: this.getSinger(item.singerinfo),
-  //       name: decodeName((nameInfo[1] ?? nameInfo[0]).trim()),
-  //       albumName: decodeName(item.albuminfo.name),
-  //       albumId: item.albuminfo.id,
-  //       songmid: item.audio_id,
-  //       source: 'kg',
-  //       interval: formatPlayTime(item.timelen / 1000),
-  //       img: null,
-  //       lrc: null,
-  //       hash: item.hash,
-  //       types,
-  //       _types,
-  //       typeUrl: {},
-  //     }
-  //   })
-  // },
-
   // hash list filter
   filterData2(rawList) {
     // console.log(rawList)
@@ -985,12 +848,9 @@ export default {
   },
 
   search(text, page, limit = 20) {
-    // http://msearchretry.kugou.com/api/v3/search/special?version=9209&keyword=%E5%91%A8%E6%9D%B0%E4%BC%A6&pagesize=20&filter=0&page=1&sver=2&with_res_tag=0
-    // return httpFetch(`http://ioscdn.kugou.com/api/v3/search/special?keyword=${encodeURIComponent(text)}&page=${page}&pagesize=${limit}&showtype=10&plat=2&version=7910&correct=1&sver=5`)
     return httpFetch(`http://msearchretry.kugou.com/api/v3/search/special?keyword=${encodeURIComponent(text)}&page=${page}&pagesize=${limit}&showtype=10&filter=0&version=7910&sver=2`)
       .promise.then(({ body }) => {
         if (body.errcode != 0) throw new Error('filed')
-        // console.log(body.data.info)
         return {
           list: body.data.info.map(item => {
             return {
@@ -1013,7 +873,3 @@ export default {
       })
   },
 }
-
-// getList
-// getTags
-// getListDetail

@@ -19,10 +19,6 @@ export const filterMusicList = ({ playedList, listId, list, playerMusicInfo, dis
    */
   list: Array<LX.Music.MusicInfo | LX.Download.ListItem>
   /**
-   * 下载目录
-   */
-  // savePath: string
-  /**
    * 播放器内当前歌曲（`playInfo.playerPlayIndex`指向的歌曲）
    */
   playerMusicInfo?: LX.Music.MusicInfo | LX.Download.ListItem
@@ -48,7 +44,6 @@ export const filterMusicList = ({ playedList, listId, list, playerMusicInfo, dis
 
   let isDislike = false
   const filteredList: Array<LX.Music.MusicInfo | LX.Download.ListItem> = list.filter(s => {
-    // if (!assertApiSupport(s.source)) return false
     if ('progress' in s) {
       if (!s.isComplate) return false
     } else if (hasDislike(s)) {
@@ -81,15 +76,29 @@ export const filterMusicList = ({ playedList, listId, list, playerMusicInfo, dis
           canPlayList.splice(currentMusicIndex, 1)
         } else canPlayList.splice(0, 1)
       } else {
-        let currentMusicIndex = filteredList.findIndex(m => m.id == playerMusicInfo.id)
-        if (isNext) {
-          playerIndex = currentMusicIndex - 1
-          if (playerIndex < 0 && filteredList.length > 1) playerIndex = filteredList.length - 2
+        const currentMusicIndex = filteredList.findIndex(m => m.id == playerMusicInfo.id)
+        if (currentMusicIndex < 0) {
+          // 当前歌曲已被过滤掉（例如随机播放时它已经在已播放历史里），
+          // 此时不能再用 -1 下标去 splice，否则会误删候选列表末尾的有效歌曲。
+          const currentListIndex = list.findIndex(m => m.id == playerMusicInfo.id)
+          const nextIndex = filteredList.findIndex(m => list.indexOf(m) > currentListIndex)
+          const insertIndex = nextIndex < 0 ? filteredList.length : nextIndex
+          if (isNext) {
+            playerIndex = insertIndex - 1
+            if (playerIndex < 0) playerIndex = filteredList.length - 1
+          } else {
+            playerIndex = insertIndex >= filteredList.length ? 0 : insertIndex
+          }
         } else {
-          playerIndex = currentMusicIndex
-          if (filteredList.length <= 1) playerIndex = -1
+          if (isNext) {
+            playerIndex = currentMusicIndex - 1
+            if (playerIndex < 0 && filteredList.length > 1) playerIndex = filteredList.length - 2
+          } else {
+            playerIndex = currentMusicIndex
+            if (filteredList.length <= 1) playerIndex = -1
+          }
+          filteredList.splice(currentMusicIndex, 1)
         }
-        filteredList.splice(currentMusicIndex, 1)
       }
     } else {
       playerIndex = (filteredList.length ? filteredList : canPlayList).findIndex(m => m.id == playerMusicInfo.id)
@@ -112,13 +121,10 @@ export const filterList = async({ playedList, listId, list, playerMusicInfo, isN
   playerMusicInfo?: LX.Music.MusicInfo | LX.Download.ListItem
   isNext: boolean
 }) => {
-  // if (this.list.listName === null) return
-  // console.log(isCheckFile)
   let { filteredList, canPlayList, playerIndex } = filterMusicList({
     listId,
     list,
     playedList,
-    // savePath: global.lx.setting['download.savePath'],
     playerMusicInfo,
     dislikeInfo: { names: state.dislikeInfo.names, musicNames: state.dislikeInfo.musicNames, singerNames: state.dislikeInfo.singerNames },
     isNext,
@@ -130,4 +136,3 @@ export const filterList = async({ playedList, listId, list, playerMusicInfo, isN
   }
   return { filteredList, playerIndex }
 }
-

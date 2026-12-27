@@ -1,9 +1,3 @@
-
-// interface DownloadList {
-
-// }
-
-
 declare namespace LX {
   namespace Download {
     type DownloadTaskStatus = 'run'

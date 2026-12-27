@@ -1,8 +1,6 @@
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
 import { memo } from 'react'
-import { View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 
 
@@ -15,16 +13,5 @@ export default memo(() => {
     updateSetting({ 'player.startupAutoPlay': startupAutoPlay })
   }
 
-  return (
-    <View style={styles.content}>
-      <CheckBoxItem check={startupAutoPlay} label={t('setting_basic_startup_auto_play')} onChange={setStartupAutoPlay} />
-    </View>
-  )
-})
-
-
-const styles = createStyle({
-  content: {
-    // marginBottom: 15,
-  },
+  return <CheckBoxItem check={startupAutoPlay} label={t('setting_basic_startup_auto_play')} onChange={setStartupAutoPlay} />
 })

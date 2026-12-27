@@ -30,7 +30,6 @@ const Item = ({ position, label }: {
   label: string
 }) => {
   const isActive = useActive(position)
-  // const [toggleCheckBox, setToggleCheckBox] = useState(false)
   return <OptionItem check={isActive} label={label} onChange={() => { updateSetting({ 'common.drawerLayoutPosition': position }) }} need />
 }
 

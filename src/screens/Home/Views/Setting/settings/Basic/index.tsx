@@ -7,6 +7,8 @@ import Section from '../../components/Section'
 import CheckBoxItem from '../../components/CheckBoxItem'
 import ShareType from './ShareType'
 import Language from './Language'
+import FontSize from './FontSize'
+import DrawerLayoutPosition from './DrawerLayoutPosition'
 import IsStartupAutoPlay from './IsStartupAutoPlay'
 import IsStartupPushPlayDetailScreen from './IsStartupPushPlayDetailScreen'
 import IsAutoHidePlayBar from './IsAutoHidePlayBar'
@@ -31,8 +33,10 @@ export default memo(() => {
       <IsAllowProgressBarSeek />
       <IsAlwaysKeepStatusbarHeight />
       <SafeArea />
+      <DrawerLayoutPosition />
       <ShareType />
       <Language />
+      <FontSize />
     </Section>
   )
 })

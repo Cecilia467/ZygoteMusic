@@ -28,11 +28,6 @@ export default {
       tid: 'hot',
       id: 'hot',
     },
-    // {
-    //   name: '最新',
-    //   tid: 'new',
-    //   id: 'new',
-    // },
   ],
   regExps: {
     listDetailLink: /^.+(?:\?|&)id=(\d+)(?:&.*$|#.*$|$)/,
@@ -44,7 +39,6 @@ export default {
 
     const requestObj_listDetailLink = httpFetch(link)
     const { url, statusCode } = await requestObj_listDetailLink.promise
-    // console.log(headers)
     if (statusCode > 400) return this.handleParseId(link, ++retryNum)
     return this.regExps.listDetailLink.test(url)
       ? url.replace(this.regExps.listDetailLink, '$1')
@@ -66,7 +60,6 @@ export default {
       } else {
         id = await this.handleParseId(id)
       }
-      // console.log(id)
     }
     return { id, cookie }
   },
@@ -89,7 +82,6 @@ export default {
     if (statusCode !== 200 || !body || body.code !== this.successCode || !body.playlist) return this.getListDetail(rawId, page, ++tryNum)
     let limit = 1000
     let rangeStart = (page - 1) * limit
-    // console.log(body)
     let list
     const trackIds = body.playlist.trackIds ?? []
     const privileges = body.privileges ?? []
@@ -103,11 +95,10 @@ export default {
         if (err.message == 'try max num') {
           throw err
         } else {
-          return this.getListDetail(id, page, ++tryNum)
+          return this.getListDetail(rawId, page, ++tryNum)
         }
       }
     }
-    // console.log(list)
     return {
       list,
       page,
@@ -124,14 +115,13 @@ export default {
     }
   },
   filterListDetail({ playlist: { tracks }, privileges }) {
-    // console.log(tracks, privileges)
     const list = []
     tracks.forEach((item, index) => {
       const types = []
       const _types = {}
       let size
       let privilege = privileges[index]
-      if (privilege.id !== item.id) privilege = privileges.find(p => p.id === item.id)
+      if (!privilege || privilege.id !== item.id) privilege = privileges.find(p => p.id === item.id)
       if (!privilege) return
 
       if (privilege.maxBrLevel == 'hires') {
@@ -217,7 +207,6 @@ export default {
       headers: wyHeaders,
     })
     return this._requestObj_list.promise.then(({ statusCode, body }) => {
-      // console.log(body)
       if (statusCode !== 200 || !body || body.code !== this.successCode) return this.getList(sortId, tagId, page, ++tryNum)
       return {
         list: this.filterList(body.playlists ?? []),
@@ -229,7 +218,6 @@ export default {
     })
   },
   filterList(rawData) {
-    // console.log(rawData)
     return rawData.map(item => ({
       play_count: formatPlayCount(item.playCount),
       id: String(item.id),
@@ -252,7 +240,6 @@ export default {
       headers: wyHeaders,
     })
     return this._requestObj_tags.promise.then(({ statusCode, body }) => {
-      // console.log(JSON.stringify(body))
       if (statusCode !== 200 || !body || body.code !== this.successCode) return this.getTag(++tryNum)
       return this.filterTagInfo(body)
     })
@@ -289,7 +276,6 @@ export default {
       headers: wyHeaders,
     })
     return this._requestObj_hotTags.promise.then(({ statusCode, body }) => {
-      // console.log(JSON.stringify(body))
       if (statusCode !== 200 || !body || body.code !== this.successCode) return this.getHotTag(++tryNum)
       return this.filterHotTagInfo(body.tags)
     })
@@ -321,7 +307,6 @@ export default {
     })
       .promise.then(({ body }) => {
         if (body.code != this.successCode) throw new Error('filed')
-        // console.log(body)
         return {
           list: this.filterList(body.result.playlists),
           limit,
@@ -331,7 +316,3 @@ export default {
       })
   },
 }
-
-// getList
-// getTags
-// getListDetail

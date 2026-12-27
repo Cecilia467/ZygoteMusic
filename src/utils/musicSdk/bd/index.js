@@ -23,12 +23,6 @@ const bd = {
     requestObj.promise = requestObj.promise.then(info => httpFetch(info.lrclink).promise.then(resp => ({ lyric: resp.body, tlyric: '' })))
     return requestObj
   },
-  // getLyric(songInfo) {
-  //   return apis('bd').getLyric(songInfo)
-  // },
-  // getPic(songInfo) {
-  //   return apis('bd').getPic(songInfo)
-  // },
   getMusicInfo(songInfo) {
     return musicInfo.getMusicInfo(songInfo.songmid)
   },

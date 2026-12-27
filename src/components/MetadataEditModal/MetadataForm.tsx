@@ -10,6 +10,7 @@ import { useUnmounted } from '@/utils/hooks'
 import { getLyricInfo, getPicUrl } from '@/core/music/local'
 import settingState from '@/store/setting/state'
 import { buildLyrics } from '@/utils/lrcTools'
+import { log } from '@/utils/log'
 
 export interface Metadata {
   name: string // 歌曲名
@@ -35,7 +36,7 @@ export interface MetadataFormType {
 
 const matcheingPic = new Set<string>()
 const matcheingLrc = new Set<string>()
-export default forwardRef<MetadataFormType, {}>((props, ref) => {
+export default forwardRef<MetadataFormType, {}>((_, ref) => {
   const t = useI18n()
   const [fileName, setFileName] = useState('')
   const filePath = useRef('')
@@ -45,10 +46,13 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
   useImperativeHandle(ref, () => ({
     setForm(path, data) {
       filePath.current = path
-      // setPath(path)
       void stat(path).then(info => {
-        if (isUnmounted.current) return
+        if (isUnmounted.current || filePath.current !== path) return
         setFileName(info.name)
+      }).catch((err: any) => {
+        log.error(`stat (${path}) failed: \n${err?.message ?? err}`)
+        if (isUnmounted.current || filePath.current !== path) return
+        setFileName('')
       })
       setData(data)
     },
@@ -81,7 +85,7 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
     })
   }, [])
   const handleOnlineMatchPic = useCallback(() => {
-    let path = filePath.current
+    const path = filePath.current
     if (matcheingPic.has(path)) return
     matcheingPic.add(path)
     void getPicUrl({
@@ -110,7 +114,7 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
       return downloadFile(pic, picPath, {
         connectionTimeout: 10000,
         readTimeout: 10000,
-      }).promise.then((res) => {
+      }).promise.then(() => {
         if (isUnmounted.current || path != filePath.current) return
         toast(t('metadata_edit_modal_form_match_pic_success'))
         setData(data => {
@@ -124,10 +128,9 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
     }).finally(() => {
       matcheingPic.delete(path)
     })
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.albumName, data.name, data.singer, t])
+  }, [data.albumName, data.interval, data.name, data.singer, isUnmounted, t])
   const handleOnlineMatchLyric = useCallback(() => {
-    let path = filePath.current
+    const path = filePath.current
     if (matcheingLrc.has(path)) return
     matcheingLrc.add(path)
     void getLyricInfo({
@@ -146,7 +149,7 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
         source: 'local',
       },
       isRefresh: false,
-    }).then(async(lrcData) => {
+    }).then((lrcData) => {
       if (isUnmounted.current || path != filePath.current) return
       toast(t('metadata_edit_modal_form_match_lyric_success'))
       setData(data => {
@@ -158,8 +161,7 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
     }).finally(() => {
       matcheingLrc.delete(path)
     })
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.albumName, data.name, data.singer, t])
+  }, [data.albumName, data.interval, data.name, data.singer, isUnmounted, t])
   const handleUpdatePic = useCallback((path: string) => {
     setData(data => {
       return { ...data, pic: path }
@@ -237,4 +239,3 @@ const styles = createStyle({
     height: 60,
   },
 })
-

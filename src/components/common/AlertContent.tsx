@@ -181,10 +181,8 @@ const styles = createStyle({
   btn: {
     flexGrow: 1,
     flexShrink: 1,
-    marginRight: 0,
   },
   btnFull: {
     width: '100%',
-    marginRight: 0,
   },
 })

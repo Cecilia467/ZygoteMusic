@@ -1,9 +1,7 @@
 import { httpFetch } from '../../request'
-// import { formatPlayTime } from '../../index'
 
 
 const boardList = [
-  // { id: 'bd__601', name: '歌单榜', bangid: '601' },
   { id: 'bd__2', name: '热歌榜', bangid: '2' },
   { id: 'bd__20', name: '华语金曲榜', bangid: '20' },
   { id: 'bd__25', name: '网络歌曲榜', bangid: '25' },
@@ -84,7 +82,6 @@ export default {
     return requestObj.promise
   },
   filterData(rawList) {
-    // console.log(rawList)
     return rawList.map(item => {
       const types = []
       const _types = {}
@@ -103,8 +100,6 @@ export default {
           size,
         }
       }
-      // types.reverse()
-
       return {
         singer: item.song_artist.replace(',', '、'),
         name: item.song_title,
@@ -122,7 +117,6 @@ export default {
     })
   },
   parseData(rawData) {
-    // return rawData.map(item => JSON.parse(item.replace(this.regExps.item, '$1').replace(/&quot;/g, '"').replace(/\\\//g, '/').replace(/(@s_1,w_)\d+(,h_)\d+/, '$1500$2500')))
     return rawData.map(item => JSON.parse(item.replace(this.regExps.item, '$1').replace(/&quot;/g, '"').replace(/\\\//g, '/')))
   },
   async getBoards(retryNum = 0) {

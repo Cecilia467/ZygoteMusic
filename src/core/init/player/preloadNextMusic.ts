@@ -9,8 +9,11 @@ const preloadMusicInfo = {
   isLoading: false,
   preProgress: 0,
   info: null as LX.Player.PlayMusicInfo | null,
+  // 每次切换歌曲/播放模式都会自增，用于丢弃已经过期的预加载结果
+  revision: 0,
 }
 const resetPreloadInfo = () => {
+  preloadMusicInfo.revision++
   preloadMusicInfo.preProgress = 0
   preloadMusicInfo.info = null
   preloadMusicInfo.isLoading = false
@@ -18,21 +21,26 @@ const resetPreloadInfo = () => {
 const preloadNextMusicUrl = async(curTime: number) => {
   if (preloadMusicInfo.isLoading || curTime - preloadMusicInfo.preProgress < 3) return
   preloadMusicInfo.isLoading = true
-  console.log('preload next music url')
-  const info = await getNextPlayMusicInfo()
-  if (info) {
-    preloadMusicInfo.info = info
-    const url = await getMusicUrl({ musicInfo: info.musicInfo }).catch(() => '')
-    if (url) {
-      console.log('preload url', url)
-      const [cached, available] = await Promise.all([isCached(url), checkUrl(url).then(() => true).catch(() => false)])
-      if (!cached && !available) {
-        const url = await getMusicUrl({ musicInfo: info.musicInfo, isRefresh: true }).catch(() => '')
-        console.log('preload url refresh', url)
+  const revision = preloadMusicInfo.revision
+  try {
+    const info = await getNextPlayMusicInfo()
+    if (revision !== preloadMusicInfo.revision) return
+    if (info) {
+      preloadMusicInfo.info = info
+      const url = await getMusicUrl({ musicInfo: info.musicInfo }).catch(() => '')
+      if (revision !== preloadMusicInfo.revision) return
+      if (url) {
+        const [cached, available] = await Promise.all([isCached(url).catch(() => false), checkUrl(url).then(() => true).catch(() => false)])
+        if (!cached && !available) {
+          await getMusicUrl({ musicInfo: info.musicInfo, isRefresh: true }).catch(() => '')
+        }
       }
     }
+  } catch (err) {
+    console.warn('preload next music failed', err)
+  } finally {
+    if (revision === preloadMusicInfo.revision) preloadMusicInfo.isLoading = false
   }
-  preloadMusicInfo.isLoading = false
 }
 
 export default () => {
@@ -49,7 +57,7 @@ export default () => {
     if (!keys.includes('player.togglePlayMethod')) return
     if (!preloadMusicInfo.info || preloadMusicInfo.info.isTempPlay) return
     resetRandomNextMusicInfo()
-    preloadMusicInfo.info = null
+    resetPreloadInfo()
     preloadMusicInfo.preProgress = playerState.progress.nowPlayTime
   }
 

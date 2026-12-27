@@ -25,7 +25,8 @@ const timeoutTools = {
   },
   callHooks() {
     const time = this.getTime()
-    for (const hook of this.timeHooks) {
+    // 回调里可能会取消订阅，遍历快照避免漏掉后面的监听
+    for (const hook of [...this.timeHooks]) {
       hook(time, global.lx.isPlayedStop)
     }
   },
@@ -55,7 +56,9 @@ const timeoutTools = {
     hook(this.getTime(), global.lx.isPlayedStop)
   },
   removeTimeHook(hook: Hook) {
-    this.timeHooks.splice(this.timeHooks.indexOf(hook), 1)
+    const index = this.timeHooks.indexOf(hook)
+    if (index < 0) return
+    this.timeHooks.splice(index, 1)
   },
 }
 

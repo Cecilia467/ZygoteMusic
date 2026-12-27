@@ -25,7 +25,6 @@ const styles = createStyle({
     paddingBottom: 16,
     gap: 10,
   },
-  btnsDirection: {},
   btnsReversedDirection: {
     flexDirection: 'row-reverse',
   },
@@ -94,7 +93,7 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(({
         </ScrollView>
       </View>
       <Separator className="opacity-30" />
-      <View style={{ ...styles.btns, ...(reverseBtn ? styles.btnsReversedDirection : styles.btnsDirection) }}>
+      <View style={[styles.btns, reverseBtn && styles.btnsReversedDirection]}>
         <Button variant="outline" style={styles.btn} onPress={handleCancel}>
           {cancelText || t('cancel')}
         </Button>

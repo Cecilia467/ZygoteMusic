@@ -17,9 +17,7 @@ const ALIGN_LIST = [
 ] as const
 
 const useActive = (id: Align_Type) => {
-  const x = useSettingValue('playDetail.style.align')
-  const isActive = useMemo(() => x == id, [x, id])
-  return isActive
+  return useSettingValue('playDetail.style.align') == id
 }
 
 const Item = ({ id, name, change }: {
@@ -28,7 +26,6 @@ const Item = ({ id, name, change }: {
   change: (id: Align_Type) => void
 }) => {
   const isActive = useActive(id)
-  // const [toggleCheckBox, setToggleCheckBox] = useState(false)
   return <CheckBox marginBottom={3} check={isActive} label={name} onChange={() => { change(id) }} need />
 }
 

@@ -1,8 +1,5 @@
 import music from '@/utils/musicSdk'
 
-
-// import { deduplicationList } from '@common/utils/renderer'
-
 import { type ListInfo } from '@/store/songlist/state'
 export type { ListInfoItem } from '@/store/songlist/state'
 
@@ -41,7 +38,6 @@ const state: InitState = {
   maxPages: {},
 }
 
-export const maxPages: Partial<Record<LX.OnlineSource, number>> = {}
 for (const source of music.sources) {
   if (!music[source.id as LX.OnlineSource]?.songList?.search) continue
   state.sources.push(source.id as LX.OnlineSource)
@@ -54,7 +50,6 @@ for (const source of music.sources) {
     tagId: '',
     sortId: '',
   }
-  maxPages[source.id as LX.OnlineSource] = 0
 }
 state.sources.push('all')
 

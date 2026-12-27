@@ -1,5 +1,5 @@
 import { useImperativeHandle, forwardRef, useMemo, useRef, useState, type Ref, type JSX } from 'react'
-import { Animated } from 'react-native'
+import { ScrollView } from 'react-native'
 import { useWindowSize } from '@/utils/hooks'
 
 import Modal, { type ModalType } from './Modal'
@@ -11,8 +11,8 @@ import { createStyle } from '@/utils/tools'
 import { Text } from '@/components/ui/text'
 import { scaleSizeH, scaleSizeW, setSpText } from '@/utils/pixelRatio'
 
-// Never shrink a menu row below a 44px touch target on narrow mobile/UWP
-// layouts (scaleSizeH(44) is ~37px at 320px wide).
+// Never shrink a menu row below a 44px touch target on narrow layouts
+// (scaleSizeH(44) is ~37px at 320px wide).
 const menuItemHeight = Math.max(44, scaleSizeH(44))
 const defaultMenuItemWidth = scaleSizeW(100)
 
@@ -27,7 +27,7 @@ const getTextWidth = (text: string, fontSize: number) => {
   return width
 }
 
-export interface Position { w: number, h: number, x: number, y: number, menuWidth?: number, menuHeight?: number }
+export interface Position { w: number, h: number, x: number, y: number }
 export interface MenuSize { width?: number, height?: number }
 export type Menus = Readonly<Array<{ action: string, label: string, disabled?: boolean }>>
 
@@ -64,8 +64,6 @@ const Menu = ({
   center = false,
 }: Props) => {
   const windowSize = useWindowSize()
-  // const fadeAnim = useRef(new Animated.Value(0)).current
-  // console.log(buttonPosition)
 
   const menuItemStyle = useMemo(() => {
     const maxWidth = windowSize.width > 0 ? windowSize.width - scaleSizeW(16) : Number.MAX_SAFE_INTEGER
@@ -91,8 +89,7 @@ const Menu = ({
     if (menuHeight > topHeight && menuHeight > bottomHeight) menuHeight = Math.max(topHeight, bottomHeight)
 
     const menuWidth = menuItemStyle.width
-    const bottomSpace = windowSize.height - buttonPosition.y - buttonPosition.h - 20
-    const showInBottom = bottomSpace >= menuHeight
+    const showInBottom = bottomHeight >= menuHeight
     let top = showInBottom ? buttonPosition.y + buttonPosition.h : buttonPosition.y - menuHeight
     top = Math.max(0, Math.min(top, windowSize.height - menuHeight))
     let left = buttonPosition.x
@@ -107,18 +104,13 @@ const Menu = ({
   }, [menus.length, menuItemStyle, buttonPosition, windowSize])
 
   const menuPress = (menu: Menus[number]) => {
-    // if (menu.disabled) return
     onPress(menu)
     onHide()
   }
 
-  // console.log('render menu')
-  // console.log(activeId)
-  // console.log(menuStyle)
-  // console.log(menuItemStyle)
   return (
     <Card floating className="absolute overflow-hidden" style={menuStyle} onStartShouldSetResponder={() => true}>
-      <Animated.ScrollView overScrollMode="never" bounces={false} keyboardShouldPersistTaps={'always'}>
+      <ScrollView overScrollMode="never" bounces={false} keyboardShouldPersistTaps={'always'}>
         {menus.map(menu => {
           const active = menu.action == activeId
           return (
@@ -130,7 +122,7 @@ const Menu = ({
             </Row>
           )
         })}
-      </Animated.ScrollView>
+      </ScrollView>
     </Card>
   )
 }
@@ -152,7 +144,6 @@ export interface MenuType {
 }
 
 const Component = <M extends Menus>({ menus, width, height, activeId, onHide, onPress, fontSize, center }: MenuProps<M>, ref: Ref<MenuType>) => {
-  // console.log(visible)
   const modalRef = useRef<ModalType>(null)
   const [position, setPosition] = useState<Position>({ w: 0, h: 0, x: 0, y: 0 })
   const [menuSize, setMenuSize] = useState<MenuSize>({ })
@@ -160,9 +151,9 @@ const Component = <M extends Menus>({ menus, width, height, activeId, onHide, on
     modalRef.current?.setVisible(false)
   }
   useImperativeHandle(ref, () => ({
-    show(newPosition, menuSize) {
+    show(newPosition, nextMenuSize) {
       setPosition(newPosition)
-      if (menuSize) setMenuSize(menuSize)
+      setMenuSize(nextMenuSize ?? {})
       // 以触发按钮的中心作为缩放中心，保证菜单从按钮处展开、收回按钮处，
       // 不依赖触摸点缓存（长按等场景触摸点可能已过期）
       modalRef.current?.setVisible(true, {
@@ -182,5 +173,4 @@ const Component = <M extends Menus>({ menus, width, height, activeId, onHide, on
   )
 }
 
-// export default forwardRef(Component) as ForwardRefFn<MenuType>
 export default forwardRef(Component) as <M extends Menus>(p: MenuProps<M> & { ref?: Ref<MenuType> }) => JSX.Element | null

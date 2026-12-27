@@ -22,7 +22,6 @@ export const sizeFormate = (size: number): string => {
  * @returns 时间对象或空字符串
  */
 export const toDateObj = (date?: number | string | Date): Date | '' => {
-  // console.log(date)
   if (!date) return ''
   switch (typeof date) {
     case 'string':
@@ -45,7 +44,6 @@ const numFix = (n: number): string => n < 10 ? (`0${n}`) : n.toString()
  * @param format Y-M-D h:m:s Y年 M月 D日 h时 m分 s秒
  */
 export const dateFormat = (_date: number | string | Date, format = 'Y-M-D h:m:s') => {
-  // console.log(date)
   const date = toDateObj(_date)
   if (!date) return ''
   return format
@@ -79,8 +77,11 @@ export const parseUrlParams = (str: string): Record<string, string> => {
   if (typeof str !== 'string') return params
   const paramsArr = str.split('&')
   for (const param of paramsArr) {
-    let [key, value] = param.split('=')
-    params[key] = value
+    if (!param) continue
+    const separatorIndex = param.indexOf('=')
+    // 没有 `=` 时值为空字符串；值里的 `=` 保留（例如 base64 参数）
+    const key = separatorIndex < 0 ? param : param.slice(0, separatorIndex)
+    params[key] = separatorIndex < 0 ? '' : param.slice(separatorIndex + 1)
   }
   return params
 }
@@ -262,13 +263,6 @@ export const arrShuffle = <T>(array: T[]) => {
   return array
 }
 
-
-// export const freezeListItem = <T extends any[]>(list: T): MakeArrayItemReadOnly<T> => {
-//   for (let i = 0; i < list.length; i++) {
-//     Object.freeze(list[i])
-//   }
-//   return list
-// }
 
 export const b64DecodeUnicode = (str: string) => {
   // Going backwards: from bytestream, to percent-encoding, to original string.

@@ -49,9 +49,6 @@ export const getPlayIndex = (listId: string | null, musicInfo: LX.Download.ListI
   const { playInfo } = playerState
   const playerList = getList(playInfo.playerListId)
 
-  // if (listIndex < 0) throw new Error('music info not found')
-  // playInfo.playIndex = listIndex
-
   let playIndex = -1
   let playerPlayIndex = -1
   if (playerList.length) {
@@ -125,6 +122,8 @@ const setPlayerMusicInfo = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
  */
 export const setPlayMusicInfo = (listId: string | null, musicInfo: LX.Download.ListItem | LX.Music.MusicInfo | null, isTempPlay = false, keepQueuePosition = false) => {
   playerActions.setPlayMusicInfo(listId, musicInfo, isTempPlay)
+  // 之前歌曲加载失败的封面地址只应对当时那首歌生效，切歌后允许重新尝试
+  playerActions.setLoadErrorPicUrl('')
   if (musicInfo && listId && !isTempPlay && settingState.setting['player.togglePlayMethod'] == 'random') {
     addPlayedList({ listId, musicInfo, isTempPlay })
   }

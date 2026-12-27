@@ -87,7 +87,7 @@ function loadInput() {
     require: name => {
       switch (name) {
         case 'react':
-          return { useImperativeHandle() {}, useRef: () => ({ current: null }) }
+          return { useCallback: fn => fn, useImperativeHandle() {}, useRef: () => ({ current: null }) }
         case 'react/jsx-runtime':
           return require('react/jsx-runtime')
         case 'react-native':

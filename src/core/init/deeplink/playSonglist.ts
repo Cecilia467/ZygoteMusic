@@ -21,7 +21,7 @@ const playSongListDetail = async(source: LX.OnlineSource, link: string, playInde
   const id = decodeURIComponent(link)
   const playListId = `${source}__${decodeURIComponent(link)}`
   let list = (await getListDetail(id, source, 1)).list
-  if (playIndex == null || list.length > playIndex) {
+  if (list.length && (playIndex == null || list.length > playIndex)) {
     isPlayingList = true
     await setTempList(playListId, list)
     await playList(LIST_IDS.TEMP, getListPlayIndex(list, playIndex))
@@ -32,7 +32,7 @@ const playSongListDetail = async(source: LX.OnlineSource, link: string, playInde
     // (`${source}__${id}`), not the bare list id. Comparing with `id` was always
     // false, so lists longer than one page (30 songs) stayed truncated to page 1.
     if (listState.tempListMeta.id == playListId) await setTempList(playListId, list)
-  } else {
+  } else if (list.length) {
     await setTempList(playListId, list)
     await playList(LIST_IDS.TEMP, getListPlayIndex(list, playIndex))
   }

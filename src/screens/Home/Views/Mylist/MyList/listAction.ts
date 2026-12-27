@@ -96,7 +96,7 @@ export const handleSync = (listInfo: LX.List.UserListInfo) => {
   void confirmDialog({
     title: global.i18n.t('list_sync'),
     message: global.i18n.t('list_sync_confirm_tip', { name: listInfo.name }),
-    confirmButtonText: global.i18n.t('list_remove_tip_button'),
+    confirmButtonText: global.i18n.t('dialog_confirm'),
   }).then(isSync => {
     if (!isSync) return
     void syncSourceList(listInfo).then(() => {
@@ -109,9 +109,10 @@ export const handleSync = (listInfo: LX.List.UserListInfo) => {
 
 export const buildLocalMusicInfoByFilePath = (file: FileType): LX.Music.MusicInfoLocal => {
   const index = file.name.lastIndexOf('.')
+  const hasExtension = index > 0
   return {
     id: file.path,
-    name: file.name.substring(0, index),
+    name: hasExtension ? file.name.substring(0, index) : file.name,
     singer: '',
     source: 'local',
     interval: null,
@@ -120,7 +121,7 @@ export const buildLocalMusicInfoByFilePath = (file: FileType): LX.Music.MusicInf
       filePath: file.path,
       songId: file.path,
       picUrl: '',
-      ext: file.name.substring(index + 1),
+      ext: hasExtension ? file.name.substring(index + 1) : '',
     },
   }
 }
@@ -189,7 +190,6 @@ const createThrottleAddMusics = (add: (listId: string, musicInfos: LX.Music.Musi
 
 const handleUpdateMusics = async(filePaths: string[],
   throttleUpdateMusics: (musicInfos: LX.Music.MusicInfoLocal[], errorPath?: string[]) => void, index: number = -1, total: number = 0, errorPath: string[] = []) => {
-  // console.log(index + 1, index + 201)
   if (!total) total = filePaths.length
   const paths = filePaths.slice(index + 1, index + 11)
   const musicInfos = await createLocalMusicInfos(paths, errorPath)
@@ -198,7 +198,7 @@ const handleUpdateMusics = async(filePaths: string[],
   if (filePaths.length - 1 > index) await handleUpdateMusics(filePaths, throttleUpdateMusics, index, total, errorPath)
   else {
     if (errorPath.length) {
-      log.warn('Parse metadata failed:\n' + errorPath.map(p => p.split('/').at(-1)).join('\n'))
+      log.warn('Parse metadata failed:\n' + errorPath.map(p => p.split(/[\\/]/).at(-1)).join('\n'))
       toast(global.i18n.t('list_select_local_file_result_failed_tip', { total, success: total - errorPath.length, failed: errorPath.length }), 'long')
     } else {
       toast(global.i18n.t('list_select_local_file_result_tip', { total }), 'long')

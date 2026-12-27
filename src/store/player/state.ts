@@ -1,8 +1,5 @@
 export interface InitState {
   playMusicInfo: {
-    /**
-     * 当前播放歌曲的列表 id
-     */
     musicInfo: LX.Player.PlayMusicInfo['musicInfo'] | null
     /**
      * 当前播放歌曲的列表 id
@@ -58,7 +55,6 @@ const state: InitState = {
     tlrc: null,
     rlrc: null,
     rawlrc: null,
-    // url: null,
     name: '',
     singer: '',
     album: '',

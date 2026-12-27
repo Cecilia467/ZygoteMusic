@@ -14,15 +14,10 @@ export default () => {
   let loadingTimeout: number | null = null
   let delayNextTimeout: number | null = null
   const startLoadingTimeout = () => {
-    // console.log('start load timeout')
     clearLoadingTimeout()
     loadingTimeout = BackgroundTimer.setTimeout(() => {
-      // if (global.lx.isPlayedStop) {
-      //   prevTimeoutId = null
-      //   setStatusText('')
-      //   return
-      // }
-
+      // 等待播完退出期间不应再刷新/切歌
+      if (global.lx.isPlayedStop) return
       // 如果加载超时，则尝试刷新URL
       if (prevTimeoutId == playerState.musicInfo.id) {
         prevTimeoutId = null
@@ -35,13 +30,11 @@ export default () => {
   }
   const clearLoadingTimeout = () => {
     if (!loadingTimeout) return
-    // console.log('clear load timeout')
     BackgroundTimer.clearTimeout(loadingTimeout)
     loadingTimeout = null
   }
 
   const clearDelayNextTimeout = () => {
-    // console.log(this.delayNextTimeout)
     if (!delayNextTimeout) return
     BackgroundTimer.clearTimeout(delayNextTimeout)
     delayNextTimeout = null
@@ -58,19 +51,10 @@ export default () => {
   }
 
   const handleLoadstart = () => {
-    console.log('handleLoadstart', playerState.isPlay)
     if (global.lx.isPlayedStop || !playerState.isPlay) return
     startLoadingTimeout()
     setStatusText(global.i18n.t('player__loading'))
   }
-
-  // const handleLoadeddata = () => {
-  //   setStatusText(global.i18n.t('player__loading'))
-  // }
-
-  // const handleCanplay = () => {
-  //   setStatusText('')
-  // }
 
   const handlePlaying = () => {
     setStatusText('')
@@ -106,8 +90,9 @@ export default () => {
       let musicInfo = playerState.playMusicInfo.musicInfo
       void getPosition().then((position) => {
         if (position && playerState.playMusicInfo.musicInfo === musicInfo) setNowPlayTime(position)
+      }).catch((err) => {
+        console.warn('get position failed', err)
       }).finally(() => {
-        // console.log(this.retryNum)
         if (playerState.playMusicInfo.musicInfo !== musicInfo) return
         retryNum++
         void setMusicUrl(playerState.playMusicInfo.musicInfo, true)
@@ -119,7 +104,7 @@ export default () => {
 
     if (isActive()) {
       setStatusText(global.i18n.t('player__error'))
-      setTimeout(addDelayNextTimeout)
+      addDelayNextTimeout()
     } else {
       console.warn('error skip to next')
       void playNext(true)
@@ -133,15 +118,7 @@ export default () => {
     clearLoadingTimeout()
   }
 
-  // const handlePlayedStop = () => {
-  //   clearDelayNextTimeout()
-  //   clearLoadingTimeout()
-  // }
-
-
   global.app_event.on('playerLoadstart', handleLoadstart)
-  // global.app_event.on('playerLoadeddata', handleLoadeddata)
-  // global.app_event.on('playerCanplay', handleCanplay)
   global.app_event.on('playerPlaying', handlePlaying)
   global.app_event.on('playerWaiting', handleWating)
   global.app_event.on('playerEmptied', handleEmpied)

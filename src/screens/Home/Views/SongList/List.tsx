@@ -12,12 +12,16 @@ export interface ListType {
 export default forwardRef<ListType, {}>((props, ref) => {
   const listRef = useRef<SonglistType>(null)
   const isUnmountedRef = useRef(false)
+  const requestSeqRef = useRef(0)
+  const isLatest = (seq: number) => !isUnmountedRef.current && seq === requestSeqRef.current
   useImperativeHandle(ref, () => ({
     async loadList(source, sortId, tagId) {
+      const seq = ++requestSeqRef.current
       const listInfo = songlistState.listInfo
       listRef.current?.setList([])
       if (listInfo.tagId == tagId && listInfo.sortId == sortId && listInfo.source == source && listInfo.list.length) {
         requestAnimationFrame(() => {
+          if (!isLatest(seq)) return
           listRef.current?.setList(listInfo.list)
         })
       } else {
@@ -25,13 +29,15 @@ export default forwardRef<ListType, {}>((props, ref) => {
         setListInfo(source, tagId, sortId)
         const page = 1
         return getList(source, tagId, sortId, page).then((info) => {
+          if (!isLatest(seq)) return
           const result = setList(info, tagId, sortId, page)
-          if (isUnmountedRef.current) return
           requestAnimationFrame(() => {
+            if (!isLatest(seq)) return
             listRef.current?.setList(result.list)
             listRef.current?.setStatus(songlistState.listInfo.maxPage <= page ? 'end' : 'idle')
           })
         }).catch(() => {
+          if (!isLatest(seq)) return
           if (songlistState.listInfo.list.length && page == 1) clearList()
           listRef.current?.setStatus('error')
         })
@@ -49,26 +55,32 @@ export default forwardRef<ListType, {}>((props, ref) => {
 
   const handleRefresh: SonglistProps['onRefresh'] = () => {
     const page = 1
+    const seq = ++requestSeqRef.current
+    const { source, tagId, sortId } = songlistState.listInfo
     listRef.current?.setStatus('refreshing')
-    getList(songlistState.listInfo.source, songlistState.listInfo.tagId, songlistState.listInfo.sortId, page, true).then((info) => {
-      const result = setList(info, songlistState.listInfo.tagId, songlistState.listInfo.sortId, page)
-      if (isUnmountedRef.current) return
+    getList(source, tagId, sortId, page, true).then((info) => {
+      if (!isLatest(seq)) return
+      const result = setList(info, tagId, sortId, page)
       listRef.current?.setList(result.list)
       listRef.current?.setStatus(songlistState.listInfo.maxPage <= page ? 'end' : 'idle')
     }).catch(() => {
+      if (!isLatest(seq)) return
       if (songlistState.listInfo.list.length && page == 1) clearList()
       listRef.current?.setStatus('error')
     })
   }
   const handleLoadMore: SonglistProps['onLoadMore'] = () => {
+    const seq = ++requestSeqRef.current
     listRef.current?.setStatus('loading')
+    const { source, tagId, sortId } = songlistState.listInfo
     const page = songlistState.listInfo.list.length ? songlistState.listInfo.page + 1 : 1
-    getList(songlistState.listInfo.source, songlistState.listInfo.tagId, songlistState.listInfo.sortId, page).then((info) => {
-      const result = setList(info, songlistState.listInfo.tagId, songlistState.listInfo.sortId, page)
-      if (isUnmountedRef.current) return
+    getList(source, tagId, sortId, page).then((info) => {
+      if (!isLatest(seq)) return
+      const result = setList(info, tagId, sortId, page)
       listRef.current?.setList(result.list)
       listRef.current?.setStatus(songlistState.listInfo.maxPage <= page ? 'end' : 'idle')
     }).catch(() => {
+      if (!isLatest(seq)) return
       if (songlistState.listInfo.list.length && page == 1) clearList()
       listRef.current?.setStatus('error')
     })
@@ -80,4 +92,3 @@ export default forwardRef<ListType, {}>((props, ref) => {
     onLoadMore={handleLoadMore}
    />
 })
-

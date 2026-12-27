@@ -1,6 +1,5 @@
 import { useRef, forwardRef, useImperativeHandle } from 'react'
 import { type ListInfoItem } from '@/store/songlist/state'
-// import LoadingMask, { LoadingMaskType } from '@/components/common/LoadingMask'
 import List, { type ListProps, type ListType, type Status } from './List'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
@@ -19,7 +18,6 @@ export default forwardRef<SonglistType, SonglistProps>(({
   onLoadMore,
 }, ref) => {
   const listRef = useRef<ListType>(null)
-  // const loadingMaskRef = useRef<LoadingMaskType>(null)
 
   useImperativeHandle(ref, () => ({
     setList(list, showSource) {

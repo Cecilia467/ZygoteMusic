@@ -1,8 +1,6 @@
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
 import { memo } from 'react'
-import { View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 
 
@@ -17,15 +15,5 @@ export default memo(() => {
     })
   }
 
-  return (
-    <View style={styles.content}>
-      <CheckBoxItem check={isSavePathGroupByListName} onChange={setSavePathGroupByListName} label={t('setting_download_save_group_list_name')} />
-    </View>
-  )
-})
-
-
-const styles = createStyle({
-  content: {
-  },
+  return <CheckBoxItem check={isSavePathGroupByListName} onChange={setSavePathGroupByListName} label={t('setting_download_save_group_list_name')} />
 })

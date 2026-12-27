@@ -32,7 +32,6 @@ export declare interface ListInfoItem {
   name: string
   time?: string
   img?: string
-  // grade: basic.favorcnt / 10,
   desc?: string
   source: LX.OnlineSource
   total?: string
@@ -52,7 +51,6 @@ export declare interface ListInfo {
 export declare interface ListDetailInfo {
   list: LX.Music.MusicInfoOnline[]
   source: LX.OnlineSource
-  // desc: string | null
   total: number
   page: number
   limit: number
@@ -67,11 +65,6 @@ export declare interface ListDetailInfo {
     play_count?: string
   }
 }
-
-// export const openSongListInputInfo = markRaw({
-//   text: '',
-//   source: '',
-// })
 
 export type Source = LX.OnlineSource
 export interface InitState {
@@ -101,7 +94,6 @@ const state: InitState = {
   listDetailInfo: {
     list: [],
     id: '',
-    // desc: null,
     total: 0,
     page: 1,
     limit: 30,
@@ -122,4 +114,3 @@ for (const source of music.sources) {
 
 
 export default state
-

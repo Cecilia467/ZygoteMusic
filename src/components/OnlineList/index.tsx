@@ -16,7 +16,7 @@ export interface OnlineListProps {
   resetTrialListOnPlay?: boolean
   progressViewOffset?: ListProps['progressViewOffset']
   ListHeaderComponent?: ListProps['ListHeaderComponent']
-  ListEmptyComponent?: ListProps['ListHeaderComponent']
+  ListEmptyComponent?: ListProps['ListEmptyComponent']
   rowType?: RowInfoType
 }
 export interface OnlineListType {
@@ -111,7 +111,7 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
         onDownload={info => { downloadQualityModalRef.current?.show(info.selectedList.length ? info.selectedList : [info.musicInfo]) }}
         onCopyName={info => { handleShare(info.musicInfo) }}
         onAdd={handleAddMusic}
-        onMusicSourceDetail={info => { void handleShowMusicSourceDetail(info.musicInfo) }}
+        onMusicSourceDetail={info => { handleShowMusicSourceDetail(info.musicInfo) }}
         onRemoveCache={info => { void clearMusicUrl(info.musicInfo) }}
         onDislikeMusic={info => { void handleDislikeMusic(info.musicInfo) }}
       />
@@ -119,7 +119,6 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
     </View>
   )
 })
-
 
 const styles = createStyle({
   container: {

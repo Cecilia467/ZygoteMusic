@@ -32,7 +32,7 @@ const getAllLists = async() => {
   lists.push(await getListMusics(listState.defaultList.id).then(musics => ({ ...listState.defaultList, list: musics })))
   lists.push(await getListMusics(listState.loveList.id).then(musics => ({ ...listState.loveList, list: musics })))
 
-  for await (const list of listState.userList) {
+  for (const list of listState.userList) {
     lists.push(await getListMusics(list.id).then(musics => ({ ...list, list: musics })))
   }
 
@@ -59,7 +59,7 @@ const importOldListData = async(lists: any[], strict: boolean = false) => {
         allLists.push(listInfo as LX.List.UserListInfoFull)
       }
     } catch (err: any) {
-      console.log(err)
+      log.error(err)
       errors.push(getErrorMessage(err))
     }
   }
@@ -92,7 +92,7 @@ const importNewListData = async(lists: Array<LX.List.MyDefaultListInfoFull | LX.
         allLists.push(data as LX.List.UserListInfoFull)
       }
     } catch (err: any) {
-      console.log(err)
+      log.error(err)
       errors.push(getErrorMessage(err))
     }
   }
@@ -209,7 +209,6 @@ const importPlayList = async(path: string) => {
 }
 
 export const handleImportList = async(path: string): Promise<void> => {
-  console.log(path)
   toast(global.i18n.t('setting_backup_part_import_list_tip_unzip'))
   try {
     const skipTip = await importPlayList(path)

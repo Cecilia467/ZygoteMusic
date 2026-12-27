@@ -24,7 +24,6 @@ export const useAnimateNumber = (val: number, duration = DEFAULT_DURATION, useNa
       useNativeDriver,
     }).start((finished) => {
       if (!finished) return
-      // currentNumber.current = nextNumber
       setFinished(true)
     })
     requestAnimationFrame(() => {
@@ -53,7 +52,6 @@ export const useAnimateOnecNumber = (val: number, toVal: number, duration = DEFA
       useNativeDriver,
     }).start((finished) => {
       if (!finished) return
-      // currentNumber.current = nextNumber
       setFinished(true)
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps

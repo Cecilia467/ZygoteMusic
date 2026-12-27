@@ -3,7 +3,6 @@ import kg from './kg'
 import tx from './tx'
 import wy from './wy'
 import mg from './mg'
-// import bd from './bd'
 import xm from './xm'
 import { supportQuality } from './api-source'
 import { versionChars } from './versionChars'
@@ -31,17 +30,12 @@ const sources = {
       name: '咪咕音乐',
       id: 'mg',
     },
-    // {
-    //   name: '百度音乐',
-    //   id: 'bd',
-    // },
   ],
   kw,
   kg,
   tx,
   wy,
   mg,
-  // bd,
   xm,
 }
 export default {
@@ -98,7 +92,6 @@ export const findMusic = async(musicInfo) => {
   }
   const getIntv = (interval) => {
     if (!interval) return 0
-    // if (musicInfo._interval) return musicInfo._interval
     let intvArr = interval.split(':')
     let intv = 0
     let unit = 1
@@ -133,7 +126,6 @@ export const findMusic = async(musicInfo) => {
       item.fMusicName = filterStr(String(item.name ?? '').toLowerCase())
       item.fAlbumName = filterStr(String(item.albumName ?? '').toLowerCase())
       item.fInterval = getIntv(item.interval)
-      // console.log(fMusicName, item.fMusicName, item.source)
       if (!isEqualsInterval(item.fInterval)) {
         item.name = null
         continue
@@ -169,6 +161,5 @@ export const findMusic = async(musicInfo) => {
     }
     newResult.push(...result)
   }
-  // console.log(newResult)
   return newResult
 }

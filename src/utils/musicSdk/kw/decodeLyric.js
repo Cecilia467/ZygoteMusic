@@ -1,6 +1,6 @@
 const { inflate } = require('pako')
 
-const handleInflate = data => new Promise((resolve, reject) => {
+const handleInflate = data => new Promise(resolve => {
   resolve(Buffer.from(inflate(data)))
 })
 

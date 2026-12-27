@@ -80,7 +80,6 @@ module.exports = {
     'node_modules',
     'src/uniwind-types.d.ts',
     '*.min.js',
-    'test.js',
     '*Test.ts',
   ],
 }

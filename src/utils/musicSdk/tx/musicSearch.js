@@ -42,7 +42,6 @@ export default {
       },
     })
     return searchRequest.then(({ body }) => {
-      // console.log(body)
       const req = body?.['music.search.SearchCgiService'] ?? body?.req
       if (!req || body.code != this.successCode || req.code != this.successCode) {
         return this.musicSearch(str, page, limit, ++retryNum)
@@ -60,7 +59,6 @@ export default {
     return guid.toUpperCase() + String(Math.floor(Math.random() * 100000)).padStart(5, '0')
   },
   handleResult(rawList) {
-    // console.log(rawList)
     if (!rawList || !Array.isArray(rawList)) return []
     const list = []
     rawList.forEach(item => {
@@ -97,7 +95,6 @@ export default {
           size,
         }
       }
-      // types.reverse()
       let albumId = ''
       let albumName = ''
       if (item.album) {
@@ -106,7 +103,6 @@ export default {
       }
       list.push({
         singer: formatSingerName(item.singer, 'name'),
-        // name: item.name + (item.title_extra ?? ''),
         name: item.title,
         albumName,
         albumId,
@@ -124,12 +120,10 @@ export default {
         typeUrl: {},
       })
     })
-    // console.log(list)
     return list
   },
   search(str, page = 1, limit) {
     if (limit == null) limit = this.limit
-    // http://newlyric.kuwo.cn/newlyric.lrc?62355680
     return this.musicSearch(str, page, limit).then(({ body, meta }) => {
       let list = this.handleResult(body.song.list)
 

@@ -30,7 +30,6 @@ const Item = ({ id, name, change }: {
   change: (id: X_TYPE) => void
 }) => {
   const isActive = useActive(id)
-  // const [toggleCheckBox, setToggleCheckBox] = useState(false)
   return <OptionItem check={isActive} label={name} onChange={() => { change(id) }} need />
 }
 

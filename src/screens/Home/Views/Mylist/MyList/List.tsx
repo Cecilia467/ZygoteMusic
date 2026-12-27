@@ -67,7 +67,6 @@ export default ({ onShowMenu }: {
   const activeListId = useActiveListId()
 
   const handleToggleList = (item: LX.List.MyListInfo) => {
-    // setVisiblePanel(false)
     global.app_event.changeLoveListVisible(false)
     requestAnimationFrame(() => {
       setActiveList(item.id)
@@ -116,13 +115,11 @@ export default ({ onShowMenu }: {
       data={allList}
       disableVirtualization={webFullRender}
       maxToRenderPerBatch={webFullRender ? allList.length : 9}
-      // updateCellsBatchingPeriod={80}
       windowSize={9}
       removeClippedSubviews={!webFullRender}
       initialNumToRender={webFullRender ? allList.length : 18}
       renderItem={renderItem}
       keyExtractor={getkey}
-      // extraData={activeIndex}
       getItemLayout={getItemLayout}
     />
   )

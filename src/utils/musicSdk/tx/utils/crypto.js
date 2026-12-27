@@ -19,6 +19,6 @@ export async function zzcSign(text) {
   const part1 = pickHashByIdx(hash, PART_1_INDEXES)
   const part2 = pickHashByIdx(hash, PART_2_INDEXES)
   const part3 = SCRAMBLE_VALUES.map((value, i) => value ^ parseInt(hash.slice(i * 2, i * 2 + 2), 16))
-  const b64Part = base64Encode(part3).replace(/[\\/+=]/g, '')
+  const b64Part = base64Encode(part3)
   return `zzc${part1}${b64Part}${part2}`.toLowerCase()
 }

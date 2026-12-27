@@ -19,69 +19,35 @@ export default {
       name: '推荐',
       id: '15127315',
       tid: 'recommend',
-      // id: '1',
     },
-    // {
-    //   name: '最新',
-    //   id: '15127272',
-    //   tid: 'new',
-    //   // id: '2',
-    // },
   ],
   regExps: {
     list: /<li><div class="thumb">.+?<\/li>/g,
     listInfo: /.+data-original="(.+?)".*data-id="(\d+)".*<div class="song-list-name"><a\s.*?>(.+?)<\/a>.+<i class="iconfont cf-bofangliang"><\/i>(.+?)<\/div>/,
 
-    // https://music.migu.cn/v3/music/playlist/161044573?page=1
     listDetailLink: /^.+\/playlist\/(\d+)(?:\?.*|&.*$|#.*$|$)/,
   },
   tagsUrl: 'https://app.c.nf.migu.cn/pc/v1.0/template/musiclistplaza-taglist/release',
-  // tagsUrl: 'https://app.c.nf.migu.cn/MIGUM3.0/v1.0/template/musiclistplaza-taglist/release',
-  // tagsUrl: 'https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/indexTagPage.do?needAll=0',
   getSongListUrl(sortId, tagId, page) {
-    // if (tagId == null) {
-    //   return sortId == 'recommend'
-    //     ? `https://music.migu.cn/v3/music/playlist?page=${page}&from=migu`
-    //     : `https://music.migu.cn/v3/music/playlist?sort=${sortId}&page=${page}&from=migu`
-    // }
-    // return `https://music.migu.cn/v3/music/playlist?tagId=${tagId}&page=${page}&from=migu`
     if (!tagId) {
-      // return `https://app.c.nf.migu.cn/MIGUM2.0/v2.0/content/getMusicData.do?count=${this.limit_list}&start=${page}&templateVersion=5&type=1`
-      // return `https://c.musicapp.migu.cn/MIGUM2.0/v2.0/content/getMusicData.do?count=${this.limit_list}&start=${page}&templateVersion=5&type=${sortId}`
-      // https://app.c.nf.migu.cn/MIGUM2.0/v2.0/content/getMusicData.do?count=50&start=2&templateVersion=5&type=1
-      // return `https://m.music.migu.cn/migu/remoting/playlist_bycolumnid_tag?playListType=2&type=1&columnId=${sortId}&startIndex=${(page - 1) * 10}`
       return `https://app.c.nf.migu.cn/pc/bmw/page-data/playlist-square-recommend/v1.0?templateVersion=2&pageNo=${page}`
     }
-    // return `https://app.c.nf.migu.cn/MIGUM2.0/v2.0/content/getMusicData.do?area=2&count=${this.limit_list}&start=${page}&tags=${tagId}&templateVersion=5&type=3`
     return `https://app.c.nf.migu.cn/pc/v1.0/template/musiclistplaza-listbytag/release?pageNumber=${page}&templateVersion=2&tagId=${tagId}`
-    // return `https://m.music.migu.cn/migu/remoting/playlist_bycolumnid_tag?playListType=2&type=1&tagId=${tagId}&startIndex=${(page - 1) * 10}`
   },
   getSongListDetailUrl(id, page) {
     return `https://app.c.nf.migu.cn/MIGUM3.0/resource/playlist/song/v2.0?pageNo=${page}&pageSize=${this.limit_song}&playlistId=${id}`
-    // return `https://app.c.nf.migu.cn/MIGUM2.0/v1.0/user/queryMusicListSongs.do?musicListId=${id}&pageNo=${page}&pageSize=${this.limit_song}`
   },
   defaultHeaders: {
     'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1',
     Referer: 'https://m.music.migu.cn/',
-    // language: 'Chinese',
-    // ua: 'Android_migu',
-    // mode: 'android',
-    // version: '6.8.5',
   },
 
   getListDetailList(id, page, tryNum = 0) {
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
-    // https://h5.nf.migu.cn/app/v4/p/share/playlist/index.html?id=184187437&channel=0146921
-
-    // if (/playlist\/index\.html\?/.test(id)) {
-    //   id = id.replace(/.*(?:\?|&)id=(\d+)(?:&.*|$)/, '$1')
-    // } else if ((/[?&:/]/.test(id))) id = id.replace(this.regExps.listDetailLink, '$1')
 
     const requestObj_listDetail = httpFetch(this.getSongListDetailUrl(id, page), { headers: this.defaultHeaders })
     return requestObj_listDetail.promise.then(({ body }) => {
       if (body.code !== this.successCode) return this.getListDetailList(id, page, ++tryNum)
-      // console.log(JSON.stringify(body))
-      // console.log(body)
       return {
         list: filterMusicInfoListV5(body.data.songList),
         page,
@@ -100,9 +66,7 @@ export default {
       headers: this.defaultHeaders,
     })
     return requestObj_listDetailInfo.promise.then(({ body }) => {
-      if (body.code !== this.successCode) return this.getListDetail(id, ++tryNum)
-      // console.log(JSON.stringify(body))
-      // console.log(body)
+      if (body.code !== this.successCode) return this.getListDetailInfo(id, ++tryNum)
       const cachedDetailInfo = this.cachedDetailInfo[id] = {
         name: body.data.title,
         img: body.data.imgItem.img,
@@ -124,7 +88,6 @@ export default {
       },
     })
     const { url: location, statusCode } = await requestObj_listDetailLink.promise
-    // console.log(body, location)
     if (statusCode > 400) return this.getDetailUrl(link, page, ++retryNum)
     if (location.split('?')[0] != link.split('?')[0]) {
       this.cachedUrl[link] = location
@@ -134,9 +97,6 @@ export default {
   },
 
   getListDetail(id, page, retryNum = 0) { // 获取歌曲列表内的音乐
-    // https://h5.nf.migu.cn/app/v4/p/share/playlist/index.html?id=184187437&channel=0146921
-    // http://c.migu.cn/00bTY6?ifrom=babddaadfde4ebeda289d671ab62f236
-    // https://music.migu.cn/v5/#/playlist?playlistId=221573417
     if (/\/playlist[/?]/.test(id)) {
       id = /(?:playlistId|id)=(\d+)/.exec(id)?.[1]
       if (!id) throw new Error('list detail id parse failed')
@@ -162,62 +122,8 @@ export default {
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
     this._requestObj_list = httpFetch(this.getSongListUrl(sortId, tagId, page), {
       headers: this.defaultHeaders,
-      // headers: {
-      //   sign: 'c3b7ae985e2206e97f1b2de8f88691e2',
-      //   timestamp: 1578225871982,
-      //   appId: 'yyapp2',
-      //   mode: 'android',
-      //   ua: 'Android_migu',
-      //   version: '6.9.4',
-      //   osVersion: 'android 7.0',
-      //   'User-Agent': 'okhttp/3.9.1',
-      // },
     })
-    // return this._requestObj_list.promise.then(({ statusCode, body }) => {
-    //   if (statusCode !== 200) return this.getList(sortId, tagId, page)
-    //   let list = body.replace(/[\r\n]/g, '').match(this.regExps.list)
-    //   if (!list) return Promise.reject(new Error('获取列表失败'))
-    //   return list.map(item => {
-    //     let info = item.match(this.regExps.listInfo)
-    //     return {
-    //       play_count: info[4],
-    //       id: info[2],
-    //       author: '',
-    //       name: info[3],
-    //       time: '',
-    //       img: info[1],
-    //       grade: 0,
-    //       desc: '',
-    //       source: 'mg',
-    //     }
-    //   })
-    // })
-    // return this._requestObj_list.promise.then(({ body }) => {
-    //   // console.log(body)
-    //   if (body.retCode !== '100000' || body.retMsg.code !== this.successCode) return this.getList(sortId, tagId, page, ++tryNum)
-    //   return {
-    //     list: this.filterList(body.retMsg.playlist),
-    //     total: parseInt(body.retMsg.countSize),
-    //     page,
-    //     limit: this.limit_list,
-    //     source: 'mg',
-    //   }
-    // })
-    // return this._requestObj_list.promise.then(({ body }) => {
-    //   if (body.retCode !== '100000') return this.getList(sortId, tagId, page, ++tryNum)
-    //   // if (body.code !== '000000') return this.getList(sortId, tagId, page, ++tryNum)
-    //   console.log(body)
-    //   // return {
-    //   //   list: this.filterList(body.data.contentItemList[0].itemList),
-    //   //   total: parseInt(body.retMsg.countSize),
-    //   //   page,
-    //   //   limit: this.limit_list,
-    //   //   source: 'mg',
-    //   // }
-    // })
     return this._requestObj_list.promise.then(({ body }) => {
-      // console.log(body)
-      // if (body.retCode !== '000000') return this.getList(sortId, tagId, page, ++tryNum)
       if (body.code !== '000000') return this.getList(sortId, tagId, page, ++tryNum)
       const list = body.data.contents ? this.filterList2(body.data.contents) : this.filterList(body.data.contentItemList[1].itemList)
       return {
@@ -238,10 +144,7 @@ export default {
           id: String(item.resId),
           author: '',
           name: item.txt,
-          // time: dateFormat(item.createTime, 'Y-M-D'),
           img: item.img,
-          // grade: item.grade,
-          // total: item.contentCount,
           desc: item.txt2,
           source: 'mg',
         })
@@ -250,16 +153,12 @@ export default {
     return list
   },
   filterList(rawData) {
-    // console.log(rawData)
     return rawData.map(item => ({
       play_count: item.barList[0]?.title,
       id: String(item.logEvent.contentId),
       author: '',
       name: item.title,
-      // time: dateFormat(item.createTime, 'Y-M-D'),
       img: item.imageUrl,
-      // grade: item.grade,
-      // total: item.contentCount,
       desc: '',
       source: 'mg',
     }))
@@ -272,10 +171,8 @@ export default {
     this._requestObj_tags = httpFetch(this.tagsUrl, { headers: this.defaultHeaders })
     return this._requestObj_tags.promise.then(({ body }) => {
       if (body.code !== this.successCode) return this.getTag(++tryNum)
-      // console.log(body)
       return this.filterTagInfo(body.data)
     })
-    // return Promise.resolve(this.filterTagInfo(tagData.columnInfo.contents))
   },
   filterTagInfo(rawList) {
     return {
@@ -287,8 +184,6 @@ export default {
       tags: rawList.slice(1).map(({ header, content }) => ({
         name: header.title,
         list: content.map(({ texts: [name, id] }) => ({
-          // parent_id: objectInfo.columnId,
-          // parent_name: objectInfo.columnTitle,
           id,
           name,
           source: 'mg',
@@ -296,24 +191,6 @@ export default {
       })),
       source: 'mg',
     }
-    // return {
-    //   hotTag: rawList[0].objectInfo.contents.map(item => ({
-    //     id: item.objectInfo.tagId,
-    //     name: item.objectInfo.tagName,
-    //     source: 'mg',
-    //   })),
-    //   tags: rawList.slice(1).map(({ objectInfo }) => ({
-    //     name: objectInfo.columnTitle,
-    //     list: objectInfo.contents.map(item => ({
-    //       parent_id: objectInfo.columnId,
-    //       parent_name: objectInfo.columnTitle,
-    //       id: item.objectInfo.tagId,
-    //       name: item.objectInfo.tagName,
-    //       source: 'mg',
-    //     })),
-    //   })),
-    //   source: 'mg',
-    // }
   },
   getTags() {
     return this.getTag()
@@ -371,7 +248,3 @@ export default {
     })
   },
 }
-
-// getList
-// getTags
-// getListDetail

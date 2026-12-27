@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef } from 'react'
+import { useCallback, useRef } from 'react'
 import { TextInput, View } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
 import { useFontFamily } from '@/theme/fontFamily'
@@ -20,7 +20,13 @@ export function Input({ ref, variant, className, style, size, clearBtn, clearBut
   const theme = useTheme()
   const fontFamily = useFontFamily()
   const input = useRef<InputType>(null)
-  useImperativeHandle(ref, () => input.current!, [])
+  // `clearBtn` changes the tree shape, which remounts the TextInput. A callback
+  // ref keeps the forwarded handle pointing at the current instance.
+  const setInputRef = useCallback((node: InputType | null) => {
+    input.current = node
+    if (typeof ref === 'function') ref(node)
+    else if (ref) ref.current = node
+  }, [ref])
   const clear = () => {
     input.current?.clear()
     props.onChangeText?.('')
@@ -28,7 +34,7 @@ export function Input({ ref, variant, className, style, size, clearBtn, clearBut
   }
   const field = (
     <TextInput
-      ref={input}
+      ref={setInputRef}
       autoCapitalize="none"
       autoComplete="off"
       underlineColorAndroid="transparent"

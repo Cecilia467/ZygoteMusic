@@ -18,7 +18,6 @@ const mergeSetting = (originSetting: LX.AppSetting, targetSetting?: Partial<LX.A
   updatedSetting: Partial<LX.AppSetting>
 } => {
   let originSettingCopy: LX.AppSetting = { ...originSetting }
-  // const defaultVersion = targetSettingCopy.version
   const updatedSettingKeys: Array<keyof LX.AppSetting> = []
   const updatedSetting: Partial<LX.AppSetting> = {}
 
@@ -30,29 +29,21 @@ const mergeSetting = (originSetting: LX.AppSetting, targetSetting?: Partial<LX.A
       for (const key of targetSettingKeys as Array<keyof LX.AppSetting>) {
         const targetValue: any = targetSetting[key]
         const isPrimitive = checkPrimitiveType(targetValue)
-        // if (checkPrimitiveType(value)) {
         if (!isPrimitive || targetValue == originSettingCopy[key] || originSettingCopy[key] === undefined) continue
         updatedSettingKeys.push(key)
         updatedSetting[key] = targetValue
         // @ts-expect-error
         originSettingCopy[key] = targetValue
-        // } else {
-        //   if (!isPrimitive && currentValue != undefined) handleMergeSetting(value, currentValue)
-        // }
       }
     } else {
       for (const key of originSettingKeys as Array<keyof LX.AppSetting>) {
         const targetValue: any = targetSetting[key]
         const isPrimitive = checkPrimitiveType(targetValue)
-        // if (checkPrimitiveType(value)) {
         if (!isPrimitive || targetValue == originSettingCopy[key]) continue
         updatedSettingKeys.push(key)
         updatedSetting[key] = targetValue
         // @ts-expect-error
         originSettingCopy[key] = targetValue
-        // } else {
-        //   if (!isPrimitive && currentValue != undefined) handleMergeSetting(value, currentValue)
-        // }
       }
     }
   }
@@ -116,7 +107,6 @@ export const initSetting = async() => {
     }
   }
 
-  // console.log(setting)
   const updatedSetting = updateSetting(setting, true)
   void saveData(storageDataPrefix.setting, updatedSetting.setting)
 

@@ -30,8 +30,6 @@ export default {
     hotTagHtml: /class="c_bg_link js_tag_item" data-id="\w+">.+?<\/a>/g,
     hotTag: /data-id="(\w+)">(.+?)<\/a>/,
 
-    // https://y.qq.com/n/yqq/playlist/7217720898.html
-    // https://i.y.qq.com/n2/m/share/details/taoge.html?platform=11&appshare=android_qq&appversion=9050006&id=7217720898&ADTAG=qfshare
     listDetailLink: /\/playlist\/(\d+)/,
     listDetailLink2: /id=(\d+)/,
   },
@@ -54,20 +52,11 @@ export default {
           module: 'playlist.PlayListCategoryServer',
         },
         }))}`
-    // return `https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&data=${encodeURIComponent(JSON.stringify({
-    //       comm: { cv: 1602, ct: 20 },
-    //       playlist: {
-    //         method: 'get_playlist_by_tag',
-    //         param: { id: 10000000, sin: this.limit_list * (page - 1), size: this.limit_list, order: sortId, cur_page: page },
-    //         module: 'playlist.PlayListPlazaServer',
-    //       },
-    //   }))}`
   },
   getListDetailUrl(id) {
     return `https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&new_format=1&disstid=${id}&loginUin=0&hostUin=0&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0`
   },
 
-  // http://nplserver.kuwo.cn/pl.svc?op=getlistinfo&pid=2849349915&pn=0&rn=100&encode=utf8&keyset=pl2012&identity=kuwo&pcmp4=1&vipver=MUSIC_9.0.5.0_W1&newver=1
   // 获取标签
   getTag(tryNum = 0) {
     if (this._requestObj_tags) this._requestObj_tags.cancelHttp()
@@ -168,44 +157,20 @@ export default {
     this._requestObj_list = httpFetch(
       this.getListUrl(tagId, page),
     )
-    // console.log(this.getListUrl(sortId, tagId, page))
     return this._requestObj_list.promise.then(({ body }) => {
       if (body.code !== this.successCode) return this.getList(sortId, tagId, page, ++tryNum)
       return this.filterList(body.playlist.data, page)
     })
   },
 
-  // filterList(data, page) {
-  //   return {
-  //     list: data.v_playlist.map(item => ({
-  //       play_count: formatPlayCount(item.access_num),
-  //       id: String(item.tid),
-  //       author: item.creator_info.nick,
-  //       name: item.title,
-  //       time: item.modify_time ? dateFormat(item.modify_time * 1000, 'Y-M-D') : '',
-  //       img: item.cover_url_medium,
-  //       // grade: item.favorcnt / 10,
-  //       total: item.song_ids?.length,
-  //       desc: decodeName(item.desc).replace(/<br>/g, '\n'),
-  //       source: 'tx',
-  //     })),
-  //     total: data.total,
-  //     page,
-  //     limit: this.limit_list,
-  //     source: 'tx',
-  //   }
-  // },
   filterList({ content }, page) {
-    // console.log(content.v_item)
     return {
       list: content.v_item.map(({ basic }) => ({
         play_count: formatPlayCount(basic.play_cnt),
         id: String(basic.tid),
         author: basic.creator.nick,
         name: basic.title,
-        // time: basic.publish_time,
         img: basic.cover.medium_url || basic.cover.default_url,
-        // grade: basic.favorcnt / 10,
         desc: decodeName(basic.desc).replace(/<br>/g, '\n'),
         source: 'tx',
       })),
@@ -221,7 +186,6 @@ export default {
 
     const requestObj_listDetailLink = httpFetch(link)
     const { url, statusCode } = await requestObj_listDetailLink.promise
-    // console.log(headers)
     if (statusCode > 400) return this.handleParseId(link, ++retryNum)
     return url
   },
@@ -237,7 +201,6 @@ export default {
         if (!result) throw new Error('failed')
       }
       id = result[1]
-      // console.log(id)
     }
     return id
   },
@@ -279,7 +242,6 @@ export default {
       },
     })
     const { body } = await requestObj_listDetail.promise
-    // console.log(body)
     if (body.code !== this.successCode) return this.getListDetail2(id, ++tryNum)
     if (body.req_1.code !== this.successCode) throw new Error('failed')
 
@@ -333,7 +295,6 @@ export default {
     }
   },
   filterListDetail(rawList) {
-    // console.log(rawList)
     return rawList.map(item => {
       let types = []
       let _types = {}
@@ -365,7 +326,6 @@ export default {
           size,
         }
       }
-      // types.reverse()
       return {
         singer: formatSingerName(item.singer, 'name'),
         name: item.title,
@@ -408,7 +368,6 @@ export default {
     })
       .promise.then(({ body }) => {
         if (body.code != 0) return this.search(text, page, limit, ++retryNum)
-        // console.log(body.data.list)
         return {
           list: body.data.list.map(item => {
             return {
@@ -418,7 +377,6 @@ export default {
               name: decodeName(item.dissname),
               time: dateFormat(item.createtime, 'Y-M-D'),
               img: item.imgurl,
-              // grade: item.favorcnt / 10,
               total: item.song_count,
               desc: decodeName(decodeName(item.introduction)).replace(/<br>/g, '\n'),
               source: 'tx',
@@ -431,7 +389,3 @@ export default {
       })
   },
 }
-
-// getList
-// getTags
-// getListDetail

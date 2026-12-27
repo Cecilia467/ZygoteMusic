@@ -83,6 +83,7 @@ const flushBeforeExit = async() => {
       await saveData(storageDataPrefix.fontSize, commonState.fontSize)
     }),
     save(async() => {
+      if (typeof downloadState.isInitedList === 'boolean' && !downloadState.isInitedList) return
       await saveDownloadListImmediate(downloadState.downloadList)
     }),
     save(flushPlayInfo),

@@ -1,8 +1,6 @@
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
 import { memo } from 'react'
-import { View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 
 
@@ -15,16 +13,5 @@ export default memo(() => {
     updateSetting({ 'player.isShowNotificationImage': isShowNotificationImage })
   }
 
-  return (
-    <View style={styles.content}>
-      <CheckBoxItem check={isShowNotificationImage} onChange={setShowNotificationImage} label={t('setting_play_show_notification_image')} />
-    </View>
-  )
+  return <CheckBoxItem check={isShowNotificationImage} onChange={setShowNotificationImage} label={t('setting_play_show_notification_image')} />
 })
-
-
-const styles = createStyle({
-  content: {
-  },
-})
-

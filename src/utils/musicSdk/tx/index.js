@@ -5,10 +5,8 @@ import musicSearch from './musicSearch'
 import { apis } from '../api-source'
 import hotSearch from './hotSearch'
 import comment from './comment'
-// import tipSearch from './tipSearch'
 
 const tx = {
-  // tipSearch,
   leaderboard,
   songList,
   musicSearch,
@@ -19,7 +17,6 @@ const tx = {
     return apis('tx').getMusicUrl(songInfo, type)
   },
   getLyric(songInfo) {
-    // let singer = songInfo.singer.indexOf('、') > -1 ? songInfo.singer.split('、')[0] : songInfo.singer
     return lyric.getLyric(songInfo)
   },
   async getPic(songInfo) {

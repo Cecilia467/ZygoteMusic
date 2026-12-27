@@ -6,57 +6,30 @@ export const usePlaybackState = () => {
   const [state, setState] = useState(State.None)
 
   useEffect(() => {
+    let isUnmounted = false
+    let hasPlaybackStateEvent = false
     async function setPlayerState() {
       const playerState = await TrackPlayer.getState()
+      // A PlaybackState event may arrive while getState() is in flight; the event is newer.
+      if (isUnmounted || hasPlaybackStateEvent) return
       setState(playerState)
     }
 
     void setPlayerState()
 
     const sub = TrackPlayer.addEventListener(Event.PlaybackState, data => {
+      hasPlaybackStateEvent = true
       setState(data.state as State)
     })
 
-    return () => { sub.remove() }
+    return () => {
+      isUnmounted = true
+      sub.remove()
+    }
   }, [])
 
   return state
 }
-
-/**
- * Attaches a handler to the given TrackPlayer events and performs cleanup on unmount
- * @param events - TrackPlayer events to subscribe to
- * @param handler - callback invoked when the event fires
- */
-// export const useTrackPlayerEvents = (events, handler) => {
-//   const savedHandler = useRef()
-
-//   useEffect(() => {
-//     savedHandler.current = handler
-//   }, [handler])
-
-//   useEffect(() => {
-//     // eslint-disable-next-line no-undef
-//     if (__DEV__) {
-//       const allowedTypes = Object.values(Event)
-//       const invalidTypes = events.filter(type => !allowedTypes.includes(type))
-//       if (invalidTypes.length) {
-//         console.warn(
-//           'One or more of the events provided to useTrackPlayerEvents is ' +
-//             `not a valid TrackPlayer event: ${invalidTypes.join("', '")}. ` +
-//             'A list of available events can be found at ' +
-//             'https://react-native-kit.github.io/react-native-track-player/documentation/#events',
-//         )
-//       }
-//     }
-
-//     const subs = events.map(event =>
-//       TrackPlayer.addEventListener(event, payload => savedHandler.current({ ...payload, type: event })),
-//     )
-
-//     return () => subs.forEach(sub => sub.remove())
-//   }, [events])
-// }
 
 const pollTrackPlayerStates = [
   State.Playing,
@@ -131,7 +104,6 @@ export function useBufferProgress() {
         duration = _duration
         return buffered
       }))
-      // console.log('updateBuffer', buffered, duration, buffered > 0, buffered == duration)
       // After the asynchronous code is executed, if the component has been uninstalled, do not update the status
       if (isUnmounted) return
       if (buffered > 0 && buffered == duration) clearItv()
@@ -143,43 +115,20 @@ export function useBufferProgress() {
     const sub = TrackPlayer.addEventListener(Event.PlaybackState, data => {
       switch (data.state) {
         case State.None:
-          // console.log('state', 'None')
-          clearItv()
-          duration = 0
-          preBuffered = 0
-          setProgress(0)
-          break
         case State.Stopped:
           clearItv()
           duration = 0
           preBuffered = 0
           setProgress(0)
           break
-        // case State.Ready:
-        //   console.log('state', 'Ready')
-        //   break
-        // case State.Stopped:
-        //   console.log('state', 'Stopped')
-        //   break
-        // case State.Paused:
-        //   console.log('state', 'Paused')
-        //   break
-        // case State.Playing:
-        //   console.log('state', 'Playing')
-        //   break
         case State.Buffering:
-          // console.log('state', 'Buffering')
           clearItv()
           duration = 0
+          // The buffered position restarts for a new track; force the next sample to be published.
+          preBuffered = 0
           interval = setInterval(updateBuffer, 1000)
           void updateBuffer()
           break
-        // case State.Connecting:
-        //   console.log('state', 'Connecting')
-        //   break
-        // default:
-        //   console.log('playback-state', data)
-        //   break
       }
     })
 

@@ -23,7 +23,7 @@ export const getOtherSource = async(musicInfo: LX.Music.MusicInfo | LX.Download.
   //   const cachedInfo = await getOtherSourceFromStore(musicInfo.id)
   //   if (cachedInfo.length) return cachedInfo
   // }
-  if (otherSourceCache.has(musicInfo)) return otherSourceCache.get(musicInfo)!
+  if (!isRefresh && otherSourceCache.has(musicInfo)) return otherSourceCache.get(musicInfo)!
   let key: string
   let searchMusicInfo: {
     name: string
@@ -91,9 +91,9 @@ export const buildLyricInfo = async(lyricInfo: MakeOptional<LX.Player.LyricInfo,
       lyricInfo.rlyric ? langS2T(lyricInfo.rlyric) : Promise.resolve(''),
     ]
     if (lyricInfo.rawlrcInfo) {
-      tasks.push(lyricInfo.lyric ? langS2T(lyricInfo.lyric) : Promise.resolve(''))
-      tasks.push(lyricInfo.tlyric ? langS2T(lyricInfo.tlyric) : Promise.resolve(''))
-      tasks.push(lyricInfo.rlyric ? langS2T(lyricInfo.rlyric) : Promise.resolve(''))
+      tasks.push(lyricInfo.rawlrcInfo.lyric ? langS2T(lyricInfo.rawlrcInfo.lyric) : Promise.resolve(''))
+      tasks.push(lyricInfo.rawlrcInfo.tlyric ? langS2T(lyricInfo.rawlrcInfo.tlyric) : Promise.resolve(''))
+      tasks.push(lyricInfo.rawlrcInfo.rlyric ? langS2T(lyricInfo.rawlrcInfo.rlyric) : Promise.resolve(''))
     }
     return Promise.all(tasks).then(([lyric, tlyric, rlyric, lyric_raw, tlyric_raw, rlyric_raw]) => {
       const rawlrcInfo = lyric_raw ? {

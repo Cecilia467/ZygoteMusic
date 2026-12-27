@@ -11,14 +11,13 @@ export default {
     return arr.join('、')
   },
   filterList({ songs, privileges }) {
-    // console.log(songs, privileges)
     const list = []
     songs.forEach((item, index) => {
       const types = []
       const _types = {}
       let size
       let privilege = privileges[index]
-      if (privilege.id !== item.id) privilege = privileges.find(p => p.id === item.id)
+      if (!privilege || privilege.id !== item.id) privilege = privileges.find(p => p.id === item.id)
       if (!privilege) return
 
       if (privilege.maxBrLevel == 'hires') {
@@ -86,7 +85,6 @@ export default {
         })
       }
     })
-    // console.log(list)
     return list
   },
   async getList(ids = [], retryNum = 0) {
@@ -108,7 +106,6 @@ export default {
       if (retryNum > 2) throw new Error('try max num')
       return this.getList(ids, ++retryNum)
     }
-    // console.log(body)
     return { source: 'wy', list: this.filterList(body) }
   },
 }

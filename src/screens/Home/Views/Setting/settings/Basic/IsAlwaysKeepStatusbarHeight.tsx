@@ -1,8 +1,6 @@
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
 import { memo } from 'react'
-import { View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 
 
@@ -16,18 +14,10 @@ export default memo(() => {
   }
 
   return (
-    <View style={styles.content}>
-      <CheckBoxItem
-        check={val}
-        label={t('setting_basic_always_keep_statusbar_height')}
-        helpDesc={t('setting_basic_always_keep_statusbar_height_tip')}
-        onChange={update} />
-    </View>
+    <CheckBoxItem
+      check={val}
+      label={t('setting_basic_always_keep_statusbar_height')}
+      helpDesc={t('setting_basic_always_keep_statusbar_height_tip')}
+      onChange={update} />
   )
-})
-
-
-const styles = createStyle({
-  content: {
-  },
 })

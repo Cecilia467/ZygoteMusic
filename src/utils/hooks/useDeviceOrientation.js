@@ -26,12 +26,12 @@ export default () => {
   }, [])
 
   useEffect(() => {
-    const changeEvent = windowSizeTools.onSizeChanged(onChange)
+    const removeChangeEvent = windowSizeTools.onSizeChanged(onChange)
 
     return () => {
-      changeEvent.remove()
+      removeChangeEvent()
     }
-  }, [orientation.portrait, orientation.landscape, onChange])
+  }, [onChange])
 
   return orientation
 }

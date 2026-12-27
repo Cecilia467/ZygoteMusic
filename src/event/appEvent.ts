@@ -4,21 +4,7 @@ import commonState from '@/store/common/state'
 import { type Source as SonglistSource } from '@/store/songlist/state'
 import { type SearchType } from '@/store/search/state'
 
-
-// {
-//   // sync: {
-//   //   send_action_list: 'send_action_list',
-//   //   handle_action_list: 'handle_action_list',
-//   //   send_sync_list: 'send_sync_list',
-//   //   handle_sync_list: 'handle_sync_list',
-//   // },
-// }
-
 export class AppEvent extends Event {
-  // configUpdate() {
-  //   this.emit('configUpdate')
-  // }
-
   focus() {
     this.emit('focus')
   }
@@ -94,10 +80,6 @@ export class AppEvent extends Event {
     this.emit('playerPause')
   }
 
-  // playerStop() {
-  //   this.emit('playerStop')
-  // }
-
   playerEnded() {
     this.emit('playerEnded')
   }
@@ -106,17 +88,9 @@ export class AppEvent extends Event {
     this.emit('playerError')
   }
 
-  // playerLoadeddata() {
-  //   this.emit('playerLoadeddata')
-  // }
-
   playerLoadstart() {
     this.emit('playerLoadstart')
   }
-
-  // playerCanplay() {
-  //   this.emit('playerCanplay')
-  // }
 
   playerEmptied() {
     this.emit('playerEmptied')
@@ -125,7 +99,6 @@ export class AppEvent extends Event {
   playerWaiting() {
     this.emit('playerWaiting')
   }
-
 
   // 更新图片事件
   picUpdated() {

@@ -12,8 +12,6 @@ export type {
   FileType,
 } from 'react-native-file-system'
 
-// export const externalDirectoryPath = RNFS.ExternalDirectoryPath
-
 // 统一返回小写扩展名（不含 `.`），使 `.MP3` / `.JS` / `.LXMC` 等大写扩展名也能按类型分发
 export const extname = (name: string) => name.lastIndexOf('.') > 0 ? name.substring(name.lastIndexOf('.') + 1).toLowerCase() : ''
 
@@ -52,27 +50,15 @@ export const writeFile = async(path: string, data: string, encoding?: Encoding) 
 export const appendFile = async(path: string, data: string, encoding?: Encoding) => FileSystem.appendFile(path, data, encoding)
 
 export const downloadFile = (url: string, path: string, options: Omit<RNFS.DownloadFileOptions, 'fromUrl' | 'toFile'> = {}) => {
-  if (!options.headers) {
-    options.headers = {
-      'User-Agent': 'Mozilla/5.0 (Linux; Android 10; Pixel 3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Mobile Safari/537.36',
-    }
+  // 不修改调用方传入的 options 对象
+  const headers = options.headers ?? {
+    'User-Agent': 'Mozilla/5.0 (Linux; Android 10; Pixel 3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Mobile Safari/537.36',
   }
   return RNFS.downloadFile({
-    fromUrl: url, // URL to download file from
-    toFile: path, // Local filesystem path to save the file to
+    fromUrl: url,
+    toFile: path,
     ...options,
-    // headers: options.headers, // An object of headers to be passed to the server
-    // // background?: boolean;     // Continue the download in the background after the app terminates (iOS only)
-    // // discretionary?: boolean;  // Allow the OS to control the timing and speed of the download to improve perceived performance  (iOS only)
-    // // cacheable?: boolean;      // Whether the download can be stored in the shared NSURLCache (iOS only, defaults to true)
-    // progressInterval: options.progressInterval,
-    // progressDivider: options.progressDivider,
-    // begin: (res: DownloadBeginCallbackResult) => void;
-    // progress?: (res: DownloadProgressCallbackResult) => void;
-    // // resumable?: () => void;    // only supported on iOS yet
-    // connectionTimeout?: number // only supported on Android yet
-    // readTimeout?: number       // supported on Android and iOS
-    // // backgroundTimeout?: number // Maximum time (in milliseconds) to download an entire resource (iOS only, useful for timing out background downloads)
+    headers,
   })
 }
 

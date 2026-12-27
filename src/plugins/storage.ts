@@ -14,13 +14,13 @@ const getStorageEntries = async(keys: readonly string[]): Promise<Array<[string,
 }
 
 const buildData = (key: string, value: any, datas: Array<[string, string]>) => {
-  let valueStr = JSON.stringify(value)
+  const valueStr = JSON.stringify(value)
   if (valueStr.length <= limit) {
     datas.push([key, valueStr])
     return
   }
 
-  const partKeys = []
+  const partKeys: string[] = []
   for (let i = 0, len = Math.floor(valueStr.length / limit); i <= len; i++) {
     let partKey = `${partKeyArrPrefix}${key}${i}`
     partKeys.push(partKey)
@@ -56,7 +56,6 @@ export const saveData = async(key: string, value: any) => {
     await removeData(key)
     await AsyncStorage.setMany(Object.fromEntries(datas))
   } catch (e: any) {
-    // saving error
     log.error('storage error[saveData]:', key, e.message)
     throw e
   }
@@ -67,7 +66,6 @@ export const getData = async<T = unknown>(key: string): Promise<T | null> => {
   try {
     value = await AsyncStorage.getItem(key)
   } catch (e: any) {
-    // error reading value
     log.error('storage error[getData]:', key, e.message)
     throw e
   }
@@ -82,7 +80,6 @@ export const removeData = async(key: string) => {
   try {
     value = await AsyncStorage.getItem(key)
   } catch (e: any) {
-    // error reading value
     log.error('storage error[removeData]:', key, e.message)
     throw e
   }
@@ -93,7 +90,6 @@ export const removeData = async(key: string) => {
       try {
         await AsyncStorage.removeMany(partKeys)
       } catch (e: any) {
-        // remove error
         log.error('storage error[removeData]:', key, e.message)
         throw e
       }
@@ -104,7 +100,6 @@ export const removeData = async(key: string) => {
       try {
         await AsyncStorage.removeMany(partKeys)
       } catch (e: any) {
-        // remove error
         log.error('storage error[removeData]:', key, e.message)
         throw e
       }
@@ -115,7 +110,6 @@ export const removeData = async(key: string) => {
   try {
     await AsyncStorage.removeItem(key)
   } catch (e: any) {
-    // remove error
     log.error('storage error[removeData]:', key, e.message)
     throw e
   }
@@ -126,7 +120,6 @@ export const getAllKeys = async() => {
   try {
     keys = await AsyncStorage.getAllKeys()
   } catch (e: any) {
-    // read key error
     log.error('storage error[getAllKeys]:', e.message)
     throw e
   }
@@ -141,11 +134,10 @@ export const getDataMultiple = async<T extends readonly string[]>(keys: T) => {
   try {
     datas = await getStorageEntries(keys) as RawData
   } catch (e: any) {
-    // read error
     log.error('storage error[getDataMultiple]:', e.message)
     throw e
   }
-  const promises: Array<Promise<ReadonlyArray<[unknown | null]>>> = []
+  const promises: Array<Promise<unknown>> = []
   for (const [, value] of datas) {
     if (value && (partKeyPrefixRxp.test(value) || partKeyArrPrefixRxp.test(value))) {
       promises.push(handleGetData(value))
@@ -168,7 +160,6 @@ export const saveDataMultiple = async(datas: Array<[string, any]>) => {
     await removeDataMultiple(datas.map(k => k[0]))
     await AsyncStorage.setMany(Object.fromEntries(allData))
   } catch (e: any) {
-    // save error
     log.error('storage error[saveDataMultiple]:', e.message)
     throw e
   }
@@ -178,7 +169,7 @@ export const saveDataMultiple = async(datas: Array<[string, any]>) => {
 export const removeDataMultiple = async(keys: string[]) => {
   if (!keys.length) return
   const datas = await getStorageEntries(keys)
-  let allKeys = []
+  let allKeys: string[] = []
   for (const [key, value] of datas) {
     allKeys.push(key)
     if (value) {
@@ -192,7 +183,6 @@ export const removeDataMultiple = async(keys: string[]) => {
   try {
     await AsyncStorage.removeMany(allKeys)
   } catch (e: any) {
-    // remove error
     log.error('storage error[removeDataMultiple]:', e.message)
     throw e
   }
@@ -202,7 +192,6 @@ export const clearAll = async() => {
   try {
     await AsyncStorage.clear()
   } catch (e: any) {
-    // clear error
     log.error('storage error[clearAll]:', e.message)
     throw e
   }

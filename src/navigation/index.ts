@@ -22,13 +22,6 @@ const init = (callback: () => void | Promise<void>) => {
     setForegroundScreen(componentId)
   })
 
-  Navigation.setDefaultOptions({
-    // animations: {
-    //   setRoot: {
-    //     waitForRender: true,
-    //   },
-    // },
-  })
   unRegisterEvent = Navigation.events().registerScreenPoppedListener(({ componentId }) => {
     removeComponentId(componentId)
   })

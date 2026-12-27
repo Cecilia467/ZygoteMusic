@@ -24,7 +24,7 @@ export default function Artwork({ componentId, landscape = false }: { componentI
   useNavigationComponentDidAppear(componentId, () => { setAppeared(true) })
 
   const edge = Math.max(0, Math.min(availableWidth - (landscape ? 12 : 48), availableHeight - 16, landscape ? 280 : 420))
-  const imageStyle = useMemo(() => ({ width: edge, height: edge, borderRadius: 0 }), [edge])
+  const imageStyle = useMemo(() => ({ width: edge, height: edge }), [edge])
 
   return (
     <View className="min-w-0 flex-1 items-center justify-center" onLayout={onLayout}>

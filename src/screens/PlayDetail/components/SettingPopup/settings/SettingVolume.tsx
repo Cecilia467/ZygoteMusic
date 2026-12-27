@@ -11,7 +11,7 @@ import { setVolume } from '@/plugins/player'
 
 
 const Volume = () => {
-  const volume = Math.trunc(useSettingValue('player.volume') * 100)
+  const volume = Math.round(useSettingValue('player.volume') * 100)
   const [sliderSize, setSliderSize] = useState(volume)
   const [isSliding, setSliding] = useState(false)
   const t = useI18n()

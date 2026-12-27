@@ -270,9 +270,6 @@ export default forwardRef<DuplicateMusicType, {}>((props, ref) => {
 
 
 const styles = createStyle({
-  container: {
-    // flexGrow: 1,
-  },
   title: {
     textAlign: 'center',
     paddingVertical: 15,

@@ -1,8 +1,6 @@
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
-import { createStyle } from '@/utils/tools'
 import { memo } from 'react'
-import { View } from 'react-native'
 import { useSettingValue } from '@/store/setting/hook'
 
 
@@ -18,18 +16,10 @@ export default memo(() => {
   }
 
   return (
-    <View style={styles.content}>
-      <CheckBoxItem
-        check={isUseOtherSource}
-        onChange={setUseOtherSource}
-        label={t('setting_download_use_other_source')}
-        helpDesc={t('setting_download_use_other_source_tip')} />
-    </View>
+    <CheckBoxItem
+      check={isUseOtherSource}
+      onChange={setUseOtherSource}
+      label={t('setting_download_use_other_source')}
+      helpDesc={t('setting_download_use_other_source_tip')} />
   )
-})
-
-
-const styles = createStyle({
-  content: {
-  },
 })

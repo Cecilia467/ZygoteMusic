@@ -5,7 +5,6 @@ import CryptoJS from 'crypto-js'
 export default {
   _requestObj_tags: null,
   _requestObj_list: null,
-  _requestObj_listRecommend: null,
   limit_list: 30,
   limit_song: 10000,
   successCode: 22000,
@@ -22,7 +21,6 @@ export default {
     },
   ],
   regExps: {
-    // http://music.taihe.com/songlist/566347741
     listDetailLink: /^.+\/songlist\/(\d+)(?:\?.*|&.*$|#.*$|$)/,
   },
   aesPassEncod(jsonData) {
@@ -179,7 +177,6 @@ export default {
       id: String(item.list_id),
       author: item.username,
       name: item.title,
-      // time: item.publish_time,
       img: item.list_pic_large || item.list_pic,
       grade: item.grade,
       desc: item.desc || item.tag,
@@ -214,7 +211,6 @@ export default {
     })
   },
   filterData(rawList) {
-    // console.log(rawList)
     return rawList.map(item => {
       const types = []
       const _types = {}
@@ -238,8 +234,6 @@ export default {
           size,
         }
       }
-      // types.reverse()
-
       return {
         singer: item.author.replace(',', '、'),
         name: item.title,
@@ -258,7 +252,3 @@ export default {
   },
 
 }
-
-// getList
-// getTags
-// getListDetail

@@ -72,8 +72,8 @@ export default {
       if (ids.has(key)) return
       ids.add(key)
       list.push(this.filterData(item))
-      for (const childItem of item.Grp) {
-        const key = item.Audioid + item.FileHash
+      for (const childItem of item.Grp || []) {
+        const key = childItem.Audioid + childItem.FileHash
         if (ids.has(key)) continue
         ids.add(key)
         list.push(this.filterData(childItem))
@@ -84,12 +84,9 @@ export default {
   search(str, page = 1, limit, retryNum = 0) {
     if (++retryNum > 3) return Promise.reject(new Error('try max num'))
     if (limit == null) limit = this.limit
-    // http://newlyric.kuwo.cn/newlyric.lrc?62355680
     return this.musicSearch(str, page, limit).then(result => {
       if (!result || result.error_code !== 0) return this.search(str, page, limit, retryNum)
-      let list = this.handleResult(result.data.lists)
-
-      if (list == null) return this.search(str, page, limit, retryNum)
+      const list = this.handleResult(result.data.lists)
 
       this.total = result.data.total
       this.page = page

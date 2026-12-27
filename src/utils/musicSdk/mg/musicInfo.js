@@ -20,7 +20,6 @@ const createGetMusicInfosTask = (ids) => {
 }
 
 export const filterMusicInfoList = (rawList) => {
-  // console.log(rawList)
   let ids = new Set()
   const list = []
   rawList.forEach(item => {
@@ -88,7 +87,6 @@ export const filterMusicInfoList = (rawList) => {
 }
 
 export const filterMusicInfoListV5 = (rawList) => {
-  // console.log(rawList)
   let ids = new Set()
   const list = []
   rawList.forEach(item => {

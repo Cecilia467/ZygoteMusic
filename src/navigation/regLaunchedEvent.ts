@@ -7,7 +7,6 @@ const handlers: Array<() => void> = []
 
 export const listenLaunchEvent = () => {
   Navigation.events().registerAppLaunchedListener(() => {
-    // console.log('Register app launched listener', launched)
     launched = true
     setImmediate(() => {
       // Snapshot the list: a handler may register another late listener while

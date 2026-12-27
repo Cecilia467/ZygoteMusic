@@ -15,7 +15,6 @@ export const screenkeepAwake = () => {
   UtilsModule.screenkeepAwake()
 }
 export const screenUnkeepAwake = () => {
-  // console.log('screenUnkeepAwake')
   if (!global.lx.isScreenKeepAwake) return
   global.lx.isScreenKeepAwake = false
   UtilsModule.screenUnkeepAwake()
@@ -34,11 +33,15 @@ export const requestNotificationPermission = async() => new Promise<boolean>((re
     if (state != 'active') return
     subscription.remove()
     setTimeout(() => {
-      void isNotificationsEnabled().then(resolve)
+      void isNotificationsEnabled().then(resolve, () => { resolve(false) })
     }, 1000)
   })
   UtilsModule.openNotificationPermissionActivity().then((result: boolean) => {
     if (result) return
+    subscription.remove()
+    resolve(false)
+  }).catch(() => {
+    // 原生调用失败时释放监听，避免 Promise 永不结束
     subscription.remove()
     resolve(false)
   })
@@ -204,11 +207,14 @@ export const requestIgnoreBatteryOptimization = async() => new Promise<boolean>(
     if (state != 'active') return
     subscription.remove()
     setTimeout(() => {
-      void isIgnoringBatteryOptimization().then(resolve)
+      void isIgnoringBatteryOptimization().then(resolve, () => { resolve(false) })
     }, 1000)
   })
   UtilsModule.requestIgnoreBatteryOptimization().then((result: boolean) => {
     if (result) return
+    subscription.remove()
+    resolve(false)
+  }).catch(() => {
     subscription.remove()
     resolve(false)
   })

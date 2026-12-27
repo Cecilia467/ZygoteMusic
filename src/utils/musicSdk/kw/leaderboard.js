@@ -88,29 +88,18 @@ export default {
       bangid: 183,
     },
   ],
-  // getUrl: (p, l, id) => `http://kbangserver.kuwo.cn/ksong.s?from=pc&fmt=json&pn=${p - 1}&rn=${l}&type=bang&data=content&id=${id}&show_copyright_off=0&pcmp4=1&isbang=1`,
   regExps: {
     mInfo: /level:(\w+),bitrate:(\d+),format:(\w+),size:([\w.]+)/,
   },
   limit: 100,
-  _requestBoardsObj: null,
-
-  getBoardsData() {
-    if (this._requestBoardsObj) this._requestBoardsObj.cancelHttp()
-    this._requestBoardsObj = httpFetch('http://qukudata.kuwo.cn/q.k?op=query&cont=tree&node=2&pn=0&rn=1000&fmt=json&level=2')
-    return this._requestBoardsObj.promise
-  },
-  getData(url) {
-    const requestDataObj = httpFetch(url)
-    return requestDataObj.promise
-  },
   filterData(rawList) {
     return rawList.map(item => {
       let types = []
       const _types = {}
       const qualitys = new Set()
 
-      item.n_minfo.split(';').forEach(i => {
+      const nMinfo = item.n_minfo || ''
+      nMinfo.split(';').forEach(i => {
         const info = i.match(this.regExps.mInfo)
         if (!info) return
 
@@ -159,37 +148,7 @@ export default {
     })
   },
 
-  filterBoardsData(rawList) {
-    // console.log(rawList)
-    let list = []
-    for (const board of rawList) {
-      if (board.source != '1') continue
-      list.push({
-        id: 'kw__' + board.sourceid,
-        name: board.name,
-        bangid: String(board.sourceid),
-      })
-    }
-    return list
-  },
-  async getBoards(retryNum = 0) {
-    // if (++retryNum > 3) return Promise.reject(new Error('try max num'))
-    // let response
-    // try {
-    //   response = await this.getBoardsData()
-    // } catch (error) {
-    //   return this.getBoards(retryNum)
-    // }
-    // console.log(response.body)
-    // if (response.statusCode !== 200 || !response.body.child) return this.getBoards(retryNum)
-    // const list = this.filterBoardsData(response.body.child)
-    // // console.log(list)
-    // console.log(JSON.stringify(list))
-    // this.list = list
-    // return {
-    //   list,
-    //   source: 'kw',
-    // }
+  async getBoards() {
     this.list = boardList
     return {
       list: boardList,
@@ -209,7 +168,6 @@ export default {
 
     return request.then(({ statusCode, body }) => {
       const rawData = wbdCrypto.decodeData(body)
-      // console.log(rawData)
       const data = rawData.data
       if (statusCode !== 200 || rawData.code != 200 || !data.musiclist) return this.getList(id, page, retryNum)
 
@@ -226,7 +184,4 @@ export default {
     })
   },
 
-  // getDetailPageUrl(id) {
-  //   return `http://www.kuwo.cn/rankList/${id}`
-  // },
 }

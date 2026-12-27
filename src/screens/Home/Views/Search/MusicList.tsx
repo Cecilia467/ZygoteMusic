@@ -3,12 +3,6 @@ import OnlineList, { type OnlineListType, type OnlineListProps } from '@/compone
 import { search } from '@/core/search/music'
 import searchMusicState, { type Source } from '@/store/search/music/state'
 
-// export type MusicListProps = Pick<OnlineListProps,
-// 'onLoadMore'
-// | 'onPlayList'
-// | 'onRefresh'
-// >
-
 export interface MusicListType {
   loadList: (text: string, source: Source) => void
 }
@@ -24,7 +18,6 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
 
   useImperativeHandle(ref, () => ({
     async loadList(text, source) {
-      // const listDetailInfo = searchMusicState.listDetailInfo
       const seq = ++requestSeqRef.current
       searchInfoRef.current = { text, source }
       listRef.current?.setList([], false, source == 'all')
@@ -47,7 +40,6 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
           listRef.current?.setStatus(partial.length ? 'idle' : 'loading')
         })
       }).then((list) => {
-        // const result = setListInfo(listDetail, id, page)
         if (!isLatest(seq)) return
         requestAnimationFrame(() => {
           if (!isLatest(seq)) return
@@ -75,7 +67,6 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     const seq = ++requestSeqRef.current
     listRef.current?.setStatus('refreshing')
     search(text, page, source, undefined, true).then((list) => {
-      // const result = setListInfo(listDetail, searchMusicState.listDetailInfo.id, page)
       if (!isLatest(seq)) return
       listRef.current?.setList(list, false, source == 'all')
       listRef.current?.setStatus(searchMusicState.listInfos[source]!.maxPage <= page ? 'end' : 'idle')
@@ -91,7 +82,6 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     const info = searchMusicState.listInfos[source]!
     const page = info?.list.length ? info.page + 1 : 1
     search(text, page, source).then((list) => {
-      // const result = setListInfo(listDetail, searchMusicState.listDetailInfo.id, page)
       if (!isLatest(seq)) return
       listRef.current?.setList(list, true, source == 'all')
       listRef.current?.setStatus(searchMusicState.listInfos[source]!.maxPage <= page ? 'end' : 'idle')

@@ -106,11 +106,11 @@ Outputs:
 
 | File | Notes |
 | --- | --- |
-| `windows\package\ZygoteMusic_1.0.0.3_x64_Release.appx` | desktop x64 (verified: runs, silent, ~331 MB working set at launch) |
-| `windows\package\ZygoteMusic_1.0.0.3_x86_Release.appx` | desktop x86 |
-| `windows\package\ZygoteMusic_1.0.0.3_ARM_Release.appx` | Windows 10 Mobile (ARM) |
-| `windows\package\ZygoteMusic_1.0.0.3_Release.appxbundle` | x64 + x86 + ARM bundle (upgrades 1.0.0.2/1.0.0.1/1.0.0.0 in place) |
-| `windows\package\ZygoteMusic_1.0.0.3_x64_Debug.appx` | Debug x64 build (same final dist; diagnostics/scenario channel only in Debug; `perf.flag` disables diagnostics) |
+| `windows\package\ZygoteMusic_1.0.0.4_x64_Release.appx` | desktop x64 (verified: runs, silent, ~333 MB working set at launch) |
+| `windows\package\ZygoteMusic_1.0.0.4_x86_Release.appx` | desktop x86 |
+| `windows\package\ZygoteMusic_1.0.0.4_ARM_Release.appx` | Windows 10 Mobile (ARM) |
+| `windows\package\ZygoteMusic_1.0.0.4_Release.appxbundle` | x64 + x86 + ARM bundle (upgrades 1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0 in place) |
+| `windows\package\ZygoteMusic_1.0.0.4_x64_Debug.appx` | Debug x64 build (same final dist; diagnostics/scenario channel only in Debug; `perf.flag` disables diagnostics) |
 | `windows\package\SHA256SUMS.txt` | SHA-256 of every artifact currently in the folder |
 
 MSBuild's intermediate `AppPackages\` and `bin\`/`obj\` folders stay under `windows\ZygoteUwp\` (gitignored).
@@ -139,7 +139,7 @@ The packages are signed with the self-signed dev certificate `CN=Zygote Music De
 (thumbprint `515C0CC2F68E5517FAA1E295D3C5D76E1DD82F67`, `windows\scripts\uwp\.signing\ZygoteUwp_TemporaryKey.cer`).
 Windows only installs a package whose signing root it trusts:
 
-- **This machine / current non-admin session:** `Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.3_x64_Debug.appx`
+- **This machine / current non-admin session:** `Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.4_x64_Debug.appx`
   fails with `0x800B0109` ("root certificate … not trusted"), because trusting a self-signed root in
   `CurrentUser\Root` needs an interactive consent prompt or admin rights, and `CurrentUser\TrustedPeople` alone was
   not sufficient for `Add-AppxPackage` on this Windows 10 19045 build. This is a signing-trust limitation, not a
@@ -148,7 +148,7 @@ Windows only installs a package whose signing root it trusts:
   ```powershell
   Import-Certificate -FilePath windows\scripts\uwp\.signing\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
   # (Trusted Root is also accepted; TrustedPeople is the least-privilege choice for sideloading)
-Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.3_x64_Release.appx
+Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.4_x64_Release.appx
   ```
 
   or double-click the `.cer` → Install Certificate → Local Machine → **Trusted People** (or Trusted Root) → Finish.
@@ -228,8 +228,8 @@ Developer Mode on, non-admin user, no physical Windows 10 Mobile device.
 | Check | Result |
 | --- | --- |
 | NuGet restore (`MSBuild /t:Restore`) | OK — `Microsoft.NETCore.UniversalWindowsPlatform 6.2.14` (Newtonsoft removed) |
-| Debug x64 build + signed appx | OK — `ZygoteMusic_1.0.0.3_x64_Debug.appx` 8.55 MB (8,545,296 B), hash `5e4be532…`, built 2026-12-27 07:47:56 from the final dist |
-| Release x64/x86/ARM build + signed appx + `.appxbundle` | OK — v1.0.0.3: x64 8.13 MB (`85333877…`), x86 7.98 MB (`940d6b24…`), ARM 7.69 MB (`2a3157e2…`), bundle 23.80 MB (`e54d8756…`), all signed, built 2026-12-27 07:46–07:47; see `windows\package\README.md` for full hashes/evidence |
+| Debug x64 build + signed appx | OK — `ZygoteMusic_1.0.0.4_x64_Debug.appx` 8.55 MB (8,548,249 B), hash `12dba01d…`, built 2026-12-27 08:11:42 from the final dist |
+| Release x64/x86/ARM build + signed appx + `.appxbundle` | OK — v1.0.0.4: x64 8.14 MB (`6ea12ee6…`), x86 7.98 MB (`03700e34…`), ARM 7.69 MB (`35e6d299…`), bundle 23.81 MB (`5e356eed…`), all signed, built 2026-12-27 08:10–08:11; see `windows\package\README.md` for full hashes/evidence |
 | Loose registration (`Add-AppxPackage -Register`) | OK |
 | Signed appx install (`Add-AppxPackage -Path`) | Blocked in this session: `0x800B0109` root trust (non-admin, no interactive cert prompt). See §3B. |
 | Bridge self-test (placeholder page) | 12–13 checks pass: ping, app.info, window.getInfo, device.info, locale.get, storage set/get/remove, secure set/get/remove (DPAPI), files utf8 write/read/stat/list/delete, base64 chunked write/read, notifications.show, window.getInfo after. Clipboard write returns `ECLIPBOARD` when the app is not foreground; http.fetch times out (environment network, see below). |
@@ -240,6 +240,7 @@ Developer Mode on, non-admin user, no physical Windows 10 Mobile device.
 | Release loose launch | **Verified** on final Release x64 v1.0.0.1 build (04:54:45): process running, title `Zygote Music`, and **no diagnostic logs written** (`LocalState` empty; stale `zygote.log` removed on startup). Evidence: `windows\package\evidence\release-x64-silent-launch.txt`, `release-x64-loose-run.log`. |
 | **v1.0.0.2 interaction fixes (real EdgeHTML 18, Debug x64 scenarios)** | **PASS** — dialog card bg `rgb(20,20,20)` + title `rgb(244,244,244)` after root-variable sync; artwork-mode vars `panel rgba(20,20,20,0.78)` / `popover rgba(20,20,20,0.98)` / `surface rgba(28,28,28,0.88)`; 25 bridged images loaded, visible RNW background `opacity:1`; text-align `left` except explicit bottom-nav `.text-center`; custom source init `window.lx.apis=["kw"]`; row menu 播放/下载/…; full download to `Music\ZygoteMusic\我偏要 - 张碧晨.mp3` (124,647 B); desktop lyric overlay via settings (real lyrics, lock `pointer-events:none`, disable removes); 收藏歌单 + 我的列表 drawer. Details: `windows\package\evidence\fix-verification-0606.md`. Release x64 v1.0.0.2 loose launch 06:54 silent (no log files, original user state restored): `release-x64-silent-launch.txt`. |
 | **v1.0.0.3 performance (real EdgeHTML 18, Debug x64 with `perf.flag` diagnostics off)** | **PASS** — idle CPU 0.08 s/5 s (~1.6%, baseline 0.20 s/5 s); Home working set 343 MB, playlist detail with 30 blob covers 379–432 MB; final Release 1.0.0.3 working set ~331 MB at launch (1.0.0.2 baseline 1,106.8 MB); `storage.get` 1.7 ms cached / 10 parallel 31.8 ms; idle rAF avg 16.2 ms; 榜单 83 ms, 歌单 338 ms; 歌单 grid scroll avg 16.1 ms/p95 18.9 ms; playlist detail scroll avg 17.8 ms/p95 22 ms (was p95 34.6 ms); search first 20 rows 572 ms; 28–30 `blob:` style elements, 0 `data:`. Details: `windows\package\evidence\performance-optimization-0606.md`. |
+| **v1.0.0.4 flowing blur + source import (real EdgeHTML 18, Debug x64)** | **PASS** — canvas pre-blur PNG 160×160 (29,574 B, adjacent-pixel diff 1.13); CSS layers `zygote-bg-spin` 64 s / `zygote-bg-spin-rev` 44 s + `zygote-bg-glow` 8 s with transforms/opacity changing; 0 direct `http` bg; animated idle CPU 0.16 s/5 s (~3.2%), working set 342.9 MB. Offline import: `FileOpenPicker` no longer throws (was `ArgumentException 参数错误` from `Unspecified` start location), native 打开 dialog appears; post-picker flow with real BOM+blank-line script → `Local BOM Import Test v1.2.3` in list + kv + 导入成功. Online: dialog + stubbed-fetch import works; real external HTTPS unreachable from this UWP AppContainer (raw GitHub resets, unpkg/jsDelivr/ghproxy/baidu timeout, loopback proxy isolated) → added system-proxy + mirror fallbacks and a pasted-script textarea; real UWP pasted-script import → `Pasted Script Import Tes... v2.0.0` in list + kv + 导入成功. Release x64 v1.0.0.4 loose launch 08:12 silent, user state restored, working set ~333 MB. Details: `windows\package\evidence\blur-import-verification-0606.md`. |
 | Windows 10 Mobile 1703 (15063) on device | **Not run** — no device/emulator available. Compatibility: MinVersion 15063, all APIs compile against the 15063 contract; `StatusBar` via the 15063 Phone contract; no APIs newer than 15063 are used unguarded; the web bundle's legacy pipeline (classic IIFE script, flattened CSS without `@layer`/`:where`/`color-mix`, ShadowRoot/MediaQueryList/ResizeObserver/Promise polyfills) is staged. The outbox transport is the same one used on desktop EdgeHTML 18. Residual risk: EdgeHTML 15-specific JS/CSS gaps beyond the polyfilled ones and mobile memory limits. |
 
 ### Environment limitations (not app defects)

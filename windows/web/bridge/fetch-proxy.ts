@@ -275,6 +275,9 @@ async function proxyFetch(input: any, init?: any): Promise<any> {
     params.bodyEncoding = serialized.bodyEncoding
   }
   if (typeof options.timeoutMs === 'number') params.timeoutMs = options.timeoutMs
+  // Opt-in to the Windows system proxy (useful for LAN proxies / users who added a
+  // loopback exemption). Default stays direct, matching the bridge's historical behaviour.
+  if ((options as any)?.useProxy === true) params.useProxy = true
 
   let result: any
   try {

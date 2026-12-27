@@ -501,7 +501,11 @@ export interface AddUserApiOptions {
 }
 
 export const addUserApi = async(script: string, options: AddUserApiOptions = {}): Promise<LX.UserApi.UserApiInfo> => queueUserApiTask(async() => {
-  const result = /^\/\*[\S|\s]+?\*\//.exec(script)
+  // Scripts saved by Windows editors or fetched from a CDN may start with a UTF-8 BOM
+  // and/or blank lines. Normalise those before looking for the /* ... */ metadata block,
+  // otherwise valid local/online imports were rejected as "无效的自定义源文件".
+  const normalized = String(script ?? '').replace(/^\uFEFF/, '').trimStart()
+  const result = /^\/\*[\S|\s]+?\*\//.exec(normalized)
   if (!result) throw new Error(global.i18n.t('user_api_add_failed_tip'))
 
   let scriptInfo = matchInfo(result[0])
@@ -516,7 +520,7 @@ export const addUserApi = async(script: string, options: AddUserApiOptions = {})
   userApis.push(apiInfo)
   await saveDataMultiple([
     [userApiPrefix, userApis],
-    [`${userApiPrefix}${apiInfo.id}`, script],
+    [`${userApiPrefix}${apiInfo.id}`, normalized],
   ])
   return apiInfo
 })

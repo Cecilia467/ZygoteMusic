@@ -157,11 +157,19 @@ test('wallpaper pauses on covered pages and open overlays, then resumes the paus
       useMotionOverlayActive: () => overlayActive,
     },
     '@/store/common/hook': { useBgPic: () => pic },
-    './common/Image': { defaultHeaders: {}, useImageUri: url => url },
+    '@/components/common/Image': { defaultHeaders: {}, useImageUri: url => url },
     './player/usePlayerMotion': () => motion,
   })
   const render = () => Background({ componentId: 'page' })
-  const layers = element => element.type(element.props).props.children
+  const layers = element => {
+    let current = element
+    for (let i = 0; i < 6; i++) {
+      const rendered = current.type(current.props)
+      if (rendered.type === 'View') return rendered.props.children
+      current = rendered
+    }
+    throw new Error('View layer not found')
+  }
   const first = render()
   layers(first)[0].props.onLoad()
   layers(render())

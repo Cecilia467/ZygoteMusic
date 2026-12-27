@@ -273,7 +273,7 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 | UWP Mock 桥冒烟 | `node windows/web/tests/uwp-mock-smoke.mjs` | 通过（直接 notify 与 outbox 两种传输；存储、文件、HTTP 分块/二进制、媒体 URL 解析、退出） |
 | UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | Release 启动成功且**不产生日志文件**（旧的 `zygote.log` 被清理）；Debug 启动可见 Home + 许可协议渲染、桥 RPC 成功、设置/列表落盘、`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/evidence/`（含 `debug-ui-selftest.log`）、`windows/package/screenshots/` |
 
-最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.3**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.3_x64_Release.appx`（已实际启动验证，启动后工作集约 331 MB）、`ZygoteMusic_1.0.0.3_x86_Release.appx`、`ZygoteMusic_1.0.0.3_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.3_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.2/1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.3_x64_Debug.appx`（仅诊断/性能分析用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
+最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.4**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.4_x64_Release.appx`（已实际启动验证，启动后工作集约 333 MB）、`ZygoteMusic_1.0.0.4_x86_Release.appx`、`ZygoteMusic_1.0.0.4_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.4_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.4_x64_Debug.appx`（仅诊断/性能分析用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
 
 > 测试脚本、截图与详细报告位于 `windows/web/tests/`、`windows/web/.artifacts/`、`windows/package/screenshots/`（构建产物与临时报告已 gitignore）。
 
@@ -329,3 +329,23 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - 远程图片样式元素为 28–30 个 `blob:` URL、0 个 `data:` URL。
 
 完整数据、方法与限制见 `windows/package/evidence/performance-optimization-0606.md`。限制：慢源本身的网络耗时仍存在（只是不再阻塞已返回结果）；UWP 真实音频输出未复测；没有 Windows 10 Mobile 真机，EdgeHTML 15 的性能可能低于桌面 EdgeHTML 18，但以上优化同样适用。
+
+---
+
+## 13. 1.0.0.4 修复：播放器流光背景模糊 + 音源导入（在线/离线）
+
+**流光背景模糊**（`src/components/DynamicBackground.tsx`、`src/utils/motionVisibility.ts`）：
+
+- 根因 1：`DynamicBackground` 用相对路径 `./common/Image` 导入，绕过了 web 端把 `@/components/common/Image` 指向桥接 shim 的别名，背景拿到的是原始 `http://…` 封面地址而不是桥接后的 `blob:`；现已改为 `@/components/common/Image`。
+- 根因 2：EdgeHTML 不支持 CSS `filter: blur()`（实测 `CSS.supports('filter','blur(16px)') === false`），RNW `blurRadius` 写出的 `filter: blur(16px)` 不生效，背景是硬边清晰图。现在 web/UWP 在 48×48 小 canvas 上做两次盒式模糊后平滑放大到 160×160 PNG 作为背景层（实测 PNG 约 29.5 KB，相邻像素平均差 1.13，明显柔和）；Android 保留原生 `blurRadius` 路径。
+- 根因 3：`useForegroundScreen` 用 `useState + useEffect` 订阅，`componentDidAppear` 在渲染与副作用之间触发时会被漏掉，导致 `foreground` 恒为 `null`、`active` 恒为 false，流光旋转/呼吸动画在 web/UWP 从未运行。现改用 `useSyncExternalStore`；`useMotionOverlayActive` 同样处理。
+- 流光动画改为 CSS `@keyframes`（底层 64 s 匀速旋转，光晕层 44 s 反向旋转 + 8 s 透明度 0.18↔0.55 呼吸），零逐帧 JS；被覆盖页面/弹窗打开/系统减少动态效果时暂停。真实 UWP 实测：`zygote-bg-spin` 的 transform 在 800 ms 内持续变化，光晕层 opacity 0.219→0.324；`perf.flag` 关闭诊断下空闲 CPU 0.16 s / 5 s（约 3.2%，静态版为 0.08 s / 5 s），工作集 342.9 MB。
+
+**音源导入**（`BridgeHost.Files.cs`、`src/utils/data.ts`、`ScriptImportOnline.tsx`、`fetch-proxy.ts`、语言文件）：
+
+- 本地导入根因：`MapStartLocation("any")` 返回 `PickerLocationId.Unspecified`，而 `FileOpenPicker.SuggestedStartLocation` 对 Unspecified 抛 `ArgumentException: 参数错误`，在选择器打开前就失败（日志 `files.pickFile failed: System.ArgumentException`）。现仅在映射到具体位置时才设置 `SuggestedStartLocation`（文件夹选择器同样保护）。修复后真实 UWP 中 `files.pickFile` 不再报错，`PickerHost` 的「打开」对话框正常出现。
+- 脚本规范化：`addUserApi` 现在会去掉 UTF-8 BOM 和前导空白再匹配 `/* … */` 元数据块，修复 Windows 编辑器保存的带 BOM 脚本、CDN 返回带空行脚本被误判为“无效的自定义源文件”的问题。
+- 在线导入：菜单/对话框/导入逻辑正常（stub `fetch` 下实测成功导入 `UI Online Test`）。真实网络中本机 UWP AppContainer 到 GitHub / unpkg / jsDelivr / ghproxy / baidu 的 HTTPS 均超时，`raw.githubusercontent.com` 直接重置，系统代理 `127.0.0.1:7890` 因回环隔离不可达（`useProxy:true` 仍超时，WebView 原生 fetch 也超时）——这是本机网络/回环限制。为此：直连失败后**并行**尝试系统代理（`fetch-proxy` 已透传 `useProxy`）与 GitHub 镜像（`fastly/gcore/cdn.jsdelivr.net`、`ghproxy.net`）；并在在线导入对话框新增多行文本框 +「导入粘贴的脚本」按钮——可在浏览器（可用系统代理）打开链接复制脚本全文后粘贴导入。真实 UWP 实测粘贴带 BOM+前导空行的脚本：提示“导入成功”，列表出现 `Pasted Script Import Tes... v2.0.0`，`@user_api__` 写入完整脚本。
+- 离线导入的完整后置链路（选择器返回 → 复制到 `temp:/tempFile` → 读取 → 导入 → 列表/kv/提示）通过桥层 stub `files.pickFile` + 真实文件读写实测成功（`Local BOM Import Test v1.2.3`）；系统对话框本身因桌面锁屏无法完成物理点选，仅验证到对话框正常打开。
+
+证据与细节见 `windows/package/evidence/blur-import-verification-0606.md`。回归：根 `tsc`/`lint`、Web `tsc`、根测试 68/68、Windows 测试 218/218、E2E 88/88。

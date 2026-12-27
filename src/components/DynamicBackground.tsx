@@ -1,20 +1,17 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { createElement, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, Platform, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { useBgPic } from '@/store/common/hook'
-import { defaultHeaders, useImageUri } from './common/Image'
+import { defaultHeaders, useImageUri } from '@/components/common/Image'
 import usePlayerMotion from './player/usePlayerMotion'
 import { useForegroundScreen, useMotionOverlayActive } from '@/utils/motionVisibility'
 
 // 先缩小并模糊，再放大到屏幕对角线以上。逐帧只变换图层，不重新解码或计算模糊。
 const EDGE = 160
 const CYCLE_MS = 24000
-const ArtworkLight = memo(({ pic, active }: { pic: string, active: boolean }) => {
+
+const NativeArtworkLight = memo(({ pic, active }: { pic: string, active: boolean }) => {
   const { width, height } = useWindowDimensions()
-  // EdgeHTML/WebView drives Animated in JS (no native driver). Rotating two
-  // huge blurred artwork layers every frame made the whole app (not just this
-  // screen) feel sluggish, so the web/UWP build keeps the blurred artwork
-  // static; Android keeps the native rotation/glow animation.
-  const motion = usePlayerMotion() && Platform.OS !== 'web'
+  const motion = usePlayerMotion()
   const [ready, setReady] = useState(false)
   const phase = useRef(new Animated.Value(0)).current
   const source = useMemo(() => ({
@@ -75,14 +72,177 @@ const ArtworkLight = memo(({ pic, active }: { pic: string, active: boolean }) =>
   )
 })
 
+// ---------------------------------------------------------------------------
+// Web / UWP (EdgeHTML): CSS `filter: blur()` is not supported by EdgeHTML
+// (CSS.supports('filter','blur(16px)') === false), so RNW's blurRadius did
+// nothing and the background showed a hard, sharp artwork. EdgeHTML also has
+// no native Animated driver, so rotating two huge layers from JS every frame
+// was expensive. Instead we pre-blur the artwork once in a small canvas
+// (downscale + box blur + smooth upscale) and animate the already-blurred
+// layers with CSS keyframes (compositor friendly, zero per-frame JS).
+// ---------------------------------------------------------------------------
+
+const BLUR_STYLES_ID = 'zygote-dynamic-bg-styles'
+const ensureBlurStyles = () => {
+  const doc = (globalThis as any).document
+  if (!doc || doc.getElementById(BLUR_STYLES_ID)) return
+  const style = doc.createElement('style')
+  style.id = BLUR_STYLES_ID
+  style.textContent = [
+    '@keyframes zygote-bg-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}',
+    '@keyframes zygote-bg-spin-rev{from{transform:rotate(135deg)}to{transform:rotate(-225deg)}}',
+    '@keyframes zygote-bg-glow{0%{opacity:0.18}50%{opacity:0.55}100%{opacity:0.18}}',
+  ].join('\n')
+  doc.head.appendChild(style)
+}
+
+const boxBlur = (data: Uint8ClampedArray, width: number, height: number, radius: number) => {
+  const source = new Uint8ClampedArray(data)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let r = 0; let g = 0; let b = 0; let a = 0; let count = 0
+      for (let dy = -radius; dy <= radius; dy++) {
+        const ny = y + dy
+        if (ny < 0 || ny >= height) continue
+        for (let dx = -radius; dx <= radius; dx++) {
+          const nx = x + dx
+          if (nx < 0 || nx >= width) continue
+          const i = (ny * width + nx) * 4
+          r += source[i]
+          g += source[i + 1]
+          b += source[i + 2]
+          a += source[i + 3]
+          count++
+        }
+      }
+      const o = (y * width + x) * 4
+      data[o] = r / count
+      data[o + 1] = g / count
+      data[o + 2] = b / count
+      data[o + 3] = a / count
+    }
+  }
+}
+
+/** Draw the artwork into a tiny canvas, blur it and return a small PNG data URL. */
+const createBlurredArtwork = async(sourceUrl: string): Promise<string> => new Promise((resolve, reject) => {
+  const doc = (globalThis as any).document
+  const img = new (globalThis as any).Image()
+  img.onload = () => {
+    try {
+      const SW = 48
+      const SH = 48
+      const naturalW = Number(img.naturalWidth || img.width)
+      const naturalH = Number(img.naturalHeight || img.height)
+      if (!naturalW || !naturalH) throw new Error('empty image')
+      const crop = Math.min(naturalW, naturalH)
+      const sx = (naturalW - crop) / 2
+      const sy = (naturalH - crop) / 2
+      const small = doc.createElement('canvas')
+      small.width = SW
+      small.height = SH
+      const sctx = small.getContext('2d')
+      if (!sctx) throw new Error('2d context unavailable')
+      sctx.imageSmoothingEnabled = true
+      sctx.drawImage(img, sx, sy, crop, crop, 0, 0, SW, SH)
+      const imageData = sctx.getImageData(0, 0, SW, SH) as { data: Uint8ClampedArray }
+      // Two cheap box-blur passes remove the remaining downscale artefacts.
+      boxBlur(imageData.data, SW, SH, 2)
+      boxBlur(imageData.data, SW, SH, 1)
+      sctx.putImageData(imageData, 0, 0)
+      const out = doc.createElement('canvas')
+      out.width = EDGE
+      out.height = EDGE
+      const octx = out.getContext('2d')
+      if (!octx) throw new Error('2d context unavailable')
+      octx.imageSmoothingEnabled = true
+      octx.drawImage(small, 0, 0, EDGE, EDGE)
+      resolve(String(out.toDataURL('image/png')))
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error(String(err)))
+    }
+  }
+  img.onerror = () => { reject(new Error('background image load failed')) }
+  img.src = sourceUrl
+})
+
+const WebArtworkLight = memo(({ pic, active }: { pic: string, active: boolean }) => {
+  const { width, height } = useWindowDimensions()
+  const motion = usePlayerMotion()
+  const [blurredUri, setBlurredUri] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    ensureBlurStyles()
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    setBlurredUri(null)
+    setFailed(false)
+    void createBlurredArtwork(pic).then(url => {
+      if (!cancelled) setBlurredUri(url)
+    }).catch(() => {
+      if (!cancelled) setFailed(true)
+    })
+    return () => { cancelled = true }
+  }, [pic])
+
+  const scale = Math.hypot(width, height) * 1.22 / EDGE
+  const animate = motion && active
+  const background = blurredUri
+    ? `url("${blurredUri}")`
+    : failed ? `url("${pic}")` : undefined
+
+  return (
+    <View style={styles.canvas} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      {background ? (
+        createElement('div', { style: { position: 'absolute', width: EDGE, height: EDGE, transform: `scale(${scale})` } as any },
+          createElement('div', {
+            style: {
+              width: '100%',
+              height: '100%',
+              backgroundImage: background,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              animation: animate ? 'zygote-bg-spin 64s linear infinite' : 'none',
+              willChange: 'transform',
+            } as any,
+          }),
+        )
+      ) : null}
+      {background && blurredUri && animate ? (
+        createElement('div', { style: { position: 'absolute', width: EDGE, height: EDGE, transform: `scale(${scale * 1.18})` } as any },
+          createElement('div', {
+            style: {
+              width: '100%',
+              height: '100%',
+              backgroundImage: background,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              animation: 'zygote-bg-spin-rev 44s linear infinite, zygote-bg-glow 8s ease-in-out infinite',
+              willChange: 'transform, opacity',
+            } as any,
+          }),
+        )
+      ) : null}
+      {background && <View style={styles.shade} />}
+    </View>
+  )
+})
+
+const ArtworkLight = memo((props: { pic: string, active: boolean }) => {
+  return Platform.OS === 'web' ? <WebArtworkLight {...props} /> : <NativeArtworkLight {...props} />
+})
+
 export default memo(function DynamicBackground({ componentId }: { componentId: string }) {
   const pic = useBgPic()
   // Web/UWP: remote artwork is fetched through the native bridge and resolved to
-  // a data: URL; wait for it before mounting the blurred artwork layers.
+  // a blob: URL; wait for it before mounting the blurred artwork layers.
   const resolvedPic = useImageUri(pic)
   const foreground = useForegroundScreen()
   const overlayActive = useMotionOverlayActive()
-  // 覆盖的栈内页面保留静态壁纸但暂停旋转和流光；返回该页面时恢复当前角度。
+  // 被覆盖的栈内页面保留静态壁纸但暂停旋转和流光；返回该页面时恢复当前角度。
   return resolvedPic ? <ArtworkLight key={pic} pic={resolvedPic} active={foreground == componentId && !overlayActive} /> : null
 })
 

@@ -686,7 +686,16 @@ namespace ZygoteUwp
 
             var picker = new FileOpenPicker();
             picker.ViewMode = PickerViewMode.List;
-            picker.SuggestedStartLocation = MapStartLocation(startIn);
+            // PickerLocationId.Unspecified ("any") is rejected by
+            // FileOpenPicker.SuggestedStartLocation (ArgumentException "参数错误" on
+            // Windows 10 1703+/desktop), which made every
+            // local source import fail before the dialog even opened. Only assign concrete
+            // locations; leave the picker's default when the caller says "any".
+            PickerLocationId location = MapStartLocation(startIn);
+            if (location != PickerLocationId.Unspecified)
+            {
+                picker.SuggestedStartLocation = location;
+            }
             foreach (string ext in types)
             {
                 picker.FileTypeFilter.Add(ext);
@@ -760,7 +769,11 @@ namespace ZygoteUwp
         private async Task<JToken> HandleFilesPickFolderAsync(JObject p)
         {
             var picker = new FolderPicker();
-            picker.SuggestedStartLocation = MapStartLocation(GetString(p, "startIn", "any"));
+            PickerLocationId location = MapStartLocation(GetString(p, "startIn", "any"));
+            if (location != PickerLocationId.Unspecified)
+            {
+                picker.SuggestedStartLocation = location;
+            }
             picker.FileTypeFilter.Add("*");
 
             StorageFolder folder;

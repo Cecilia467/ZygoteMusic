@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 
 // 只在最上层页面、且没有弹窗/抽屉遮挡时播放壁纸动画，避免被覆盖的页面继续消耗 GPU。
 let foregroundScreenId: string | null = null
@@ -45,14 +45,11 @@ export const addMotionOverlay = () => {
   }
 }
 
-export const useForegroundScreen = () => {
-  const [value, setValue] = useState(getForegroundScreen)
-  useEffect(() => subscribeForegroundScreen(() => { setValue(getForegroundScreen()) }), [])
-  return value
-}
+// useSyncExternalStore re-checks the snapshot after subscribing. A plain
+// useState + useEffect subscription missed the first componentDidAppear event
+// when it fired between render and the passive effect, leaving `foreground`
+// permanently null on web/UWP — which silently disabled the wallpaper motion
+// (and made the background appear frozen) even though the screen was active.
+export const useForegroundScreen = () => useSyncExternalStore(subscribeForegroundScreen, getForegroundScreen)
 
-export const useMotionOverlayActive = () => {
-  const [value, setValue] = useState(isMotionOverlayActive)
-  useEffect(() => subscribeMotionOverlay(() => { setValue(isMotionOverlayActive()) }), [])
-  return value
-}
+export const useMotionOverlayActive = () => useSyncExternalStore(subscribeMotionOverlay, isMotionOverlayActive)

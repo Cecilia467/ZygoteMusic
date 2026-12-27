@@ -25,6 +25,10 @@ interface Props {
   renderNavigationView: () => React.ReactNode
   style?: StyleProp<ViewStyle>
   children: React.ReactNode
+  /** Wide screens (tablet / desktop): show the navigation view as a fixed sidebar instead of an overlay drawer. */
+  pinned?: boolean
+  /** Width of the fixed sidebar when `pinned` is true. */
+  pinnedWidth?: number
 }
 
 export interface DrawerLayoutFixedType {
@@ -43,6 +47,8 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
   renderNavigationView,
   style,
   children,
+  pinned = false,
+  pinnedWidth = 260,
 }, ref) => {
   const theme = useTheme()
   const [containerWidth, setContainerWidth] = useState(0)
@@ -64,6 +70,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
   const navigationView = useMemo(renderNavigationView, [renderNavigationView])
 
   const openDrawer = useCallback(() => {
+    if (pinned) return
     Keyboard.dismiss()
     setIsOpen(true)
     animatedValue.stopAnimation()
@@ -73,9 +80,10 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
       easing: Easing.out(value => Easing.cubic(value)),
       useNativeDriver: true,
     }).start()
-  }, [animatedValue])
+  }, [animatedValue, pinned])
 
   const closeDrawer = useCallback(() => {
+    if (pinned) return
     animatedValue.stopAnimation()
     Animated.timing(animatedValue, {
       toValue: 0,
@@ -85,7 +93,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
     }).start(({ finished }) => {
       if (finished) setIsOpen(false)
     })
-  }, [animatedValue])
+  }, [animatedValue, pinned])
 
   // 页面内切换方向时原地关闭抽屉，布局会按新的方向重新计算，无需重挂页面
   useEffect(() => {
@@ -95,18 +103,18 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
   }, [drawerPosition, closeDrawer])
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen || pinned) return
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       closeDrawer()
       return true
     })
     return () => { subscription.remove() }
-  }, [isOpen, closeDrawer])
+  }, [isOpen, closeDrawer, pinned])
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen || pinned) return
     return addMotionOverlay()
-  }, [isOpen])
+  }, [isOpen, pinned])
 
   useImperativeHandle(ref, () => ({
     openDrawer,
@@ -178,15 +186,36 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
     outputRange: [drawerPosition == 'left' ? -drawerWidth : drawerWidth, 0],
   }), [animatedValue, drawerPosition, drawerWidth])
 
+  if (pinned) {
+    return (
+      <View style={styles.container} onLayout={handleLayout}>
+        <View style={styles.pinnedRow}>
+          <View style={[styles.pinnedNav, { width: pinnedWidth, borderRightColor: theme['c-border-background'] }]}>
+            {navigationView}
+          </View>
+          <View style={styles.content}>{children}</View>
+        </View>
+      </View>
+    )
+  }
+
   return (
     <View style={styles.container} onLayout={handleLayout}>
       <View style={styles.content} {...edgePan.panHandlers}>
         {children}
       </View>
       <View style={styles.overlay} pointerEvents={isOpen ? 'auto' : 'none'}>
-        <Backdrop drawer opacity={animatedValue} onDismiss={closeDrawer} />
+        {/*
+          Only mount the pressable backdrop while the drawer is actually open.
+          On web/UWP a child with `pointer-events: auto` stays hittable even when
+          its parent has `pointer-events: none`, so a permanently mounted
+          Backdrop used to swallow every click on the page below (audit: playlist
+          rows could not be opened with a real mouse/touch).
+        */}
+        <Backdrop drawer opacity={animatedValue} onDismiss={isOpen ? closeDrawer : undefined} />
         <Animated.View
           {...panelPan.panHandlers}
+          pointerEvents={isOpen ? 'auto' : 'none'}
           style={[
             styles.drawer,
             {
@@ -215,6 +244,18 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+    minWidth: 0,
+  },
+  pinnedRow: {
+    flex: 1,
+    flexDirection: 'row',
+    minWidth: 0,
+  },
+  pinnedNav: {
+    flexShrink: 0,
+    flexGrow: 0,
+    borderRightWidth: 1,
+    overflow: 'hidden',
   },
   overlay: {
     ...StyleSheet.absoluteFill,

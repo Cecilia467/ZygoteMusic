@@ -461,10 +461,10 @@ async function run() {
     return page.evaluate(() => {
       const root = document.querySelector('[data-zygote-screen="lxm.HomeScreen"]')
       if (!root) return []
-      return [...root.querySelectorAll('[role=button]')].map((el) => {
-        const r = el.getBoundingClientRect()
-        return { text: (el.innerText || '').replace(/\s+/g, ' ').trim(), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }
-      }).filter((r) => r.x >= 0 && r.w >= 100 && r.text.includes('·'))
+          return [...root.querySelectorAll('[role=button]')].map((el) => {
+            const r = el.getBoundingClientRect()
+            return { text: (el.innerText || '').replace(/\s+/g, ' ').trim(), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }
+          }).filter((r) => r.x >= 0 && r.w >= 100 && r.text.includes('·'))
     })
   }
 
@@ -669,6 +669,28 @@ async function run() {
   }, { timeout: 20000, interval: 250 })
   check('tabs.songlist.render', !!playlists && playlists.text.startsWith('歌单') && playlists.text.includes('最新') && playlists.text.includes('最热'), playlists ? `heading 歌单; 酷我音乐; 最新/最热; ${playlists.rows.length} playlist rows; first="${playlists.rows[0]?.text.slice(0, 60)}"` : `歌单 content missing; text head="${(await bodyNorm()).slice(0, 120).replace(/\n/g, ' / ')}"`)
   check('tabs.songlist.rows', !!playlists && playlists.rows.length > 0, playlists ? `${playlists.rows.length} playlist rows loaded from the online songlist` : 'no songlist rows loaded within 20s')
+  // Real mouse click at the row centre: verifies hit-testing too, not just that
+  // a synthetic DOM dispatch on the button reaches its onPress handler. A closed
+  // drawer backdrop used to cover the whole list and swallow this click.
+  const firstPlaylistRow = playlists?.rows.find((r) => r.h > 0)
+  let songlistDetailOpened = null
+  if (firstPlaylistRow) {
+    await page.mouse.click(firstPlaylistRow.x + Math.min(firstPlaylistRow.w / 2, 240), firstPlaylistRow.y + firstPlaylistRow.h / 2)
+    songlistDetailOpened = await waitFor(async () => {
+      const d = await page.evaluate(() => {
+        const el = document.querySelector('[data-zygote-screen="lxm.SonglistDetailScreen"]')
+        if (!el) return null
+        const r = el.getBoundingClientRect()
+        return { status: el.getAttribute('data-zygote-status'), text: (el.innerText || '').replace(/\s+/g, ' ').slice(0, 120), rect: [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] }
+      })
+      return d && d.status === 'active' && d.text ? d : null
+    }, { timeout: 15000, interval: 200 })
+  }
+  check('tabs.songlist.openDetail', !!songlistDetailOpened, songlistDetailOpened ? `real mouse click opened SonglistDetail (${songlistDetailOpened.text.slice(0, 60)})` : `playlist row click did not open SonglistDetail; row=${JSON.stringify(firstPlaylistRow)}`)
+  if (songlistDetailOpened) {
+    await page.keyboard.press('Escape')
+    await waitFor(async () => (await page.locator('[data-zygote-screen="lxm.SonglistDetailScreen"]').count()) === 0, { timeout: 7000, interval: 150 })
+  }
   await shot('04-tab-songlist.png', '歌单 tab')
   await snapshot('tabSonglist')
 

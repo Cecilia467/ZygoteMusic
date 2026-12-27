@@ -406,3 +406,29 @@
   - 修复后：占位块高 864px（=视口高度），`scrollTop=719`，首行行块 `y=145`、文本 `y=162`，顶部空白 **145px**（当前行中心锚定约 180px），不再随容器宽度出现大段空白。
 - 根测试 **250/250**（新增 lyric-layout 2 项）；Windows web 测试 314/314；E2E 89/89；`legacy-browser.mjs` 61/61；`tsc`/`lint`/`web:typecheck` 通过。
 - UWP 1.0.0.14 Release 全架构 + Debug x64、Android Release APK 重新打包（见 `windows/package/README.md`）。
+
+---
+
+## 十五、1.0.0.15：网易云音乐歌单拉取失败修复
+
+### 根因
+
+- 网易云旧加密接口 `https://music.163.com/weapi/playlist/list`、`/weapi/playlist/catalogue`、`/weapi/playlist/hottags`、`/weapi/v3/song/detail` 以及 `linuxapi` 转发当前均返回 **HTTP 200 + 空响应体**（实测 0 字节），导致 `wy/songList.getList/getTag/getHotTag/getListDetail` 永远拿不到 `code:200`，重试 3 次后报 `try max num`，歌单页显示“加载失败”。`musicDetail.getList` 与 `musicInfo` 使用的 `weapi/v3/song/detail` 同样失效，歌单详情取歌曲也会失败。
+- 同一批公开 `/api/...` 接口仍正常返回：`/api/playlist/list`、`/api/playlist/catalogue`、`/api/playlist/hottags`、`/api/v6/playlist/detail`、`/api/v3/song/detail`、`/api/toplist`。
+
+### 修复
+
+- `src/utils/musicSdk/wy/songList.js`：
+  - `getList` 改用 `GET /api/playlist/list?cat=&order=&limit=&offset=&total=true`。
+  - `getTag` / `getHotTag` 改用 `GET /api/playlist/catalogue`、`/api/playlist/hottags`（并修正 `getHotTag` 失败时误调用 `getTag` 的重试 bug）。
+  - `getListDetail` 改用 `GET /api/v6/playlist/detail?id=&n=&s=8`；`trackIds` 与 `privileges` 数量不一致时仍走 `musicDetailApi.getList` 补全曲目，并兼容缺失 `trackIds/privileges` 的响应。
+- `src/utils/musicSdk/wy/musicDetail.js`、`musicInfo.js`：改用 `POST /api/v3/song/detail` 的表单 `c`/`ids` 字段，不再走 weapi。
+- `src/utils/musicSdk/wy/leaderboard.js`：榜单详情与榜单列表分别改用 `/api/v6/playlist/detail`、`/api/toplist`。
+- 新增 `tests/wy-songlist-api.test.cjs` 5 项回归（断言公开接口 URL、方法、表单字段、tags 与详情补全逻辑）。
+
+### 验证
+
+- 真实接口 + 应用模块链路（Node 加载真实 `songList.js`/`musicDetail.js`）：标签 5 组 + 热门标签 10 个；歌单列表 30 条、`total=676`；首个歌单详情 24 首（`source=wy`）。
+- 真实 Edge 浏览器（`--disable-web-security` 模拟 UWP 桥接绕过 CORS）：歌单页显示 30 个网易云歌单；真实鼠标点击进入详情显示 24 首歌曲；控制台 0 错误。
+- 根测试 **255/255**（新增 5 项）；Windows web 测试 314/314；E2E 89/89；`tsc`/`lint`/`web:typecheck` 通过。
+- UWP 1.0.0.15 Release 全架构 + Debug x64、Android Release APK 重新打包（见 `windows/package/README.md`）。

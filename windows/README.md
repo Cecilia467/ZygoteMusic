@@ -459,3 +459,11 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **根因**：歌词 FlatList 的上下占位用 `paddingTop: '100%'`，在 Web/UWP 上按容器**宽度**解析；同时当前行固定锚定视口 42%，宽屏/高窗口下首行前出现大段空白（真实 UWP 1152×864 横屏：占位 553px、首行文本距顶部 334px）。首屏 `scrollToIndex` 未测量到 cell 时还会停在顶部直接露出整块占位。
 - **修复**：`onLayout` 实测歌词视口高度并作为占位高度；当前行锚点封顶 `min(height * 0.42, 180px)`；优先按实测行高直接 `scrollToOffset` 定位当前行（连续播放保留平滑滚动），仅未测量时回退 `scrollToIndex`；进度线 `PlayLine` 同步使用同一锚点。新增 `tests/lyric-layout.test.cjs` 2 项防回归。
 - **验证**：真实 UWP 1152×864 修复后占位 864px（视口高）、`scrollTop=719`、首行行块 `y=145`、文本 `y=162`，顶部空白从 334px 降至 145px；根测试 250/250、Windows web 314/314、E2E 89/89、legacy 61/61、tsc/lint/web:typecheck 通过。
+
+---
+
+## 23. 1.0.0.15：网易云音乐歌单拉取失败修复
+
+- **根因**：网易云 `weapi/playlist/list`、`catalogue`、`hottags`、`weapi/v3/song/detail` 及 `linuxapi` 转发当前返回 HTTP 200 空响应体，歌单列表/标签/详情和歌曲详情全部拿不到数据，重试后显示“加载失败”。
+- **修复**：`wy/songList.js` 切换到公开 `GET /api/playlist/list`、`/api/playlist/catalogue`、`/api/playlist/hottags`、`/api/v6/playlist/detail`；`wy/musicDetail.js` 与 `wy/musicInfo.js` 改用 `POST /api/v3/song/detail`；`wy/leaderboard.js` 改用 `/api/toplist` 与 `/api/v6/playlist/detail`。歌单详情在 `trackIds` 多于 `privileges` 时继续用 `musicDetailApi` 批量补全曲目。新增 `tests/wy-songlist-api.test.cjs` 5 项。
+- **验证**：真实模块链路标签 5 组 + 热门 10、列表 30 条（total 676）、详情 24 首；真实浏览器歌单页 30 条并可点击进入详情 24 首、0 控制台错误；根测试 255/255、Windows web 314/314、E2E 89/89、tsc/lint/web:typecheck 通过。

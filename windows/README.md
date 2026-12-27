@@ -434,3 +434,12 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **窄屏/中文**：320px 下隐藏播放栏时间文本，状态/歌词行不再被压到 68px；榜单左侧分类 `maxWidth` 180→200 且 `px-4→px-3`，「YouTube音乐排行榜」文本区 147→175px 完整显示。
 - 验证：真实 UWP EdgeHTML 18.19045（1.0.0.11 Debug x64）复测上述关键项；EdgeHTML 模拟 320×568/393×852 修复后全部页面 `overflow=0 clipped=0 spill=0 small=0 overlap=0`；`legacy-browser.mjs` 61/61、parity diff 0；根测试 236/236、Windows web 测试 306/306、tsc/lint/web:typecheck 通过。Android APK 与 UWP 1.0.0.11（x64/x86/ARM Release + appxbundle + x64 Debug）重建。
 - 局限：未在 Windows 10 Mobile 真机运行；320/360 宽度为 EdgeHTML 模拟；`MetadataEditModal` 5 个 flex-wrap 容器为代码级同模式修复。
+
+---
+
+## 20. 1.0.0.12：歌单点击/歌词修复与平板/电脑模式
+
+- **歌单点不进去**：`DrawerLayoutFixed` 关闭时不再渲染可点击的透明 `Backdrop`（并给抽屉面板加 `pointerEvents="none"`）。此前透明遮罩在 Web/UWP 上仍参与命中测试，真实点击全部被吞掉；浏览器 E2E 新增真实鼠标点击歌单行用例（`tabs.songlist.openDetail`）。
+- **歌词获取失败**：QQ 音乐歌词改为新版 QRC 与旧版 `c.y.qq.com` base64 LRC 接口并行竞速，旧接口不依赖数字 songId；修复翻译时间精度匹配；咪咕 MRC 解密改为 32 位双半字实现（UWP 约 6.5 s → 约 1.4 s，不再卡主线程）；歌词成功后清除遗留的“歌词获取失败”状态。
+- **平板/电脑模式**：新增 `isWideLayout`；宽屏用左侧 `SideNav` 竖向导航替代底部 Tab，歌单标签栏与“我的列表”歌单库固定为左侧栏，列表/播放栏限制最大宽度并居中；手机保持原紧凑布局。
+- **验证**：根测试 248/248、Windows web 306/306、E2E 89/89、宽屏浏览器/EdgeHTML 模拟 24/24；真实 UWP EdgeHTML 18（1152×864 Debug x64）验证真实点击打开歌单、固定标签侧栏、QQ/咪咕歌词缓存写入；`tsc`/`lint`/`web:typecheck` 通过。

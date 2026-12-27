@@ -326,3 +326,33 @@
 - EdgeHTML 模拟（320×568/393×852）：修复后所有页面 `overflow=0 clipped=0 spill=0 small=0 overlap=0`；热门/历史/标签/主题/缓存行首 `ml=0`。`legacy-browser.mjs` 61/61，modern/legacy/edgesim parity diff 0。
 - 根测试 **236/236**、Windows web 测试 **306/306**（新增 legacy CSS 行首规则断言）、`tsc`/`lint`/`web:typecheck` 通过。
 - 局限：未在 Windows 10 Mobile 真机运行；320/360 宽度为 EdgeHTML 模拟，真实 UWP 覆盖 1139×732 与 500×700；`MetadataEditModal` 的 5 个 flex-wrap 容器为代码级同模式修复（需本地媒体文件才能打开）。
+
+---
+
+## 十二、1.0.0.12：歌单点击/歌词获取修复与平板/电脑模式
+
+### 1. 歌单点不进去（真实点击被透明遮罩拦截）
+
+- **根因**：`DrawerLayoutFixed` 的抽屉关闭时只把外层 overlay 设为 `pointerEvents="none"`，内部的 `Backdrop` 仍挂载了 `Pressable` 且自身 `pointerEvents="auto"`。在 Web/UWP 中 CSS `pointer-events` 可被后代覆盖，透明遮罩继续参与命中测试，真实鼠标/触摸点击全部落在遮罩上（调用 `closeDrawer()`），歌单行、我的列表行因此“点不进去、像卡死”。此前审计脚本直接对按钮 `dispatchEvent`，绕过了命中测试，所以没有发现。
+- **修复**：`DrawerLayoutFixed` 仅在 `isOpen` 时给 `Backdrop` 传 `onDismiss`（关闭时不渲染 Pressable，`pointerEvents="none"`），抽屉面板关闭时也设为 `pointerEvents="none"`；`Backdrop` 保持 `onDismiss ? 'auto' : 'none'`。
+- **验证**：真实 UWP（EdgeHTML 18，1152×864 Debug x64）歌单行中心 `elementFromPoint` 命中行内文本（`hitInside=true`），按真实点击路径派发后 `SonglistDetail` 打开；浏览器 E2E 新增真实鼠标点击用例 `tabs.songlist.openDetail` 通过（89/89）。
+
+### 2. 歌词获取失败与咪咕歌词解密卡顿
+
+- **QQ 音乐**：新版 `u.y.qq.com/cgi-bin/musicu.fcg` 的 `GetPlayLyricInfo` 当前返回 `{code:500001}`（无 `req` 字段），旧代码失败后把数字 `songId` 当 `mInfo` 重试，最终歌词失败并触发跨源搜索。现改为**并行请求**新版 QRC 接口与旧版 `c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg`（按 songmid 取 base64 LRC），首个可用结果生效；旧接口不依赖数字 songId，旧存档 QQ 歌曲也能取到歌词。同时修正 `fixTlrcTimeTag` 的时间精度归一化，翻译行可正确匹配（旧接口 2 位小数 vs QRC 3 位小数）。
+- **咪咕**：`mrc.js` 的 64 位 TEA 解密改用两个 32 位半字实现（去掉 `big-integer` 热路径），输出与旧实现逐字节一致。真实 UWP 中 32 KB 歌词从抓取响应到 `lyric.setLyric` 由约 6.5 s 降到约 1.4 s（Node 基准 216 ms → 6.4 ms），不再长时间阻塞主线程。
+- **状态清理**：歌词成功后若状态栏仍停留“歌词获取失败”则清空，避免上一首的旧错误覆盖新歌词。
+- **验证**：真实 UWP Debug x64：QQ《晴天》旧接口回退成功写入 `@lyric__tx_0039MnYb0qxYhV` 并 `lyric.setLyric ok`；咪咕《晴天》写入 `@lyric__mg_3790007`，解密阶段不再卡死。单测 `tx-lyric-fallback.test.cjs` 4 项、`mg-lyric-decrypt.test.cjs` 3 项通过。
+
+### 3. 平板/电脑模式（宽屏布局）
+
+- 新增 `isWideLayout` 判定（横向 ≥720×520 且宽高比 >1.15，或宽度 ≥900 且高度 ≥520，或竖屏平板 ≥700×900；手机横竖屏保持原布局）。
+- **左侧导航栏**：宽屏用 `SideNav` 竖向导航（图标 + 文字，`role=tab`）替换底部 Tab，内容区获得完整高度；播放栏内容限制 `maxWidth:1200` 居中。
+- **固定侧栏**：歌单页标签选择器（`TagList pinned`）与“我的列表”歌单库（`MyList pinned`）在宽屏常驻左侧，不再需要点按钮打开抽屉；`DrawerLayoutFixed` 新增 `pinned/pinnedWidth` 支持静态双栏。
+- **内容宽度**：`OnlineList` 列表容器 `maxWidth:1100` 居中，歌单列表 `maxWidth:1000`，“我的列表”歌曲列表 `maxWidth:1100`，宽屏下不再整行横跨 1920px。
+- **验证**：Edge/Chromium 1139×732、1920×1200 与 EdgeHTML 模拟 1139×732 共 24/24 项通过（侧栏 4 个竖排 Tab、无横向溢出、标签侧栏固定、真实点击打开歌单、我的列表侧栏、榜单左栏 + 居中歌曲行、无控制台错误）；真实 UWP 1152×864 下同样显示左侧导航与固定标签栏。
+
+### 4. 验证汇总
+
+- 根测试 **248/248**；Windows web 测试 **306/306**；E2E **89/89**；`npx tsc --noEmit`、`npm run lint`、`npm run web:typecheck` 通过。
+- UWP 1.0.0.12 Debug x64 真机验证点击/宽屏/歌词；Release 全架构与 Android Release APK 重新打包（见 `windows/package/README.md`）。

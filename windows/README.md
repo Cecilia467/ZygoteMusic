@@ -128,7 +128,7 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
   Import-Certificate -FilePath .\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\Root
   Import-Certificate -FilePath .\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
   $deps = (Get-ChildItem .\Dependencies\x64\*.appx).FullName
-  Add-AppxPackage -Path .\ZygoteMusic_1.0.0.15_Release.appxbundle -DependencyPath $deps
+  Add-AppxPackage -Path .\ZygoteMusic_1.0.0.16_Release.appxbundle -DependencyPath $deps
   ```
 
   或双击 `.cer` → 安装证书 → 选择“本地计算机” → 将所有的证书都放入下列存储 → “受信任的根证书颁发机构” → 完成；为稳妥起见可在“受信任的人”中再导入一次。
@@ -155,10 +155,10 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
 
   1. 检查系统版本：“设置 → 系统 → 关于 → 更多信息”，OS 内部版本必须不低于 `10.0.15063.0`（1703；后续 15254 也可以）。低于 15063 无法安装当前清单（MinVersion 15063）的包，需要先升级手机或另行降级目标版本重建。
   2. 开启开发者模式：“设置 → 更新和安全 → 开发人员选项 → 开发人员模式”。
-  3. 把 `ZygoteMusic_1.0.0.15_ARM_Release.appx`、`ZygoteUwp_TemporaryKey.cer` 以及 `Dependencies/ARM/` 下的 `Microsoft.VCLibs.ARM.14.00.appx`、`Microsoft.NET.CoreRuntime.1.1.appx` 拷到手机（USB/MTP 传到“下载”或 SD 卡，或用 OneDrive/邮件）。手机是 32 位 ARM，**不要装 x64/x86 包**；也可以试 `ZygoteMusic_1.0.0.15_Release.appxbundle`，它会自动选择 ARM 包。
+  3. 把 `ZygoteMusic_1.0.0.16_ARM_Release.appx`、`ZygoteUwp_TemporaryKey.cer` 以及 `Dependencies/ARM/` 下的 `Microsoft.VCLibs.ARM.14.00.appx`、`Microsoft.NET.CoreRuntime.1.1.appx` 拷到手机（USB/MTP 传到“下载”或 SD 卡，或用 OneDrive/邮件）。手机是 32 位 ARM，**不要装 x64/x86 包**；也可以试 `ZygoteMusic_1.0.0.16_Release.appxbundle`，它会自动选择 ARM 包。
   4. 在手机“文件资源管理器”里点开 `ZygoteUwp_TemporaryKey.cer`，查看证书详情（颁发者 `Zygote Music Dev`，指纹 `515C0CC2F68E5517FAA1E295D3C5D76E1DD82F67`，有效期 2026-12-26 至 2031-12-26），点“安装证书/安装”。若文件管理器没有安装按钮，改用邮件附件或 OneDrive 打开 `.cer`，不要用浏览器预览。
   5. 如果手机提示缺少框架，先依次点开 `Dependencies/ARM/` 下的 `Microsoft.VCLibs.ARM.14.00.appx`、`Microsoft.NET.CoreRuntime.1.1.appx` 安装（微软签名，无需导入证书；若提示已安装则跳过）。
-  6. 再点开 `ZygoteMusic_1.0.0.15_ARM_Release.appx` →“安装”。同发布者/同家族的旧版本会原地升级并保留数据；如果旧包来自不同发布者，需要先卸载旧包（会丢失旧包数据）。若 `.appx` 无法安装，可改试 `.appxbundle`。
+  6. 再点开 `ZygoteMusic_1.0.0.16_ARM_Release.appx` →“安装”。同发布者/同家族的旧版本会原地升级并保留数据；如果旧包来自不同发布者，需要先卸载旧包（会丢失旧包数据）。若 `.appx` 无法安装，可改试 `.appxbundle`。
 
   若仍报 `0x800B010A`/`0x800B0109`：确认导入的是随包这份证书、设备日期时间已设为自动；如之前装错过证书，先在证书管理中删除旧证书再重装。文件点开没有安装入口时，也可在手机开启“设备门户/Device Portal”，从电脑浏览器进入手机的 Device Portal 部署 ARM 包（证书仍需先在手机上信任）。目前没有 Windows 10 Mobile 真机，本机只验证了 ARM 包可编译、签名有效和清单 MinVersion；手机端实际安装/启动/播放尚未真机验收。若使用应用商店/企业分发，请替换为正式证书并更新清单身份。
 
@@ -552,6 +552,15 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **EdgeHTML 15 flex gap 兜底**：`edgehtml-css.mjs` 额外输出 `html.zygote-edgehtml` 作用域的 gap 边距规则，不再只依赖 `@supports not (color-mix)` 门控；`polyfills-legacy.ts` 通过真实 flex 行测量判断引擎是否支持 flex gap，仅在确实不支持时添加类，防止 Chromium 原生 gap 与兜底边距叠加；UWP Mobile 强制 legacy 模式，RNW 样式表桥强制 unlayered 分支。
 - **验证**：`legacy-browser` 61/61、`legacy-css` 19/19、根测试 **261/261**、Windows web **315/315**、E2E 89/89、`tsc`/`lint`/`web:typecheck` 通过；UWP Release x64 松散启动正常；Windows 10 Mobile 15063 模拟器已启动并成功部署 x86 包与框架依赖，但模拟器前端配置网络需要管理员权限，未能完成手机界面自动化截图/点开应用验证；真机布局仍需验收。最终 Release zip **78,902,076 字节**、SHA-256 `c2d2bb28d7b3b80ead7fff37bb567e68cc149bbd20dfa59da493f3e1bfe4206d`；Debug zip **19,685,970 字节**、SHA-256 `2b4e80d9c6f3eea09caf93b4038752df01938be832e817cd7fce3bbe4af0d3d3`。
 - **回归**：`npm run pack` 通过；Android APK 已重建（universal 79,649,748 字节，SHA-256 `03dd6858…5e36`）。构建进程均已结束。
+
+---
+
+## 29. 1.0.0.16：手机修复版本（便于覆盖升级）
+
+- 版本号提升到 16、版本名保持 `1.0.0`，UWP 为 `1.0.0.16`（Android `versionCode=16`、iOS `CURRENT_PROJECT_VERSION=16`，测试 target 同步），这样手机上已装的 1.0.0.15 可直接升级并保留数据。
+- 重新打包 Android APK（universal 79,649,764 字节，SHA-256 `03c248996ab3f0ca53881c5f4e66b532ed341561310abf1216fa55d2b040cd7b`）和 UWP 1.0.0.16 Debug/Release；清理 1.0.0.15 旧包与 zip，只保留 1.0.0.16。
+- 最终 `ZygoteMusic_1.0.0.16_Release.zip` 78,902,689 字节，SHA-256 `0928912cfca66a401af1f417795d4fd535f808b35b5f459610150f544c05ad4c`；`ZygoteMusic_1.0.0.16_Debug_x64.zip` 19,686,366 字节，SHA-256 `1773b1295987beebd7e9a8f9aea7cc8e32bf528d07197cfd693beb2e2fc15661`。
+- 验证：`tsc`/`lint`/`web:typecheck`、根测试 **261/261**、web **315/315**、legacy-browser **61/61**、E2E **89/89**、`npm run pack` 通过；构建进程已清理。Windows 10 Mobile 15063 模拟器安装 x86 包与依赖成功，手机界面截图验证受模拟器网络提权限制。
 
 ---
 

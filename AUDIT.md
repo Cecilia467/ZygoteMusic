@@ -557,3 +557,13 @@
 - 本机找到 Windows 10 Mobile 10.0.15063 模拟器镜像并用 XDE 启动；`WinAppDeployCmd` 成功向模拟器（x86 镜像）安装 `ZygoteMusic_1.0.0.15_x86_Release.appx` 及 `Dependencies/x86` 的 VCLibs/CoreRuntime，`WinAppDeployCmd list` 可见应用与两个框架包。模拟器前端二次启动需要管理员权限配置 Hyper-V 网络（非管理员会话无法完成），因此未能继续用 XDE 自动化点开应用/截图验证 EdgeHTML 15 手机界面；真机/模拟器实际布局仍需在可交互环境验收。
 - 最终包（重建后）：`ZygoteMusic_1.0.0.15_Release.zip` **78,902,076 字节**，SHA-256 `c2d2bb28d7b3b80ead7fff37bb567e68cc149bbd20dfa59da493f3e1bfe4206d`；`ZygoteMusic_1.0.0.15_Debug_x64.zip` **19,685,970 字节**，SHA-256 `2b4e80d9c6f3eea09caf93b4038752df01938be832e817cd7fce3bbe4af0d3d3`；两个 zip 内部校验和全部通过。ARM appx 内已确认包含 `html.zygote-edgehtml` gap 规则。最终 ARM Release 8,873,406 字节 `42625b06…231e`，x64 Release 9,343,299 字节 `b2820b6f…6e55`，x86 Release 9,176,642 字节 `99118669…c317`，appxbundle 27,396,774 字节 `f12cfcfd…6ccc`，x64 Debug 9,364,204 字节 `1418bbd9…c093`。
 - 回归：`npm run pack` 通过；Android APK 已随本次布局修复重建（universal 79,649,748 字节，SHA-256 `03dd6858…5e36`）。构建进程均已结束。
+
+---
+
+## 二十一、1.0.0.16：Windows 10 Mobile 修复版本发布
+
+- 为了让手机上已安装的 1.0.0.15 能原地升级并保留数据，将版本号从 15 提升到 16：`package.json` `versionCode=16`（`versionName=1.0.0` 不变）、iOS `CURRENT_PROJECT_VERSION=16`（Debug/Release 与测试 target）、UWP `Package.appxmanifest`/`AssemblyInfo.cs` 为 `1.0.0.16`；重新生成 About 元数据。`tests/version-sync.test.cjs` 3 项通过。
+- 重新构建 Android Release APK（`zygote-v1.0.0-universal.apk` 79,649,764 字节，SHA-256 `03c248996ab3f0ca53881c5f4e66b532ed341561310abf1216fa55d2b040cd7b`；arm64 28,347,726 字节，SHA-256 `b37c64d2a9f3fc2cc5832feb980d8c8cb45013453c3f3d4a24c962e33d85ef51`）、UWP 1.0.0.16 Debug/Release（x64/x86/ARM + appxbundle + zip）。
+- 清理 `windows/package/` 中 1.0.0.15 的 5 个包与 2 个 zip，只保留 1.0.0.16；`windows/ZygoteUwp/AppPackages/` 只保留 1.0.0.16 四个目录；重新生成 `windows/package/SHA256SUMS.txt`（11 行：5 个顶层包 + 6 个依赖）。
+- 最终 1.0.0.16 包：x64 Release 9,343,308 字节 `f4f64e61…a799`；x86 Release 9,176,636 字节 `72053999…fd54`；ARM Release 8,873,397 字节 `8e6f79d5…fa90`；appxbundle 27,396,761 字节 `27076ead…8a08`；x64 Debug 9,364,210 字节 `9c6d3c06…53d6`。`ZygoteMusic_1.0.0.16_Release.zip` 78,902,689 字节，SHA-256 `0928912cfca66a401af1f417795d4fd535f808b35b5f459610150f544c05ad4c`；`ZygoteMusic_1.0.0.16_Debug_x64.zip` 19,686,366 字节，SHA-256 `1773b1295987beebd7e9a8f9aea7cc8e32bf528d07197cfd693beb2e2fc15661`。
+- 回归：`tsc`/`lint`/`web:typecheck`、根测试 **261/261**、web **315/315**、legacy-browser **61/61**、E2E **89/89**、`npm run pack` 通过；构建进程已清理。Windows 10 Mobile 15063 模拟器已成功安装 x86 包与依赖，但模拟器前端需要管理员权限配置网络，未完成手机界面截图验证。

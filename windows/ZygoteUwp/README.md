@@ -165,7 +165,7 @@ Windows only installs a package whose signing root it trusts in the **Local Mach
   Import-Certificate -FilePath windows\package\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\Root
   Import-Certificate -FilePath windows\package\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
   $deps = (Get-ChildItem windows\package\Dependencies\x64\*.appx).FullName
-  Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.15_Release.appxbundle -DependencyPath $deps
+  Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.16_Release.appxbundle -DependencyPath $deps
   ```
 
   Or double-click the `.cer` → Install Certificate → **Local Machine** → **Trusted Root Certification Authorities**
@@ -195,17 +195,17 @@ Windows only installs a package whose signing root it trusts in the **Local Mach
   1. Check Settings → System → About → More info: the OS build must be at least `10.0.15063.0` (1703; later 15254 is
      fine). The package manifest's MinVersion is 15063.
   2. Enable Developer Mode in Settings → Update & security → For developers.
-  3. Copy `ZygoteMusic_1.0.0.15_ARM_Release.appx`, `ZygoteUwp_TemporaryKey.cer`, and
+  3. Copy `ZygoteMusic_1.0.0.16_ARM_Release.appx`, `ZygoteUwp_TemporaryKey.cer`, and
      `Dependencies\ARM\Microsoft.VCLibs.ARM.14.00.appx` + `Dependencies\ARM\Microsoft.NET.CoreRuntime.1.1.appx` to the
      phone (USB/MTP to Downloads or an SD card, OneDrive, or email). Windows 10 Mobile is 32-bit ARM: do not use the
-     x64/x86 packages. The architecture-neutral `ZygoteMusic_1.0.0.15_Release.appxbundle` is an alternative if the ARM
+     x64/x86 packages. The architecture-neutral `ZygoteMusic_1.0.0.16_Release.appxbundle` is an alternative if the ARM
      `.appx` does not open.
   4. Open the `.cer` from File Explorer on the phone (or an email/OneDrive attachment), verify the issuer
      `Zygote Music Dev` and thumbprint `515C0CC2F68E5517FAA1E295D3C5D76E1DD82F67`, and tap Install / 安装证书. If the
      file viewer has no Install button, try opening the `.cer` from email or OneDrive rather than a browser preview.
   5. If the phone reports missing frameworks, tap the two ARM dependency `.appx` files first and install them (Microsoft
      signed, no certificate import needed; skip any that are already installed).
-  6. Tap `ZygoteMusic_1.0.0.15_ARM_Release.appx` → Install. The same publisher/family upgrades in place and keeps data;
+  6. Tap `ZygoteMusic_1.0.0.16_ARM_Release.appx` → Install. The same publisher/family upgrades in place and keeps data;
      a package from a different publisher must be uninstalled first (losing its data).
   If the certificate error persists, confirm the matching `.cer`, remove any earlier wrong certificate, and set the
   phone date/time to automatic. As a fallback, enable Device Portal on the phone and deploy the ARM package from a PC

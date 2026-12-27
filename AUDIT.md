@@ -480,3 +480,38 @@
 - Release 全架构构建：`ZygoteMusic_1.0.0.15_Release.zip` 54,403,241 字节，SHA-256 `cb15fb2d05ce7237a24032679e7b61e4e4224bbb58ac21188dfff8b7d50a1f39`；内含 x64/x86/ARM Release appx、Release appxbundle、证书、安装脚本、README、BUILD-INFO、zip 专用校验和。
 - 两个 zip 均解压检查过目录结构，并用 zip 内 `SHA256SUMS.txt` 逐个校验安装包通过；`windows/package/SHA256SUMS.txt` 已按最新包重新生成（x64 Release `2ae7f174…1690`、x86 Release `f7ab51f5…ecf8`、ARM Release `994821d0…9f44`、appxbundle `70d8695f…b8da`、x64 Debug `131bcb63…d079`）。
 - 回归：`npx tsc --noEmit`、`npm run lint`、根测试 **258/258**、`npm run pack` 通过；Android APK 未变（universal 79,648,436 字节，SHA-256 `543ec827…cbff9`）。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束。
+
+---
+
+## 十八、“应用安装程序无法安装包相关项”修复（框架依赖打包与安装）
+
+### 根因
+
+- 构建产物内实际生成的 `AppxManifest.xml` 声明了两个框架依赖：
+  - `Microsoft.VCLibs.140.00`，MinVersion `14.0.26706.0`（Debug 包为 `Microsoft.VCLibs.140.00.Debug`，MinVersion `14.0.27023.1`）
+  - `Microsoft.NET.CoreRuntime.1.1`，MinVersion `1.1.27004.0`
+- 之前的 `build.ps1` 只把顶层 `.appx`/`.appxbundle` 复制进 `windows/package/` 与 zip，没有带上 MSBuild 已生成在 `AppPackages\ZygoteUwp_<ver>_<arch>_*_Test\Dependencies\` 下的框架安装包。目标电脑缺少这些框架时，App Installer/`Add-AppxPackage` 会在证书校验之前报 **0x80073CF3**（界面提示“应用安装程序无法安装包相关项”）。开发机恰好装有部分框架、且本机验证一直走松散注册（绕过依赖校验），因此之前未暴露。
+
+### 修复
+
+- `windows/scripts/uwp/build.ps1`：
+  - 构建每个架构时记录 MSBuild 输出目录的 `Dependencies`，构建完成后把对应架构的框架包复制到 `windows/package/Dependencies/<arch>/`（Release 全架构 6 个：x64/x86/ARM 各含 `Microsoft.VCLibs.<arch>.14.00.appx` + `Microsoft.NET.CoreRuntime.1.1.appx`；Debug x64 为 `Microsoft.VCLibs.x64.Debug.14.00.appx` + CoreRuntime）。
+  - `SHA256SUMS.txt` 同时列出顶层包与 `Dependencies\...` 文件；zip 内包含 `Dependencies/`，zip 专用 `SHA256SUMS.txt` 也包含这些依赖；`BUILD-INFO.txt` 增加依赖清单与安装提示。
+  - 每次构建先清理旧的 `windows/package/Dependencies/`，避免 Debug/Release 依赖混用。
+- `windows/scripts/uwp/install.ps1`：
+  - 新增依赖发现与安装：按待安装包架构（从 appx 内清单读取，bundle 用主机架构，松散注册用 manifest 架构）查找 `Dependencies/<arch>/` 与架构中立依赖，校验微软签名后逐个安装；安装前比较已安装版本与架构，已安装同版本或更高版本则跳过。
+  - 实测 `Add-AppxPackage -Register ... -DependencyPath` 在本机报 `0x80073CF9`（“部件清单没有位于程序包根目录中”），因此松散/签名安装都改为先逐个安装依赖，再注册/安装应用，不再给 `-Register` 传 `-DependencyPath`。
+  - 文档补充：Windows 10 Mobile 需把 `Dependencies\ARM\Microsoft.VCLibs.ARM.14.00.appx`、`Dependencies\ARM\Microsoft.NET.CoreRuntime.1.1.appx` 一并拷到手机，若手机缺框架先安装这两个微软签名包，再装应用；直接双击 `.appxbundle` 仍可能报依赖错误，推荐用 `install.cmd`。
+
+### 验证
+
+- 复现与根因确认：解包 `ZygoteMusic_1.0.0.15_x64_Release.appx`，生成的 `AppxManifest.xml` 的 `Dependencies` 明确包含上述两个 `PackageDependency`；Debug appx 对应 `Microsoft.VCLibs.140.00.Debug` + CoreRuntime。
+- Debug 构建：`windows/package/Dependencies/x64/` 为 `Microsoft.NET.CoreRuntime.1.1.appx`（8,232,559 字节）与 `Microsoft.VCLibs.x64.Debug.14.00.appx`（2,171,892 字节）。
+- 真实依赖安装测试：先移除当前用户的 `Microsoft.NET.CoreRuntime.1.1` 与 `Microsoft.VCLibs.140.00.Debug`，运行 `install.ps1 -Loose`，脚本输出正在安装这两个框架并成功注册 `ZygoteMusic.UWP_1.0.0.15_x64`；LocalState 中 13 个 kv 文件保留；再次运行则跳过已安装框架。
+- 依赖缺失错误已消除：在安装 CoreRuntime 后以当前用户执行 `Add-AppxPackage -Path ZygoteMusic_1.0.0.15_x64_Release.appx`，失败原因变为 `0x800B0109`（根证书未受信任），不再是 `0x80073CF3`（缺少框架）。管理员提权后的签名安装仍因本会话无管理员权限/无法确认 UAC 未做端到端实测。
+- 最终构建（Debug 后 Release，确保包目录为 Release 依赖）：
+  - Release：`ZygoteMusic_1.0.0.15_Release.zip` **78,902,199 字节**，SHA-256 `e03ad1d0598f5d9fb86b3e03669a3076a8e28e1afc37719ca441efcd9a16447c`；含 x64/x86/ARM Release appx、Release appxbundle、6 个依赖包、证书、安装脚本、README、BUILD-INFO、zip 校验和（10 项全部校验通过）。
+  - Debug：`ZygoteMusic_1.0.0.15_Debug_x64.zip` **19,685,526 字节**，SHA-256 `6f981a7e9e933e7a4a8843f15f1ca443c7a4c4636fd1319541d8f5a15f5f1679`；含 x64 Debug appx、2 个 x64 依赖包、证书、安装脚本、README、BUILD-INFO、zip 校验和（3 项全部校验通过）。
+  - 两个 zip 内的 `install.ps1` 哈希与仓库源文件一致，README 已包含 Dependencies 说明。
+  - `windows/package/SHA256SUMS.txt` 共 11 行（5 个顶层包 + 6 个依赖）；最终包 SHA-256：x64 Release `7a3e393c…41b0`、x86 Release `bf08d724…c7b1`、ARM Release `7cecfba1…655d`、appxbundle `d6b879f6…401d`、x64 Debug `cce5b88a…b757`。
+- 回归：`npx tsc --noEmit`、`npm run lint`、根测试 **258/258**、`npm run pack` 通过；Android APK 未变（universal 79,648,436 字节，SHA-256 `543ec827…cbff9`）。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束；本机松散注册的 Release 1.0.0.15 启动响应正常，用户数据保留。

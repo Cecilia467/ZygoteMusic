@@ -98,7 +98,7 @@ npm run uwp:build:debug # 构建 x64 Debug UWP 包
 npm run uwp:run         # 注册并启动本机 UWP 应用（开发模式）
 ```
 
-产物位于 `windows/package/`（`.appx` / `.appxbundle`），同目录还会附带签名证书 `ZygoteUwp_TemporaryKey.cer` 以及安装脚本 `install.cmd` / `install.ps1`。每次 UWP 构建（Release 或 Debug）都会自动生成一个分发 zip：`ZygoteMusic_<version>_Release.zip` 或 `ZygoteMusic_<version>_Debug_x64.zip`，内含本次构建的安装包、证书、安装脚本、README、`BUILD-INFO.txt` 和 `SHA256SUMS.txt`。在另一台电脑上解压后双击 `install.cmd`，接受管理员 UAC 提示后即可信任开发证书并安装，详见 [windows/README.md](./windows/README.md)。
+产物位于 `windows/package/`（`.appx` / `.appxbundle`），同目录还会附带签名证书 `ZygoteUwp_TemporaryKey.cer`、安装脚本 `install.cmd` / `install.ps1`，以及 `Dependencies\<arch>\` 下的微软框架依赖（`Microsoft.VCLibs.140.00`、`Microsoft.NET.CoreRuntime.1.1`）。每次 UWP 构建（Release 或 Debug）都会自动生成一个分发 zip：`ZygoteMusic_<version>_Release.zip` 或 `ZygoteMusic_<version>_Debug_x64.zip`，内含本次构建的安装包、证书、依赖框架、安装脚本、README、`BUILD-INFO.txt` 和 `SHA256SUMS.txt`。在另一台电脑上解压后双击 `install.cmd`，接受管理员 UAC 提示后脚本会信任开发证书、自动安装缺失的框架依赖并安装应用；直接双击 `.appxbundle` 若提示“应用安装程序无法安装包相关项”，请改用 `install.cmd`。详见 [windows/README.md](./windows/README.md)。
 
 ## 说明
 

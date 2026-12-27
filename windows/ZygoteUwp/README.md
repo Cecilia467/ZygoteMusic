@@ -101,11 +101,14 @@ It sets `MSBUILDDISABLENODEREUSE=1` and `/nr:false` so no MSBuild worker process
    makeappx output can hang in background-hosted runs), signed there under its real `.appxbundle` name, then copied
    over the package in `windows\package\`. Note: `makeappx` rewrites embedded package signatures, so embedded appx
    hashes differ from the standalone signed appx files while their contents are identical.
-6. **Copy** artifacts to `windows\package\ZygoteMusic_<version>_<arch>_<Configuration>.appx`, write
-   `windows\package\SHA256SUMS.txt`, print a summary.
+6. **Copy** artifacts to `windows\package\ZygoteMusic_<version>_<arch>_<Configuration>.appx`, copy the framework
+   dependencies MSBuild resolved into `windows\package\Dependencies\<arch>\` (`Microsoft.VCLibs.140.00` and
+   `Microsoft.NET.CoreRuntime.1.1`; Debug uses `Microsoft.VCLibs.140.00.Debug`), and write
+   `windows\package\SHA256SUMS.txt` (including the dependency files), print a summary.
 7. **Zip** every build into `windows\package\ZygoteMusic_<version>_<Configuration>[_<arch>].zip`. The archive has a
-   top-level folder of the same name and contains the artifacts from this build, `ZygoteUwp_TemporaryKey.cer` (when
-   signed), `install.ps1`, `install.cmd`, `README.md`, `BUILD-INFO.txt`, and a zip-specific `SHA256SUMS.txt`.
+   top-level folder of the same name and contains the artifacts from this build, `Dependencies\<arch>\` with the
+   framework packages, `ZygoteUwp_TemporaryKey.cer` (when signed), `install.ps1`, `install.cmd`, `README.md`,
+   `BUILD-INFO.txt`, and a zip-specific `SHA256SUMS.txt`.
    A failed zip creation fails the build.
 
 Outputs:
@@ -118,7 +121,8 @@ Outputs:
 | `windows\package\ZygoteMusic_1.0.0.9_Release.appxbundle` | x64 + x86 + ARM bundle (upgrades 1.0.0.8/1.0.0.7/1.0.0.6/1.0.0.5/1.0.0.4/1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0 in place) |
 | `windows\package\ZygoteMusic_1.0.0.9_x64_Debug.appx` | Debug x64 build (same final dist; diagnostics/scenario channel only in Debug; `perf.flag` disables diagnostics) |
 | `windows\package\SHA256SUMS.txt` | SHA-256 of every artifact currently in the folder |
-| `windows\package\ZygoteMusic_<version>_Release.zip` / `..._Debug_x64.zip` | distribution zip for each build (artifacts + certificate + installers + README + BUILD-INFO + checksums) |
+| `windows\package\Dependencies\<arch>\*.appx` | Microsoft-signed framework dependencies (VCLibs + .NET CoreRuntime) required by the generated AppxManifest |
+| `windows\package\ZygoteMusic_<version>_Release.zip` / `..._Debug_x64.zip` | distribution zip for each build (artifacts + Dependencies + certificate + installers + README + BUILD-INFO + checksums) |
 
 MSBuild's intermediate `AppPackages\` and `bin\`/`obj\` folders stay under `windows\ZygoteUwp\` (gitignored).
 
@@ -149,16 +153,17 @@ Windows only installs a package whose signing root it trusts in the **Local Mach
 - **Recommended: `windows\package\install.cmd`** (or `powershell -ExecutionPolicy Bypass -File windows\package\install.ps1`).
   It requests elevation (UAC), imports `ZygoteUwp_TemporaryKey.cer` into `LocalMachine\Root` and
   `LocalMachine\TrustedPeople`, checks the certificate thumbprint against the package signature, verifies the
-  signature is `Valid`, and installs the newest signed package with `Add-AppxPackage`. An older installed version is
-  upgraded in place; the same version is first removed with `-PreserveApplicationData` so the signed package replaces a
-  loose-layout registration without losing settings. Use `-Package` to pick a specific `.appx`, or `-Launch` to start
-  the app afterwards.
+  signature is `Valid`, installs any missing framework packages from `Dependencies\<arch>\`, and installs the newest
+  signed package with `Add-AppxPackage`. An older installed version is upgraded in place; the same version is first
+  removed with `-PreserveApplicationData` so the signed package replaces a loose-layout registration without losing
+  settings. Use `-Package` to pick a specific `.appx`, or `-Launch` to start the app afterwards.
 - **Manual (Administrator PowerShell):**
 
   ```powershell
   Import-Certificate -FilePath windows\package\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\Root
   Import-Certificate -FilePath windows\package\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
-  Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.15_Release.appxbundle
+  $deps = (Get-ChildItem windows\package\Dependencies\x64\*.appx).FullName
+  Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.15_Release.appxbundle -DependencyPath $deps
   ```
 
   Or double-click the `.cer` → Install Certificate → **Local Machine** → **Trusted Root Certification Authorities**
@@ -167,21 +172,31 @@ Windows only installs a package whose signing root it trusts in the **Local Mach
   `0x800B0109`).
 - **Errors `0x800B010A` / `0x800B0109`** ("certificate chain … not trusted"): the signing root is not trusted on that
   PC. Run `install.cmd` as above, or use loose registration if you cannot obtain administrator rights.
+- **Error "应用安装程序无法安装包相关项" / `0x80073CF3`:** the PC is missing the framework packages declared by the
+  generated AppxManifest (`Microsoft.VCLibs.140.00` or its Debug variant, and `Microsoft.NET.CoreRuntime.1.1`). Use
+  `install.cmd`, which installs the matching architecture packages from `Dependencies\<arch>\` first. Double-clicking
+  the `.appxbundle` directly may not pick up the `Dependencies` folder; install `Dependencies\<arch>\*.appx` manually
+  (or run `install.ps1`) before the app.
 - **Loose layout without certificate trust:** with Developer Mode enabled and a local build present, run
   `powershell -ExecutionPolicy Bypass -File windows\scripts\uwp\install.ps1 -Loose` (or `npm run uwp:run`). It
-  registers `bin\x64\<config>\AppxManifest.xml` and does not touch certificate stores.
+  registers `bin\x64\<config>\AppxManifest.xml`, installs any missing bundled framework packages, and does not touch
+  certificate stores.
 - **Windows 10 Mobile 1703 device:** `install.cmd`/`install.ps1` are desktop-only (they need UAC and the Local Machine
   certificate stores), so install manually on the phone:
   1. Check Settings → System → About → More info: the OS build must be at least `10.0.15063.0` (1703; later 15254 is
      fine). The package manifest's MinVersion is 15063.
   2. Enable Developer Mode in Settings → Update & security → For developers.
-  3. Copy `ZygoteMusic_1.0.0.15_ARM_Release.appx` and `ZygoteUwp_TemporaryKey.cer` to the phone (USB/MTP to Downloads
-     or an SD card, OneDrive, or email). Windows 10 Mobile is 32-bit ARM: do not use the x64/x86 packages. The
-     architecture-neutral `ZygoteMusic_1.0.0.15_Release.appxbundle` is an alternative if the ARM `.appx` does not open.
+  3. Copy `ZygoteMusic_1.0.0.15_ARM_Release.appx`, `ZygoteUwp_TemporaryKey.cer`, and
+     `Dependencies\ARM\Microsoft.VCLibs.ARM.14.00.appx` + `Dependencies\ARM\Microsoft.NET.CoreRuntime.1.1.appx` to the
+     phone (USB/MTP to Downloads or an SD card, OneDrive, or email). Windows 10 Mobile is 32-bit ARM: do not use the
+     x64/x86 packages. The architecture-neutral `ZygoteMusic_1.0.0.15_Release.appxbundle` is an alternative if the ARM
+     `.appx` does not open.
   4. Open the `.cer` from File Explorer on the phone (or an email/OneDrive attachment), verify the issuer
      `Zygote Music Dev` and thumbprint `515C0CC2F68E5517FAA1E295D3C5D76E1DD82F67`, and tap Install / 安装证书. If the
      file viewer has no Install button, try opening the `.cer` from email or OneDrive rather than a browser preview.
-  5. Tap `ZygoteMusic_1.0.0.15_ARM_Release.appx` → Install. The same publisher/family upgrades in place and keeps data;
+  5. If the phone reports missing frameworks, tap the two ARM dependency `.appx` files first and install them (Microsoft
+     signed, no certificate import needed; skip any that are already installed).
+  6. Tap `ZygoteMusic_1.0.0.15_ARM_Release.appx` → Install. The same publisher/family upgrades in place and keeps data;
      a package from a different publisher must be uninstalled first (losing its data).
   If the certificate error persists, confirm the matching `.cer`, remove any earlier wrong certificate, and set the
   phone date/time to automatic. As a fallback, enable Device Portal on the phone and deploy the ARM package from a PC

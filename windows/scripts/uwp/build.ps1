@@ -261,6 +261,7 @@ if (-not $NoSign) {
 # ----------------------------------------------------------------------------------------------------
 $env:MSBUILDDISABLENODEREUSE = '1'
 $built = @()
+$dependencySources = @{}
 $appPackagesRoot = Join-Path $projectDir 'AppPackages'
 
 foreach ($arch in $Architectures) {
@@ -303,6 +304,10 @@ foreach ($arch in $Architectures) {
     $artifactName = "ZygoteMusic_${packageVersion}_${plat}_${Configuration}.appx"
     $artifactPath = Join-Path $packageDir $artifactName
     Copy-Item -Path $appx.FullName -Destination $artifactPath -Force
+    $dependencySource = Join-Path $appx.DirectoryName 'Dependencies'
+    if (Test-Path -LiteralPath $dependencySource) {
+        $dependencySources[$arch] = $dependencySource
+    }
 
     if (-not $NoSign) {
         & $signtool sign /fd SHA256 /f $pfxPath $artifactPath | Out-Host
@@ -364,13 +369,57 @@ if (-not $SkipBundle -and $Architectures.Count -ge 2 -and $built.Count -eq $Arch
 $legacyStage = Join-Path $packageDir '.bundle-staging'
 if (Test-Path $legacyStage) { Remove-Item -Recurse -Force $legacyStage -ErrorAction SilentlyContinue }
 
-# Checksums for everything currently in windows\package (top level only).
+# Ship the framework dependencies MSBuild resolved for the built architectures
+# (Microsoft.VCLibs.140.00 and Microsoft.NET.CoreRuntime.1.1, including the Debug VCLibs variant).
+$dependenciesDir = Join-Path $packageDir 'Dependencies'
+if (Test-Path -LiteralPath $dependenciesDir) { Remove-Item -Recurse -Force $dependenciesDir }
+foreach ($arch in $Architectures) {
+    if (-not $dependencySources.ContainsKey($arch)) { continue }
+    $sourceRoot = $dependencySources[$arch]
+    $archSource = Join-Path $sourceRoot $arch
+    if (Test-Path -LiteralPath $archSource) {
+        $archDestination = Join-Path $dependenciesDir $arch
+        New-Item -ItemType Directory -Force -Path $archDestination | Out-Null
+        foreach ($pattern in @('*.appx', '*.msix')) {
+            Get-ChildItem -LiteralPath $archSource -Filter $pattern -File -ErrorAction SilentlyContinue | ForEach-Object {
+                Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $archDestination $_.Name) -Force
+            }
+        }
+    }
+    # Architecture-neutral dependencies live directly under Dependencies\.
+    foreach ($pattern in @('*.appx', '*.msix')) {
+        Get-ChildItem -LiteralPath $sourceRoot -Filter $pattern -File -ErrorAction SilentlyContinue | ForEach-Object {
+            New-Item -ItemType Directory -Force -Path $dependenciesDir | Out-Null
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $dependenciesDir $_.Name) -Force
+        }
+    }
+}
+$dependencyFiles = @()
+if (Test-Path -LiteralPath $dependenciesDir) {
+    $dependencyFiles = @(Get-ChildItem -LiteralPath $dependenciesDir -Recurse -File |
+        Where-Object { $_.Extension -in '.appx', '.msix' } | Sort-Object FullName)
+    if ($dependencyFiles.Count -eq 0) {
+        Remove-Item -Recurse -Force $dependenciesDir -ErrorAction SilentlyContinue
+    }
+}
+
+# Checksums for the package artifacts and bundled framework dependencies.
 $artifacts = @(Get-ChildItem -Path $packageDir -File -ErrorAction SilentlyContinue |
     Where-Object { $_.Extension -in '.appx', '.appxbundle', '.msix', '.msixbundle' })
-$checksumLines = @()
+$checksumEntries = @()
 foreach ($a in ($artifacts | Sort-Object Name)) {
-    $hash = (Get-FileHash -Path $a.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-    $checksumLines += "$hash  $($a.Name)"
+    $checksumEntries += [pscustomobject]@{ File = $a; Relative = $a.Name }
+}
+foreach ($d in $dependencyFiles) {
+    $checksumEntries += [pscustomobject]@{
+        File = $d
+        Relative = $d.FullName.Substring($packageDir.Length + 1)
+    }
+}
+$checksumLines = @()
+foreach ($entry in ($checksumEntries | Sort-Object Relative)) {
+    $hash = (Get-FileHash -Path $entry.File.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    $checksumLines += "$hash  $($entry.Relative)"
 }
 if ($checksumLines.Count -gt 0) {
     [System.IO.File]::WriteAllLines((Join-Path $packageDir 'SHA256SUMS.txt'), $checksumLines, (New-Object System.Text.UTF8Encoding($false)))
@@ -419,20 +468,39 @@ try {
     if (-not $NoSign -and (Test-Path -LiteralPath (Join-Path $packageDir 'ZygoteUwp_TemporaryKey.cer'))) {
         Copy-Item -LiteralPath (Join-Path $packageDir 'ZygoteUwp_TemporaryKey.cer') -Destination (Join-Path $zipStage 'ZygoteUwp_TemporaryKey.cer') -Force
     }
-    $zipChecksumLines = @()
+    $zipDependencyFiles = @()
+    if (Test-Path -LiteralPath $dependenciesDir) {
+        Copy-Item -LiteralPath $dependenciesDir -Destination (Join-Path $zipStage 'Dependencies') -Recurse -Force
+        $zipDependencyFiles = @(Get-ChildItem -LiteralPath (Join-Path $zipStage 'Dependencies') -Recurse -File |
+            Where-Object { $_.Extension -in '.appx', '.msix' } | Sort-Object FullName)
+    }
+    $zipChecksumEntries = @()
     foreach ($a in ($zipArtifacts | Sort-Object)) {
-        $hash = (Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash.ToLowerInvariant()
-        $zipChecksumLines += "$hash  $(Split-Path -Leaf $a)"
+        $zipChecksumEntries += [pscustomobject]@{ File = $a; Relative = (Split-Path -Leaf $a) }
+    }
+    foreach ($d in $zipDependencyFiles) {
+        $zipChecksumEntries += [pscustomobject]@{
+            File = $d.FullName
+            Relative = $d.FullName.Substring($zipStage.Length + 1)
+        }
+    }
+    $zipChecksumLines = @()
+    foreach ($entry in ($zipChecksumEntries | Sort-Object Relative)) {
+        $hash = (Get-FileHash -LiteralPath $entry.File -Algorithm SHA256).Hash.ToLowerInvariant()
+        $zipChecksumLines += "$hash  $($entry.Relative)"
     }
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     if ($zipChecksumLines.Count -gt 0) {
         [System.IO.File]::WriteAllLines((Join-Path $zipStage 'SHA256SUMS.txt'), $zipChecksumLines, $utf8NoBom)
     }
     $mobileNote = if ($Architectures -contains 'ARM') {
-        'Windows 10 Mobile: copy the ARM .appx and the .cer to the phone, trust the .cer, then tap the .appx; see README.md.'
+        'Windows 10 Mobile: copy the ARM .appx, the .cer and Dependencies\ARM\*.appx to the phone; trust the .cer, install the ARM dependency packages if missing, then tap the app .appx; see README.md.'
     } else {
         'Windows 10 Mobile: use an ARM package from the Release zip; this build does not contain an ARM package.'
     }
+    $dependencyInfo = if ($zipDependencyFiles.Count -gt 0) {
+        @('', 'Dependencies:') + @($zipDependencyFiles | ForEach-Object { '  ' + $_.FullName.Substring($zipStage.Length + 1) })
+    } else { @() }
     $buildInfo = @(
         'Zygote Music UWP distribution',
         "Version: $packageVersion",
@@ -442,10 +510,10 @@ try {
         "Signed: $(-not $NoSign)",
         '',
         'Artifacts:'
-    ) + @($zipArtifacts | Sort-Object | ForEach-Object { '  ' + (Split-Path -Leaf $_) }) + @(
+    ) + @($zipArtifacts | Sort-Object | ForEach-Object { '  ' + (Split-Path -Leaf $_) }) + $dependencyInfo + @(
         '',
         'Verify the package files with SHA256SUMS.txt (PowerShell: Get-FileHash <file> -Algorithm SHA256).',
-        'Desktop Windows: run install.cmd and accept the UAC prompt (trusts the .cer in LocalMachine stores and installs the package).',
+        'Desktop Windows: run install.cmd and accept the UAC prompt; it trusts the .cer and installs the matching framework dependencies automatically.',
         $mobileNote
     )
     [System.IO.File]::WriteAllLines((Join-Path $zipStage 'BUILD-INFO.txt'), $buildInfo, $utf8NoBom)
@@ -465,6 +533,7 @@ foreach ($a in ($artifacts | Sort-Object Name)) {
     Write-Host ("  {0,-52} {1,8:N2} MB" -f $a.Name, ($a.Length / 1MB))
 }
 Write-Host "  artifacts:     $packageDir"
+Write-Host "  dependencies:  $($dependencyFiles.Count) package(s) in $dependenciesDir"
 Write-Host "  checksums:     $(Join-Path $packageDir 'SHA256SUMS.txt')"
 Write-Host "  zip:           $zipPath ($zipSizeMB MB)"
 Write-Host ""

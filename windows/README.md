@@ -99,8 +99,9 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
 2. 注入 `zygote-uwp-host.js`（宿主标记 + 兼容脚本）；
 3. 调用 VS2017 MSBuild 编译（`TargetPlatformVersion=10.0.15063.0`，`TargetPlatformMinVersion=10.0.15063.0`）；
 4. 用本地自签名证书签名并打包到 `windows/package/`；三架构齐全时生成 `.appxbundle`；
-5. 把 `install.ps1`、`install.cmd` 与公钥证书 `ZygoteUwp_TemporaryKey.cer` 复制到 `windows/package/`，让产物目录可直接拷到别的电脑安装。
-6. 自动把本次构建的安装包、证书、安装脚本、README、`BUILD-INFO.txt` 与本次校验和打成分发 zip：`ZygoteMusic_<version>_Release.zip`（全架构 Release）或 `ZygoteMusic_<version>_Debug_x64.zip`（Debug x64）。自定义架构子集时 zip 名会带 `_x64-x86` 之类的后缀。
+5. 把 MSBuild 解析出的框架依赖复制到 `windows/package/Dependencies/<arch>/`（`Microsoft.VCLibs.140.00` 与 `Microsoft.NET.CoreRuntime.1.1`；Debug 为 `Microsoft.VCLibs.140.00.Debug`）；
+6. 把 `install.ps1`、`install.cmd` 与公钥证书 `ZygoteUwp_TemporaryKey.cer` 复制到 `windows/package/`，让产物目录可直接拷到别的电脑安装；
+7. 自动把本次构建的安装包、证书、`Dependencies/`、安装脚本、README、`BUILD-INFO.txt` 与本次校验和打成分发 zip：`ZygoteMusic_<version>_Release.zip`（全架构 Release）或 `ZygoteMusic_<version>_Debug_x64.zip`（Debug x64）。自定义架构子集时 zip 名会带 `_x64-x86` 之类的后缀。
 
 ### 安装 / 运行
 
@@ -116,20 +117,24 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
 - **安装签名包（桌面 Windows 推荐）**：`windows/package/` 同时提供 `install.cmd`、`install.ps1`、`ZygoteUwp_TemporaryKey.cer`。双击 `install.cmd`，在 UAC 提示中选“是”。`install.cmd`/`install.ps1` 依赖桌面 PowerShell、UAC 和 `LocalMachine` 证书存储，**不适用于 Windows 10 Mobile**（手机步骤见下方“Windows 10 Mobile”）。脚本会：
   1. 把 `.cer` 加入本机 `LocalMachine\Root`（受信任的根证书颁发机构）与 `LocalMachine\TrustedPeople`（受信任的人）；
   2. 校验 `.cer` 指纹与包签名一致、且包签名已受信任；
-  3. 默认安装最新的 `*_Release.appxbundle`（找不到时用 `*_x64_Release.appx`；也可用 `-Package` 指定）；
-  4. 同版本会先以 `-PreserveApplicationData` 替换，旧版本则原地升级并保留用户数据。
+  3. 自动安装 `Dependencies\<arch>\` 中缺失的微软框架依赖（已安装更高版本则跳过）；
+  4. 默认安装最新的 `*_Release.appxbundle`（找不到时用 `*_x64_Release.appx`；也可用 `-Package` 指定）；
+  5. 同版本会先以 `-PreserveApplicationData` 替换，旧版本则原地升级并保留用户数据。
 
   也可手动以管理员身份执行：
 
   ```powershell
   Import-Certificate -FilePath .\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\Root
   Import-Certificate -FilePath .\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
-  Add-AppxPackage -Path .\ZygoteMusic_1.0.0.15_Release.appxbundle
+  $deps = (Get-ChildItem .\Dependencies\x64\*.appx).FullName
+  Add-AppxPackage -Path .\ZygoteMusic_1.0.0.15_Release.appxbundle -DependencyPath $deps
   ```
 
   或双击 `.cer` → 安装证书 → 选择“本地计算机” → 将所有的证书都放入下列存储 → “受信任的根证书颁发机构” → 完成；为稳妥起见可在“受信任的人”中再导入一次。
 
 - **提示 `0x800B010A` / `0x800B0109`（无法验证发布者证书 / 根证书不受信任）**：原因是自签名证书的根不在本机“本地计算机”的受信任存储中。开发机的构建脚本只把证书放进了 `CurrentUser\TrustedPeople`，它只够本机构建/松散注册使用，不足以让 AppX 部署服务信任签名（实测只导入当前用户存储仍报 `0x800B0109`）。按上一条用管理员权限把随包 `.cer` 导入 `LocalMachine\Root` 与 `LocalMachine\TrustedPeople`，或直接运行 `install.cmd` 即可。没有管理员权限时，使用下面的开发者模式松散注册。
+
+- **提示“应用安装程序无法安装包相关项” / `0x80073CF3`**：目标电脑缺少包清单声明的框架依赖 `Microsoft.VCLibs.140.00`（Debug 为 `Microsoft.VCLibs.140.00.Debug`）和 `Microsoft.NET.CoreRuntime.1.1`。现在构建会把 MSBuild 解析出的依赖放进 `windows/package/Dependencies/<arch>/` 并随 zip 分发；`install.cmd`/`install.ps1` 会先自动安装对应架构的依赖，再安装应用。直接双击 `.appxbundle` 仍可能因为不加载依赖而报此错，请改用 `install.cmd`，或手动先安装 `Dependencies\<arch>\*.appx`。
 
 - **开发者模式松散注册（不需要证书信任和管理员权限）**：先在“设置 → 更新和安全 → 开发者选项”开启“开发人员模式”，并已构建 `windows/ZygoteUwp/bin/x64/Release/AppxManifest.xml`（或 Debug）：
 
@@ -144,9 +149,10 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
 
   1. 检查系统版本：“设置 → 系统 → 关于 → 更多信息”，OS 内部版本必须不低于 `10.0.15063.0`（1703；后续 15254 也可以）。低于 15063 无法安装当前清单（MinVersion 15063）的包，需要先升级手机或另行降级目标版本重建。
   2. 开启开发者模式：“设置 → 更新和安全 → 开发人员选项 → 开发人员模式”。
-  3. 把 `ZygoteMusic_1.0.0.15_ARM_Release.appx` 和 `ZygoteUwp_TemporaryKey.cer` 拷到手机（USB/MTP 传到“下载”或 SD 卡，或用 OneDrive/邮件）。手机是 32 位 ARM，**不要装 x64/x86 包**；也可以试 `ZygoteMusic_1.0.0.15_Release.appxbundle`，它会自动选择 ARM 包。
+  3. 把 `ZygoteMusic_1.0.0.15_ARM_Release.appx`、`ZygoteUwp_TemporaryKey.cer` 以及 `Dependencies/ARM/` 下的 `Microsoft.VCLibs.ARM.14.00.appx`、`Microsoft.NET.CoreRuntime.1.1.appx` 拷到手机（USB/MTP 传到“下载”或 SD 卡，或用 OneDrive/邮件）。手机是 32 位 ARM，**不要装 x64/x86 包**；也可以试 `ZygoteMusic_1.0.0.15_Release.appxbundle`，它会自动选择 ARM 包。
   4. 在手机“文件资源管理器”里点开 `ZygoteUwp_TemporaryKey.cer`，查看证书详情（颁发者 `Zygote Music Dev`，指纹 `515C0CC2F68E5517FAA1E295D3C5D76E1DD82F67`，有效期 2026-12-26 至 2031-12-26），点“安装证书/安装”。若文件管理器没有安装按钮，改用邮件附件或 OneDrive 打开 `.cer`，不要用浏览器预览。
-  5. 再点开 `ZygoteMusic_1.0.0.15_ARM_Release.appx` →“安装”。同发布者/同家族的旧版本会原地升级并保留数据；如果旧包来自不同发布者，需要先卸载旧包（会丢失旧包数据）。若 `.appx` 无法安装，可改试 `.appxbundle`。
+  5. 如果手机提示缺少框架，先依次点开 `Dependencies/ARM/` 下的 `Microsoft.VCLibs.ARM.14.00.appx`、`Microsoft.NET.CoreRuntime.1.1.appx` 安装（微软签名，无需导入证书；若提示已安装则跳过）。
+  6. 再点开 `ZygoteMusic_1.0.0.15_ARM_Release.appx` →“安装”。同发布者/同家族的旧版本会原地升级并保留数据；如果旧包来自不同发布者，需要先卸载旧包（会丢失旧包数据）。若 `.appx` 无法安装，可改试 `.appxbundle`。
 
   若仍报 `0x800B010A`/`0x800B0109`：确认导入的是随包这份证书、设备日期时间已设为自动；如之前装错过证书，先在证书管理中删除旧证书再重装。文件点开没有安装入口时，也可在手机开启“设备门户/Device Portal”，从电脑浏览器进入手机的 Device Portal 部署 ARM 包（证书仍需先在手机上信任）。目前没有 Windows 10 Mobile 真机，本机只验证了 ARM 包可编译、签名有效和清单 MinVersion；手机端实际安装/启动/播放尚未真机验收。若使用应用商店/企业分发，请替换为正式证书并更新清单身份。
 
@@ -520,3 +526,13 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - zip 顶层目录与 zip 同名，包含本次构建的安装包（全架构 Release 还含 `.appxbundle`）、签名证书（签名构建）、`install.ps1`、`install.cmd`、`README.md`、`BUILD-INFO.txt` 与 zip 专用 `SHA256SUMS.txt`；Debug zip 不含 ARM 包，其 `BUILD-INFO.txt` 会提示手机使用 Release zip。
 - 校验：Debug zip 9,320,677 字节、SHA-256 `16d40e2fa67a024582670c20fd822399eab189cd00460e0e3b0f17c1812fb732`；Release zip 54,403,241 字节、SHA-256 `cb15fb2d05ce7237a24032679e7b61e4e4224bbb58ac21188dfff8b7d50a1f39`。两个 zip 均解压检查结构并用内部 `SHA256SUMS.txt` 逐项校验通过；zip 创建失败会使构建失败。
 - 回归：`npx tsc --noEmit`、`npm run lint`、根测试 **258/258**、`npm run pack` 通过；Android APK 未变（universal SHA-256 `543ec827…cbff9`）。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束。
+
+---
+
+## 26. 1.0.0.15：“应用安装程序无法安装包相关项”修复（框架依赖打包）
+
+- **根因**：包内生成的 AppxManifest 依赖 `Microsoft.VCLibs.140.00`（Debug 为 `.Debug`）与 `Microsoft.NET.CoreRuntime.1.1`，但之前只分发顶层 appx/appxbundle，没有带上 MSBuild 生成的 `Dependencies` 框架包。目标电脑缺少框架时，App Installer 报“应用安装程序无法安装包相关项”/`0x80073CF3`，甚至到不了证书校验。
+- **修复**：`build.ps1` 现在把各架构的框架依赖复制到 `windows/package/Dependencies/<arch>/`（Release 全架构 6 个，Debug x64 2 个），写入 `SHA256SUMS.txt`，并随 zip 分发、列入 zip 内校验和与 `BUILD-INFO.txt`；`install.ps1` 会按架构检测并安装缺失的微软签名框架（已装同版本或更高版本则跳过），再安装应用/松散注册。`install.cmd` 仍负责提权并信任开发证书。
+- **验证**：移除当前用户的 CoreRuntime 与 Debug VCLibs 后运行 `install.ps1 -Loose`，脚本自动补装两个框架并成功注册，13 个 kv 文件保留；再次运行会跳过已安装框架。安装依赖后以普通用户 `Add-AppxPackage -Path` 签名包，失败原因已从 `0x80073CF3` 变为仅剩证书信任 `0x800B0109`。Release zip **78,902,199 字节**、SHA-256 `e03ad1d0598f5d9fb86b3e03669a3076a8e28e1afc37719ca441efcd9a16447c`；Debug zip **19,685,526 字节**、SHA-256 `6f981a7e9e933e7a4a8843f15f1ca443c7a4c4636fd1319541d8f5a15f5f1679`；两个 zip 解压后内部校验和全部通过。
+- **Windows 10 Mobile**：Release zip 的 `Dependencies/ARM/` 含 `Microsoft.VCLibs.ARM.14.00.appx` 与 `Microsoft.NET.CoreRuntime.1.1.appx`；若手机缺框架，先安装这两个微软签名包，再安装 `ZygoteMusic_1.0.0.15_ARM_Release.appx`。`install.cmd` 仅桌面可用。
+- **回归**：`npx tsc --noEmit`、`npm run lint`、根测试 **258/258**、`npm run pack` 通过；Android APK 未变。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束。

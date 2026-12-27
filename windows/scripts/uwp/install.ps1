@@ -36,6 +36,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $packageName = 'ZygoteMusic.UWP'
+try { Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop } catch { }
 
 function Write-Info([string]$Message) {
     Write-Host "[zygote] $Message"
@@ -185,6 +186,131 @@ function Assert-CertificateMatchesPackage([string]$CertPath, [string]$PackagePat
     return $cert
 }
 
+function Get-NormalizedArchitecture([string]$Architecture) {
+    if ([string]::IsNullOrWhiteSpace($Architecture)) { return '' }
+    switch ($Architecture.ToLowerInvariant()) {
+        'x64' { return 'x64' }
+        'amd64' { return 'x64' }
+        'x86' { return 'x86' }
+        'arm' { return 'ARM' }
+        'arm64' { return 'x64' }
+        default { return '' }
+    }
+}
+
+function Get-HostArchitecture {
+    $architecture = $env:PROCESSOR_ARCHITEW6432
+    if ([string]::IsNullOrWhiteSpace($architecture)) { $architecture = $env:PROCESSOR_ARCHITECTURE }
+    $normalized = Get-NormalizedArchitecture $architecture
+    if ([string]::IsNullOrWhiteSpace($normalized)) { return 'x64' }
+    return $normalized
+}
+
+function Get-AppxIdentityFromPackage([string]$PackagePath) {
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($PackagePath)
+    try {
+        $entry = $zip.Entries | Where-Object { $_.FullName -eq 'AppxManifest.xml' } | Select-Object -First 1
+        if (-not $entry) { return $null }
+        $reader = New-Object System.IO.StreamReader($entry.Open())
+        try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        [xml]$xml = $text
+        return [pscustomobject]@{
+            Name = [string]$xml.Package.Identity.Name
+            Version = [string]$xml.Package.Identity.Version
+            Architecture = [string]$xml.Package.Identity.ProcessorArchitecture
+        }
+    } finally {
+        $zip.Dispose()
+    }
+}
+
+function Get-PackageArchitecture([string]$PackagePath) {
+    $extension = [System.IO.Path]::GetExtension($PackagePath).ToLowerInvariant()
+    if ($extension -eq '.appx') {
+        try {
+            $identity = Get-AppxIdentityFromPackage $PackagePath
+            $normalized = Get-NormalizedArchitecture ([string]$identity.Architecture)
+            if (-not [string]::IsNullOrWhiteSpace($normalized)) { return $normalized }
+        } catch { }
+        if ((Split-Path -Leaf $PackagePath) -match '_(x64|x86|ARM)_') {
+            $normalized = Get-NormalizedArchitecture $matches[1]
+            if (-not [string]::IsNullOrWhiteSpace($normalized)) { return $normalized }
+        }
+    }
+    return Get-HostArchitecture
+}
+
+function Get-DependenciesRoot([string]$PackagePath) {
+    $packageDirectory = Split-Path -Parent $PackagePath
+    $candidates = @(
+        (Join-Path $scriptDir 'Dependencies'),
+        (Join-Path $packageDirectory 'Dependencies'),
+        (Join-Path $scriptDir '..\..\package\Dependencies')
+    )
+    foreach ($candidate in $candidates) {
+        $full = [System.IO.Path]::GetFullPath($candidate)
+        if (Test-Path -LiteralPath $full) { return $full }
+    }
+    return ''
+}
+
+function Get-DependencyPackages([string]$PackagePath, [string]$ArchitectureOverride = '') {
+    $root = Get-DependenciesRoot $PackagePath
+    if ([string]::IsNullOrWhiteSpace($root)) { return @() }
+    $architecture = if (-not [string]::IsNullOrWhiteSpace($ArchitectureOverride)) {
+        Get-NormalizedArchitecture $ArchitectureOverride
+    } else {
+        Get-PackageArchitecture $PackagePath
+    }
+    if ([string]::IsNullOrWhiteSpace($architecture)) { $architecture = Get-HostArchitecture }
+
+    $found = @()
+    foreach ($filter in @('*.appx', '*.msix')) {
+        $found += @(Get-ChildItem -LiteralPath $root -Filter $filter -File -ErrorAction SilentlyContinue)
+    }
+    $architectureDirectory = Join-Path $root $architecture
+    if (Test-Path -LiteralPath $architectureDirectory) {
+        foreach ($filter in @('*.appx', '*.msix')) {
+            $found += @(Get-ChildItem -LiteralPath $architectureDirectory -Filter $filter -File -ErrorAction SilentlyContinue)
+        }
+    }
+    $dependencies = @($found | Sort-Object FullName -Unique)
+    foreach ($dependency in $dependencies) {
+        $signature = Get-AuthenticodeSignature -FilePath $dependency.FullName -ErrorAction Stop
+        if ($signature.Status -ne 'Valid') {
+            Fail "Dependency signature is not trusted: $($dependency.Name) ($($signature.Status)). $($signature.StatusMessage)"
+        }
+    }
+    if ($dependencies.Count -gt 0) {
+        Write-Info "Found $($dependencies.Count) bundled framework package(s) for $architecture."
+    }
+    return @($dependencies | Sort-Object Name | Select-Object -ExpandProperty FullName)
+}
+
+function Install-DependencyPackages([string[]]$Dependencies, [string]$FallbackArchitecture = '') {
+    if (-not $Dependencies -or $Dependencies.Count -eq 0) { return }
+    foreach ($dependencyPath in $Dependencies) {
+        $identity = Get-AppxIdentityFromPackage $dependencyPath
+        if (-not $identity) {
+            Fail "Cannot read the package identity from dependency: $dependencyPath"
+        }
+        $dependencyArch = Get-NormalizedArchitecture ([string]$identity.Architecture)
+        if ([string]::IsNullOrWhiteSpace($dependencyArch)) { $dependencyArch = Get-NormalizedArchitecture $FallbackArchitecture }
+        if ([string]::IsNullOrWhiteSpace($dependencyArch)) { $dependencyArch = Get-HostArchitecture }
+        $installed = @(Get-AppxPackage -Name $identity.Name -ErrorAction SilentlyContinue | Where-Object {
+            $installedArch = Get-NormalizedArchitecture ([string]$_.Architecture)
+            [string]::IsNullOrWhiteSpace($installedArch) -or $installedArch -eq $dependencyArch
+        })
+        $newest = $installed | Sort-Object { [version]$_.Version } -Descending | Select-Object -First 1
+        if ($newest -and [version]$newest.Version -ge [version]$identity.Version) {
+            Write-Info "Framework $($identity.Name) $($newest.Version) ($dependencyArch) is already installed."
+            continue
+        }
+        Write-Info "Installing framework $($identity.Name) $($identity.Version) ($dependencyArch)..."
+        Add-AppxPackage -Path $dependencyPath -ForceApplicationShutdown -ErrorAction Stop
+    }
+}
+
 # ----------------------------------------------------------------------------------------------------
 # Loose layout mode: no certificate trust, no administrator rights, Developer Mode required.
 # ----------------------------------------------------------------------------------------------------
@@ -195,10 +321,18 @@ if ($Loose) {
     }
     $manifest = [xml](Get-Content -LiteralPath $manifestPath -Raw)
     $targetVersion = [string]$manifest.Package.Identity.Version
+    $manifestArchitecture = [string]$manifest.Package.Identity.ProcessorArchitecture
+    $dependencies = @(Get-DependencyPackages $manifestPath $manifestArchitecture)
     Stop-RunningApp
     Remove-SameVersionPackages $targetVersion
     try {
-        Add-AppxPackage -Register $manifestPath -ErrorAction Stop
+        Install-DependencyPackages $dependencies $manifestArchitecture
+        if ($dependencies.Count -gt 0) {
+            Add-AppxPackage -Register $manifestPath -ErrorAction Stop
+        } else {
+            Write-Info 'No bundled Dependencies folder found; the required frameworks must already be installed.'
+            Add-AppxPackage -Register $manifestPath -ErrorAction Stop
+        }
     } catch {
         Fail "Loose registration failed: $($_.Exception.Message). Enable Windows Developer Mode (Settings > Update & Security > For developers > Developer Mode) or use the signed install (run install.cmd as administrator)."
     }
@@ -252,12 +386,19 @@ if ($Loose) {
     if ($signature.Status -ne 'Valid') {
         Fail "The package signature is still not trusted after importing the certificate (status: $($signature.Status)). $($signature.StatusMessage)"
     }
+    $dependencies = @(Get-DependencyPackages $Package)
 
     $targetVersion = Get-VersionFromPackageName $Package
     Stop-RunningApp
     Remove-SameVersionPackages $targetVersion
+    if ($dependencies.Count -gt 0) {
+        Install-DependencyPackages $dependencies
+    }
     Write-Info "Installing $Package"
     try {
+        if ($dependencies.Count -eq 0) {
+            Write-Info 'No bundled Dependencies folder found; the required frameworks must already be installed.'
+        }
         Add-AppxPackage -Path $Package -ForceApplicationShutdown -ErrorAction Stop
     } catch {
         Fail "Add-AppxPackage failed: $($_.Exception.Message)"

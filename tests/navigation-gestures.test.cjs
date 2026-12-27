@@ -219,3 +219,18 @@ test('swipe view without follow keeps its original static wrapper behavior', () 
   assert.equal(swipes, 1)
   assert.equal(app.springs.length, 0)
 })
+
+test('player reveal keeps the real previous screen under the transparent stack root', () => {
+  const navigation = read('src/navigation/navigation.ts')
+  assert.match(navigation, /componentBackgroundColor: 'transparent'/)
+  const patch = read('patch-rnn-android.js')
+  assert.match(patch, /viewcontrollers\/stack\/StackController\.java/)
+  assert.match(patch, /Keep the previous screen attached beneath/)
+  const stackController = read('node_modules/react-native-navigation/android/src/main/java/com/reactnativenavigation/viewcontrollers/stack/StackController.java')
+  assert.match(stackController, /Keep the previous screen attached beneath/)
+  assert.doesNotMatch(stackController, /if \(!peek\(\)\.equals\(toRemove\)\) getView\(\)\.removeView/)
+  // Re-running postinstall must not add another closing parenthesis to the image animator patch.
+  const imageAnimator = read('node_modules/react-native-navigation/android/src/main/java/com/reactnativenavigation/views/element/animators/ReactImageMatrixAnimator.kt')
+  assert.match(imageAnimator, /setActualImageScaleType\(InterpolatingScaleType\(/)
+  assert.doesNotMatch(imageAnimator, /\)\)\)/)
+})

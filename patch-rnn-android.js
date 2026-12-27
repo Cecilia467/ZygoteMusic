@@ -24,7 +24,15 @@ const patches = {
   ],
   'views/element/animators/ReactImageMatrixAnimator.kt': [
     ['hierarchy.actualImageScaleType = InterpolatingScaleType(', 'hierarchy.setActualImageScaleType(InterpolatingScaleType('],
-    ['PointF(to.width / 2f, to.height / 2f)\n            )', 'PointF(to.width / 2f, to.height / 2f)\n            ))'],
+    ['PointF(to.width / 2f, to.height / 2f)\n            )\n', 'PointF(to.width / 2f, to.height / 2f)\n            ))\n'],
+  ],
+  'viewcontrollers/stack/StackController.java': [
+    [
+      '        if (!peek().equals(toRemove)) getView().removeView(toRemove.getView());\n',
+      '        // Keep the previous screen attached beneath the top screen so transparent\n' +
+      '        // screens (the player) reveal the real previous page while dragging.\n' +
+      '        // Popped screens are still detached by ViewController.destroy().\n',
+    ],
   ],
 }
 

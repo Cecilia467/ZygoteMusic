@@ -70,7 +70,8 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
             backgroundColor: 'transparent',
           },
           layout: {
-            // 下滑跟手时让页面下方露出上一页；PageContent 自己仍绘制不透明页面底色。
+            // 下滑跟手时让页面下方露出上一页（RNN 栈保留上一页视图，见 patch-rnn-android.js）；
+            // PageContent 自己仍绘制不透明页面底色。
             componentBackgroundColor: 'transparent',
           },
           animations: {

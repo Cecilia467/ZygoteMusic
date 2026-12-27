@@ -1,4 +1,4 @@
-import { memo, useMemo, useEffect, useRef, useCallback } from 'react'
+import { memo, useMemo, useEffect, useRef, useCallback, useState } from 'react'
 import { View, FlatList, type FlatListProps, type LayoutChangeEvent, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
 // import { useLayout } from '@/utils/hooks'
 import { type Line, useLrcPlay, useLrcSet } from '@/plugins/lyric'
@@ -103,6 +103,10 @@ const LrcLine = memo(({ line, lineNum, activeLine, onLayout }: LineProps) => {
     nextProps.activeLine != nextProps.lineNum
 })
 const wait = async() => new Promise(resolve => setTimeout(resolve, 100))
+// Keep the active line comfortably below the top edge, but cap the top blank on
+// tall desktop/tablet lyric panes (42% of 864px would otherwise be ~360px).
+const MAX_ANCHOR_OFFSET = 180
+const getAnchorOffset = (listHeight: number) => Math.min(listHeight * 0.42, MAX_ANCHOR_OFFSET)
 
 export default () => {
   const motion = usePlayerMotion()
@@ -121,6 +125,9 @@ export default () => {
   const scrollInfoRef = useRef<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
   const listLayoutInfoRef = useRef<{ spaceHeight: number, lineHeights: number[] }>({ spaceHeight: 0, lineHeights: [] })
   const scrollCancelRef = useRef<(() => void) | null>(null)
+  const [listHeight, setListHeight] = useState(0)
+  const listHeightRef = useRef(0)
+  const anchorOffsetRef = useRef(-1)
   const isShowLyricProgressSetting = useSettingValue('playDetail.isShowLyricProgressSetting')
   // useLock()
   // const [imgUrl, setImgUrl] = useState(null)
@@ -139,30 +146,61 @@ export default () => {
     if (index < 0) return
     if (flatListRef.current) {
       // console.log('handleScrollToActive', index)
-      if (motionRef.current && scrollInfoRef.current && lineRef.current.line - lineRef.current.prevLine == 1) {
-        let offset = listLayoutInfoRef.current.spaceHeight
+      const measuredHeight = listHeightRef.current
+      const anchorOffset = anchorOffsetRef.current >= 0 ? anchorOffsetRef.current : null
+      const viewportHeight = scrollInfoRef.current?.layoutMeasurement.height ?? measuredHeight
+      const anchor = anchorOffset ?? viewportHeight * 0.42
+      const layoutInfo = listLayoutInfoRef.current
+      // Prefer an exact offset computed from measured line heights. This also
+      // works for the first line before VirtualizedList has measured a cell for
+      // scrollToIndex (where viewPosition alone could leave the list at 0 and
+      // expose the whole header spacer as a blank area).
+      let target: number | null = null
+      if (layoutInfo.spaceHeight > 0 && layoutInfo.lineHeights[index] > 0) {
+        let offset = layoutInfo.spaceHeight
+        let complete = true
         for (let line = 0; line < index; line++) {
-          offset += listLayoutInfoRef.current.lineHeights[line]
+          const height = layoutInfo.lineHeights[line]
+          if (!(height > 0)) { complete = false; break }
+          offset += height
         }
-        offset += (listLayoutInfoRef.current.lineHeights[line] ?? 0) / 2
-        try {
-          scrollCancelRef.current = scrollTo(flatListRef.current, scrollInfoRef.current, offset - scrollInfoRef.current.layoutMeasurement.height * 0.42, 600, () => {
-            scrollCancelRef.current = null
-          })
-        } catch {}
-      } else {
-        if (scrollCancelRef.current) {
-          scrollCancelRef.current()
-          scrollCancelRef.current = null
+        if (complete) {
+          offset += layoutInfo.lineHeights[index] / 2
+          target = Math.max(0, offset - anchor)
         }
-        try {
-          flatListRef.current.scrollToIndex({
-            index,
-            animated: motionRef.current,
-            viewPosition: 0.42,
-          })
-        } catch {}
       }
+      if (target != null) {
+        if (motionRef.current && scrollInfoRef.current) {
+          try {
+            scrollCancelRef.current = scrollTo(flatListRef.current, scrollInfoRef.current, target, 600, () => {
+              scrollCancelRef.current = null
+            })
+          } catch {}
+        } else {
+          if (scrollCancelRef.current) {
+            scrollCancelRef.current()
+            scrollCancelRef.current = null
+          }
+          try {
+            flatListRef.current.scrollToOffset({ offset: target, animated: false })
+          } catch {}
+        }
+        return
+      }
+      const viewPosition = anchorOffset != null && measuredHeight > 0
+        ? anchorOffset / measuredHeight
+        : 0.42
+      if (scrollCancelRef.current) {
+        scrollCancelRef.current()
+        scrollCancelRef.current = null
+      }
+      try {
+        flatListRef.current.scrollToIndex({
+          index,
+          animated: motionRef.current,
+          viewPosition,
+        })
+      } catch {}
     }
   }
 
@@ -284,6 +322,17 @@ export default () => {
   const handleSpaceLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     listLayoutInfoRef.current.spaceHeight = nativeEvent.layout.height
     playLineRef.current?.updateLayoutInfo(listLayoutInfoRef.current)
+    requestAnimationFrame(() => {
+      if (!isPauseScrollRef.current) handleScrollToActive()
+    })
+  }, [])
+
+  const handleListLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
+    const height = nativeEvent.layout.height
+    if (!(height > 0)) return
+    listHeightRef.current = height
+    anchorOffsetRef.current = getAnchorOffset(height)
+    setListHeight(prev => prev === height ? prev : height)
   }, [])
 
   const handlePlayLine = useCallback((time: number) => {
@@ -299,8 +348,17 @@ export default () => {
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`
 
   const spaceComponent = useMemo(() => (
-    <View style={styles.space} onLayout={handleSpaceLayout}></View>
-  ), [handleSpaceLayout])
+    <View style={[styles.space, { height: listHeight }]} onLayout={handleSpaceLayout}></View>
+  ), [handleSpaceLayout, listHeight])
+
+  useEffect(() => {
+    if (!(listHeight > 0)) return
+    requestAnimationFrame(() => {
+      playLineRef.current?.updateLayoutInfo(listLayoutInfoRef.current)
+      if (lyricLines.length && !isPauseScrollRef.current) handleScrollToActive()
+    })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listHeight])
 
   return (
     <>
@@ -314,6 +372,7 @@ export default () => {
             keyExtractor={getkey}
             style={styles.container}
             ref={flatListRef}
+            onLayout={handleListLayout}
             showsVerticalScrollIndicator={false}
             ListHeaderComponent={spaceComponent}
             ListFooterComponent={spaceComponent}
@@ -330,7 +389,7 @@ export default () => {
             <Text className="text-center text-muted-foreground">{t('lyric_empty')}</Text>
           </View>
           )}
-      { isShowLyricProgressSetting ? <PlayLine ref={playLineRef} onPlayLine={handlePlayLine} /> : null }
+      { isShowLyricProgressSetting ? <PlayLine ref={playLineRef} onPlayLine={handlePlayLine} anchorOffset={listHeight > 0 ? getAnchorOffset(listHeight) : undefined} /> : null }
     </>
   )
 }
@@ -343,7 +402,7 @@ const styles = createStyle({
     // backgroundColor: 'rgba(0,0,0,0.1)',
   },
   space: {
-    paddingTop: '100%',
+    height: 0,
   },
   line: {
     paddingTop: 10,

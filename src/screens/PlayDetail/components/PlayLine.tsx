@@ -17,11 +17,13 @@ export interface PlayLineType {
 
 export interface PlayLineProps {
   onPlayLine: (time: number) => void
+  /** Pixel offset of the active lyric line from the top of the lyric viewport. */
+  anchorOffset?: number
 }
 
 const ANIMATION_DURATION = 300
 
-export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => {
+export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine, anchorOffset }, ref) => {
   const t = useI18n()
   const [scrollInfo, setScrollInfo] = useState<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
   const [listLayoutInfo, setListLayoutInfo] = useState<{ spaceHeight: number, lineHeights: number[] }>({ spaceHeight: 0, lineHeights: [] })
@@ -67,7 +69,7 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
   }
 
   if (!scrollInfo || !visible) return null
-  const offset = scrollInfo.contentOffset.y + scrollInfo.layoutMeasurement.height * 0.4
+  const offset = scrollInfo.contentOffset.y + (anchorOffset ?? scrollInfo.layoutMeasurement.height * 0.4)
   let lineOffset = listLayoutInfo.spaceHeight
   let targetLineNum = -1
   for (let line = 0; line < listLayoutInfo.lineHeights.length; line++) {
@@ -80,7 +82,7 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
   const time = lyricLines[targetLineNum]?.time ?? 0
   const timeLabel = formatPlayTime2(time / 1000)
   return (
-    <Animated.View pointerEvents="box-none" style={{ ...styles.playLine, opacity: opsAnim }}>
+    <Animated.View pointerEvents="box-none" style={{ ...styles.playLine, ...(anchorOffset != null ? { top: anchorOffset } : null), opacity: opsAnim }}>
       <Text className="px-1 text-xs tabular-nums" style={styles.label}>{timeLabel}</Text>
       <View pointerEvents="box-none" style={styles.lineContent}>
         <View pointerEvents="none" className="ml-[30px] flex-1 border-b border-dashed border-border" />

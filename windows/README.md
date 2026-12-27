@@ -408,12 +408,13 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 
 ---
 
-## 18. 1.0.0.9：修复“脚本未返回音频链接，但安卓端可以正常使用”
+## 18. 1.0.0.9（UWP 包 1.0.0.10）：修复“脚本未返回音频链接，但安卓端可以正常使用”
 
 详见 `AUDIT.md` 第九节与 `windows/package/evidence/round4-fixes-0606.md`。
 
-- **定位**：真实 UWP 捕获 野花🌷 `getMusicUrl` 实际请求 `http://97.64.37.235/flower/v1/url/kw/228908/128k`，headers `user-agent: lx-music/mobile / ver: 2.0.0 / source-ver: 1 / tag: 5b0a…0a5d`（脚本自身算法）与 Android 同 preload/QuickJS 应发完全一致；上游对该 IP 返回 nginx 404（主机 curl、代理、完整头/tag、真实 id、全 source 均 404；外部 Jina 报地址不可达）。属第三方 API 服务端/出口限制，非 UWP 运行时或请求构造问题；Android 可能走不同网络出口/缓存或更新脚本。
-- **修复**：新增 `src/utils/musicSdk/fallbackUrl.ts`，自定义源/内置源拿不到 URL 时对酷我歌曲用公共 `antiserver.kuwo.cn/anti.s?type=convert_url3&...` 解析（flac→320k→128k 自动降级；`*.kuwo.cn` 音频转 HTTP）；`core/music/utils.ts` 两处取 URL 失败后先走回退，再走原切源逻辑；`playable-url.ts` 将 UWP 的 http 远程音频经 `files.download` 下到 `temp:/remote-audio/<hash>.<ext>` 再以 blob 播放（直接给 HTMLAudioElement 会停在 Buffering/position 0）。
+- **定位**：真实 UWP 捕获 野花🌷 `getMusicUrl` 实际请求 `http://97.64.37.235/flower/v1/url/kw/228908/128k`，headers `user-agent: lx-music/mobile / ver: 2.0.0 / source-ver: 1 / tag: 5b0a…0a5d`（脚本自身算法）与 Android 同 preload/QuickJS 应发完全一致；上游对该 IP 返回 nginx 404。**1.0.0.9 复核更正**：Android 资产 preload 与官方 `lyswhut/lx-music-mobile` master 逐字节一致，野花脚本 md5 与 npm `flower-source-info@1.0.1` 的 `vinfo["1"].m` 一致；用同一 URL/headers/tag 从其他中国出口请求得到 `200 {"code":0,"msg":"success","data":"http://car-er.kuwo.cn/...mp3"}`，把 tag 改错则所有出口都 404；本机直连与部分其他出口 404。结论是**服务端按来源 IP 区别返回**（手机为联通出口，PC 为移动出口），不是 UWP 请求构造/QuickJS/脚本版本问题；PC 直连该 IP 无法靠改请求参数绕开。详见 `AUDIT.md` 第十节。
+- **修复**：新增 `src/utils/musicSdk/fallbackUrl.ts`，自定义源/内置源拿不到 URL 时对酷我、网易云、QQ 音乐、酷狗歌曲走公共解析（酷我 `antiserver.kuwo.cn` flac→320k→128k；网易云 `music.163.com/api/song/enhance/player/url`；QQ `u.y.qq.com` vkey 不传 filename；酷狗 `m.kugou.com` playInfo），回退成功的真实音质随结果返回；`core/music/utils.ts` 两处取 URL 失败后先走回退，再走原切源逻辑。本机直连公共 API 实测四个平台均解析出真实地址且音频 Range 返回 206；VIP/无版权返回 null。Migu 暂无公开回退。`playable-url.ts` 将 UWP 的 http 远程音频经 `files.download` 下到 `temp:/remote-audio/<hash>.<ext>` 再以 blob 播放（直接给 HTMLAudioElement 会停在 Buffering/position 0）。
 - **顺带修回归**：`kw/leaderboard.js` 改显式 `http://wbd.kuwo.cn`（S-02 收紧后签名 URL 不再被降级）；`fetch-proxy` 对 3xx 不再重试 TLS（仅 4xx/5xx 做受控 TLS 尝试），QuickJS 源 init 由 6–10s 降至 106–1217ms。
 - **真实 UWP 验证**：源 init 106ms；榜单 29 首歌正常（wbd 200）；点歌 → 野花上游 404 → 回退 antiserver 200 → 队列 URL 为真实 `http://kw-bj.kuwo.cn/...mp3`；`files.download` 成功写入 `temp:/remote-audio/` 并进入 blob 解析。**限制**：验证窗口内桌面空闲挂起应用且本机无音频端点，未确认实际出声/position 增长；解析、下载与队列 URL 已验证。
-- 测试：根 **233/233**（新增 `fallback-url.test.cjs` 2 项）、Windows **305/305**、E2E **88/88**、tsc/lint 通过；Android pack；UWP 1.0.0.9 全架构 + Debug 重建。
+- 测试：根 **236/236**（`fallback-url.test.cjs` 5 项，覆盖 kw/wy/tx/kg 与 null 分支）、Windows **305/305**、E2E **88/88**、tsc/lint 通过；Android pack；UWP 1.0.0.9 全架构 + Debug 重建。
+- 建议：野花源 `97.64.37.235` 对 PC 当前出口仍返回 404；要让该源本身可用，请让 PC 走服务端接受的出口（手机热点/可用代理或 VPN），或换用更新版源。UWP 已对 kw/wy/tx/kg 自动回退公共解析，不再因该 404 卡死；Migu 仍需可用出口或更新版源。

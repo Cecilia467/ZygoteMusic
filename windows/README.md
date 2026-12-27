@@ -100,6 +100,7 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
 3. 调用 VS2017 MSBuild 编译（`TargetPlatformVersion=10.0.15063.0`，`TargetPlatformMinVersion=10.0.15063.0`）；
 4. 用本地自签名证书签名并打包到 `windows/package/`；三架构齐全时生成 `.appxbundle`；
 5. 把 `install.ps1`、`install.cmd` 与公钥证书 `ZygoteUwp_TemporaryKey.cer` 复制到 `windows/package/`，让产物目录可直接拷到别的电脑安装。
+6. 自动把本次构建的安装包、证书、安装脚本、README、`BUILD-INFO.txt` 与本次校验和打成分发 zip：`ZygoteMusic_<version>_Release.zip`（全架构 Release）或 `ZygoteMusic_<version>_Debug_x64.zip`（Debug x64）。自定义架构子集时 zip 名会带 `_x64-x86` 之类的后缀。
 
 ### 安装 / 运行
 
@@ -510,3 +511,12 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **证书安装**：新增 `windows/scripts/uwp/install.ps1` 与 `install.cmd`，随包提供 `ZygoteUwp_TemporaryKey.cer`。双击 `install.cmd` 后接受 UAC，脚本将证书导入 `LocalMachine\Root` 与 `LocalMachine\TrustedPeople`、校验包签名并安装最新签名包；同版本先保留应用数据再替换，旧版本原地升级。`0x800B010A`/`0x800B0109` 的根因、手动导入步骤及无管理员权限时的开发者模式松散注册方案已写入根 README、本文件、`ZygoteUwp/README.md` 与 `windows/package/README.md`。
 - **旧构建清理**：`windows/package/` 只保留 1.0.0.15 最新五个包，删除 1.0.0.9～1.0.0.14 的 30 个旧包；`windows/ZygoteUwp/AppPackages/` 只保留 1.0.0.15 的四个输出目录；清理旧临时打包目录。`SHA256SUMS.txt` 重新生成，仅含最新 5 个包。
 - **验证**：`install.ps1 -Loose` 在本机注册成功并保留 13 个 kv 文件，Release x64 启动响应正常；重新构建后的 appx/appxbundle 的 `Get-AuthenticodeSignature` 均为 `Valid`。根测试 **258/258**、Windows web 测试 **314/314**、`legacy-browser.mjs` **61/61**、E2E **89/89**、`tsc`/`lint`/`web:typecheck` 全部通过。管理员提权后的 `Add-AppxPackage -Path` 流程因本会话无管理员权限且无法确认 UAC，未做端到端实测。
+
+---
+
+## 25. 1.0.0.15：每次 UWP 构建自动生成分发 zip
+
+- `build.ps1` 在每次构建结束时生成 `ZygoteMusic_<version>_<Configuration>[_<arch>].zip`：`npm run uwp:build` 生成 `ZygoteMusic_1.0.0.15_Release.zip`，`npm run uwp:build:debug` 生成 `ZygoteMusic_1.0.0.15_Debug_x64.zip`；自定义架构子集会在名字后追加架构。
+- zip 顶层目录与 zip 同名，包含本次构建的安装包（全架构 Release 还含 `.appxbundle`）、签名证书（签名构建）、`install.ps1`、`install.cmd`、`README.md`、`BUILD-INFO.txt` 与 zip 专用 `SHA256SUMS.txt`；Debug zip 不含 ARM 包，其 `BUILD-INFO.txt` 会提示手机使用 Release zip。
+- 校验：Debug zip 9,320,677 字节、SHA-256 `16d40e2fa67a024582670c20fd822399eab189cd00460e0e3b0f17c1812fb732`；Release zip 54,403,241 字节、SHA-256 `cb15fb2d05ce7237a24032679e7b61e4e4224bbb58ac21188dfff8b7d50a1f39`。两个 zip 均解压检查结构并用内部 `SHA256SUMS.txt` 逐项校验通过；zip 创建失败会使构建失败。
+- 回归：`npx tsc --noEmit`、`npm run lint`、根测试 **258/258**、`npm run pack` 通过；Android APK 未变（universal SHA-256 `543ec827…cbff9`）。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束。

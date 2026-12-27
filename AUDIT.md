@@ -459,5 +459,24 @@
 - `windows/package/` 删除 1.0.0.9～1.0.0.14 共 30 个旧包，只保留 1.0.0.15 的 x64/x86/ARM Release、appxbundle、x64 Debug，以及 `install.ps1`、`install.cmd`、`ZygoteUwp_TemporaryKey.cer`、README 与重新生成的 `SHA256SUMS.txt`（5 行）。
 - `windows/ZygoteUwp/AppPackages/` 删除 1.0.0.0～1.0.0.14 的旧版本目录，只保留 1.0.0.15 的 ARM/x64/x86 Release 与 x64 Debug 输出；`bin`/`obj` 未发现旧版本文件；删除 `%TEMP%\zygote-bundle-final` 临时打包目录（约 47.5 MB）。
 - 重新构建：`npm run web:build`、`npm run pack`（Android `zygote-v1.0.0-universal.apk` 79,648,436 字节，SHA-256 `543ec827b0aaca479cc88a6c7bcda9fc6b0aeb2e6ab20a36c651abcd3d2cbff9`；arm64 28,346,402 字节，SHA-256 `c97c0898872e0b8aaf5452ccd3710501fe0f81478f327c015f8ed4fc7dc17a12`）、`npm run uwp:build`、`npm run uwp:build:debug`。
-- 最终 UWP 产物（SHA-256 见 `windows/package/SHA256SUMS.txt`）：x64 Release 9,343,325 字节 `e4c5d328…dcad`；x86 Release 9,176,657 字节 `4b4564ee…6735`；ARM Release 8,873,405 字节 `9f0d6706…271a`；appxbundle 27,396,814 字节 `2d0ab1e6…4c12`；x64 Debug 9,364,374 字节 `4387e74a…a70a`。
+- 当时 UWP 产物（SHA-256 见 `windows/package/SHA256SUMS.txt`；后续构建见第十七节）：x64 Release 9,343,325 字节 `e4c5d328…dcad`；x86 Release 9,176,657 字节 `4b4564ee…6735`；ARM Release 8,873,405 字节 `9f0d6706…271a`；appxbundle 27,396,814 字节 `2d0ab1e6…4c12`；x64 Debug 9,364,374 字节 `4387e74a…a70a`。
 - 验证：`npx tsc --noEmit`、`npm run lint`、`npm run web:typecheck` 通过；根测试 **258/258**（新增版本同步 3 项）、Windows web 测试 **314/314**、`legacy-browser.mjs` **61/61**、E2E **89/89** 全部通过。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束，本机用户 LocalState 保留 13 个 kv 文件。
+
+---
+
+## 十七、每次 UWP 构建自动生成分发 zip
+
+### 实现
+
+- `windows/scripts/uwp/build.ps1` 新增第 5 步：在复制 `install.ps1`/`install.cmd`/`.cer` 之后，把**本次构建**的产物打成分发 zip。
+- 命名：`ZygoteMusic_<version>_<Configuration>[_<arch>].zip`。默认 `npm run uwp:build` 为 `ZygoteMusic_1.0.0.15_Release.zip`；`npm run uwp:build:debug` 为 `ZygoteMusic_1.0.0.15_Debug_x64.zip`；自定义架构子集时自动追加 `_x64-x86` 之类的后缀。
+- zip 内顶层目录与 zip 同名，包含：本次构建的 `.appx`（全架构 Release 还含 `.appxbundle`）、`ZygoteUwp_TemporaryKey.cer`（签名构建）、`install.ps1`、`install.cmd`、`README.md`、`BUILD-INFO.txt`（版本/配置/架构/构建时间/签名状态/内容清单）、zip 专用 `SHA256SUMS.txt`（只列 zip 内安装包）。Debug zip 的 `BUILD-INFO.txt` 会提示手机请使用 Release zip 的 ARM 包。
+- zip 创建使用 `Compress-Archive -CompressionLevel Optimal`，临时目录在 `%TEMP%\zygote-zip-*` 并在成功后删除；创建失败会抛错终止构建，避免“构建成功但没有 zip”。
+- 文档：根 `README.md`、`windows/README.md`、`windows/ZygoteUwp/README.md`、`windows/package/README.md` 已补充 zip 说明。
+
+### 验证
+
+- Debug 构建：`ZygoteMusic_1.0.0.15_Debug_x64.zip` 9,320,677 字节，SHA-256 `16d40e2fa67a024582670c20fd822399eab189cd00460e0e3b0f17c1812fb732`；内含 `ZygoteMusic_1.0.0.15_x64_Debug.appx`（9,364,371 字节，SHA-256 `131bcb633c2d44ee2d42e92c0122c8a29a7c1e6a0202f516cb323e541527d079`）及证书/安装脚本/README/BUILD-INFO/校验和。
+- Release 全架构构建：`ZygoteMusic_1.0.0.15_Release.zip` 54,403,241 字节，SHA-256 `cb15fb2d05ce7237a24032679e7b61e4e4224bbb58ac21188dfff8b7d50a1f39`；内含 x64/x86/ARM Release appx、Release appxbundle、证书、安装脚本、README、BUILD-INFO、zip 专用校验和。
+- 两个 zip 均解压检查过目录结构，并用 zip 内 `SHA256SUMS.txt` 逐个校验安装包通过；`windows/package/SHA256SUMS.txt` 已按最新包重新生成（x64 Release `2ae7f174…1690`、x86 Release `f7ab51f5…ecf8`、ARM Release `994821d0…9f44`、appxbundle `70d8695f…b8da`、x64 Debug `131bcb63…d079`）。
+- 回归：`npx tsc --noEmit`、`npm run lint`、根测试 **258/258**、`npm run pack` 通过；Android APK 未变（universal 79,648,436 字节，SHA-256 `543ec827…cbff9`）。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束。

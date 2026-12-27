@@ -11,6 +11,8 @@ Builds the Zygote Music UWP shell (C#/XAML + WebView) and packages it for Window
      architectures are built, an .appxbundle containing them.
   4. Uses a local self-signed code-signing certificate (created on first run under
      windows\scripts\uwp\.signing, trusted in CurrentUser\TrustedPeople). No administrator rights needed.
+  5. Copies install.ps1/install.cmd and the public certificate next to the packages and creates a
+     distribution zip (ZygoteMusic_<version>_<Configuration>[_<arch>].zip) for every build.
 
 .PARAMETER Configuration
   Debug or Release (default Release). Release is built as IL (no .NET Native toolchain installed here).
@@ -386,6 +388,76 @@ if (-not $NoSign -and (Test-Path -LiteralPath $cerPath)) {
     Copy-Item -LiteralPath $cerPath -Destination (Join-Path $packageDir 'ZygoteUwp_TemporaryKey.cer') -Force
 }
 
+# ----------------------------------------------------------------------------------------------------
+# 5. Distribution zip for this build (artifacts + certificate + installers + README + checksums)
+# ----------------------------------------------------------------------------------------------------
+Write-Step "Creating distribution zip"
+$zipArchSuffix = if ($Architectures.Count -lt 3) { '_' + ($Architectures -join '-') } else { '' }
+$zipBaseName = "ZygoteMusic_${packageVersion}_${Configuration}${zipArchSuffix}"
+$zipPath = Join-Path $packageDir "$zipBaseName.zip"
+$zipWork = Join-Path $env:TEMP ("zygote-zip-" + [guid]::NewGuid().ToString('N'))
+$zipStage = Join-Path $zipWork $zipBaseName
+New-Item -ItemType Directory -Force -Path $zipStage | Out-Null
+try {
+    $zipArtifacts = @()
+    foreach ($b in $built) {
+        $stagedArtifact = Join-Path $zipStage $b.Name
+        Copy-Item -LiteralPath $b.Path -Destination $stagedArtifact -Force
+        $zipArtifacts += $stagedArtifact
+    }
+    if ($bundlePath -and (Test-Path -LiteralPath $bundlePath)) {
+        $stagedBundle = Join-Path $zipStage (Split-Path -Leaf $bundlePath)
+        Copy-Item -LiteralPath $bundlePath -Destination $stagedBundle -Force
+        $zipArtifacts += $stagedBundle
+    }
+    foreach ($extra in @('install.ps1', 'install.cmd', 'README.md')) {
+        $extraSource = Join-Path $packageDir $extra
+        if (Test-Path -LiteralPath $extraSource) {
+            Copy-Item -LiteralPath $extraSource -Destination (Join-Path $zipStage $extra) -Force
+        }
+    }
+    if (-not $NoSign -and (Test-Path -LiteralPath (Join-Path $packageDir 'ZygoteUwp_TemporaryKey.cer'))) {
+        Copy-Item -LiteralPath (Join-Path $packageDir 'ZygoteUwp_TemporaryKey.cer') -Destination (Join-Path $zipStage 'ZygoteUwp_TemporaryKey.cer') -Force
+    }
+    $zipChecksumLines = @()
+    foreach ($a in ($zipArtifacts | Sort-Object)) {
+        $hash = (Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash.ToLowerInvariant()
+        $zipChecksumLines += "$hash  $(Split-Path -Leaf $a)"
+    }
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    if ($zipChecksumLines.Count -gt 0) {
+        [System.IO.File]::WriteAllLines((Join-Path $zipStage 'SHA256SUMS.txt'), $zipChecksumLines, $utf8NoBom)
+    }
+    $mobileNote = if ($Architectures -contains 'ARM') {
+        'Windows 10 Mobile: copy the ARM .appx and the .cer to the phone, trust the .cer, then tap the .appx; see README.md.'
+    } else {
+        'Windows 10 Mobile: use an ARM package from the Release zip; this build does not contain an ARM package.'
+    }
+    $buildInfo = @(
+        'Zygote Music UWP distribution',
+        "Version: $packageVersion",
+        "Configuration: $Configuration",
+        "Architectures: $($Architectures -join ', ')",
+        "Built: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')",
+        "Signed: $(-not $NoSign)",
+        '',
+        'Artifacts:'
+    ) + @($zipArtifacts | Sort-Object | ForEach-Object { '  ' + (Split-Path -Leaf $_) }) + @(
+        '',
+        'Verify the package files with SHA256SUMS.txt (PowerShell: Get-FileHash <file> -Algorithm SHA256).',
+        'Desktop Windows: run install.cmd and accept the UAC prompt (trusts the .cer in LocalMachine stores and installs the package).',
+        $mobileNote
+    )
+    [System.IO.File]::WriteAllLines((Join-Path $zipStage 'BUILD-INFO.txt'), $buildInfo, $utf8NoBom)
+    Compress-Archive -Path $zipStage -DestinationPath $zipPath -CompressionLevel Optimal -Force -ErrorAction Stop
+} catch {
+    Remove-Item -Recurse -Force $zipWork -ErrorAction SilentlyContinue
+    throw "Failed to create distribution zip ${zipPath}: $($_.Exception.Message)"
+}
+Remove-Item -Recurse -Force $zipWork -ErrorAction SilentlyContinue
+$zipSizeMB = [math]::Round((Get-Item -LiteralPath $zipPath).Length / 1MB, 2)
+Write-Host "  -> $zipPath ($zipSizeMB MB)"
+
 Write-Step "Build summary"
 Write-Host "  configuration: $Configuration"
 Write-Host "  web bundle:    $(if ($UsePlaceholder -or -not (Test-Path $distIndex)) { 'placeholder self-test page' } else { 'windows\web\dist' })"
@@ -394,5 +466,6 @@ foreach ($a in ($artifacts | Sort-Object Name)) {
 }
 Write-Host "  artifacts:     $packageDir"
 Write-Host "  checksums:     $(Join-Path $packageDir 'SHA256SUMS.txt')"
+Write-Host "  zip:           $zipPath ($zipSizeMB MB)"
 Write-Host ""
 Write-Host "Done."

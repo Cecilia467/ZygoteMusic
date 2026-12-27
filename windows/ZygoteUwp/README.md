@@ -103,6 +103,10 @@ It sets `MSBUILDDISABLENODEREUSE=1` and `/nr:false` so no MSBuild worker process
    hashes differ from the standalone signed appx files while their contents are identical.
 6. **Copy** artifacts to `windows\package\ZygoteMusic_<version>_<arch>_<Configuration>.appx`, write
    `windows\package\SHA256SUMS.txt`, print a summary.
+7. **Zip** every build into `windows\package\ZygoteMusic_<version>_<Configuration>[_<arch>].zip`. The archive has a
+   top-level folder of the same name and contains the artifacts from this build, `ZygoteUwp_TemporaryKey.cer` (when
+   signed), `install.ps1`, `install.cmd`, `README.md`, `BUILD-INFO.txt`, and a zip-specific `SHA256SUMS.txt`.
+   A failed zip creation fails the build.
 
 Outputs:
 
@@ -114,6 +118,7 @@ Outputs:
 | `windows\package\ZygoteMusic_1.0.0.9_Release.appxbundle` | x64 + x86 + ARM bundle (upgrades 1.0.0.8/1.0.0.7/1.0.0.6/1.0.0.5/1.0.0.4/1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0 in place) |
 | `windows\package\ZygoteMusic_1.0.0.9_x64_Debug.appx` | Debug x64 build (same final dist; diagnostics/scenario channel only in Debug; `perf.flag` disables diagnostics) |
 | `windows\package\SHA256SUMS.txt` | SHA-256 of every artifact currently in the folder |
+| `windows\package\ZygoteMusic_<version>_Release.zip` / `..._Debug_x64.zip` | distribution zip for each build (artifacts + certificate + installers + README + BUILD-INFO + checksums) |
 
 MSBuild's intermediate `AppPackages\` and `bin\`/`obj\` folders stay under `windows\ZygoteUwp\` (gitignored).
 

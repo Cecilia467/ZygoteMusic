@@ -9,6 +9,13 @@ import { useForegroundScreen, useMotionOverlayActive } from '@/utils/motionVisib
 const EDGE = 160
 const CYCLE_MS = 24000
 
+// 比最初的 16dp / 48px 采样更重，背景更接近柔和色块，同时保留缓慢流动的层次。
+export const BACKGROUND_BLUR = {
+  nativeRadius: 28,
+  webSampleSize: 32,
+  webBoxPasses: [3, 2] as const,
+} as const
+
 const NativeArtworkLight = memo(({ pic, active }: { pic: string, active: boolean }) => {
   const { width, height } = useWindowDimensions()
   const motion = usePlayerMotion()
@@ -53,7 +60,7 @@ const NativeArtworkLight = memo(({ pic, active }: { pic: string, active: boolean
         source={source}
         fadeDuration={0}
         resizeMethod="resize"
-        blurRadius={16}
+        blurRadius={BACKGROUND_BLUR.nativeRadius}
         onLoad={() => { setReady(true) }}
         onError={() => { setReady(false) }}
         style={[styles.image, { opacity: ready ? 1 : 0, transform: [{ scale }, { rotate }] }]}
@@ -63,7 +70,7 @@ const NativeArtworkLight = memo(({ pic, active }: { pic: string, active: boolean
           source={source}
           fadeDuration={0}
           resizeMethod="resize"
-          blurRadius={16}
+          blurRadius={BACKGROUND_BLUR.nativeRadius}
           style={[styles.image, { opacity: glow, transform: [{ scale: scale * 1.18 }, { rotate: counter }] }]}
         />
       )}
@@ -130,8 +137,8 @@ const createBlurredArtwork = async(sourceUrl: string): Promise<string> => new Pr
   const img = new (globalThis as any).Image()
   img.onload = () => {
     try {
-      const SW = 48
-      const SH = 48
+      const SW = BACKGROUND_BLUR.webSampleSize
+      const SH = BACKGROUND_BLUR.webSampleSize
       const naturalW = Number(img.naturalWidth || img.width)
       const naturalH = Number(img.naturalHeight || img.height)
       if (!naturalW || !naturalH) throw new Error('empty image')
@@ -146,9 +153,8 @@ const createBlurredArtwork = async(sourceUrl: string): Promise<string> => new Pr
       sctx.imageSmoothingEnabled = true
       sctx.drawImage(img, sx, sy, crop, crop, 0, 0, SW, SH)
       const imageData = sctx.getImageData(0, 0, SW, SH) as { data: Uint8ClampedArray }
-      // Two cheap box-blur passes remove the remaining downscale artefacts.
-      boxBlur(imageData.data, SW, SH, 2)
-      boxBlur(imageData.data, SW, SH, 1)
+      // 更小的采样画布加上两遍更强的 box blur，让 Web 预模糊与原生观感接近。
+      for (const radius of BACKGROUND_BLUR.webBoxPasses) boxBlur(imageData.data, SW, SH, radius)
       sctx.putImageData(imageData, 0, 0)
       const out = doc.createElement('canvas')
       out.width = EDGE

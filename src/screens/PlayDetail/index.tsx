@@ -18,7 +18,7 @@ export default function PlayDetail({ componentId }: { componentId: string }) {
   }, [componentId])
 
   return (
-    <SwipeGestureView direction="down" onSwipe={() => { void pop(componentId) }}>
+    <SwipeGestureView direction="down" follow onSwipe={() => { void pop(componentId) }}>
       <PageContent componentId={componentId}>
         <View className="flex-1">
           <StatusBar />

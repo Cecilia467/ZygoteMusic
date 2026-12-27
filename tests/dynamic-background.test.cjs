@@ -131,7 +131,7 @@ test('wallpaper pauses on covered pages and open overlays, then resumes the paus
     setValue(value) { this.value = value },
     stopAnimation(callback) { callback?.(this.value) },
   }
-  const { default: Background } = load('components/DynamicBackground.tsx', {
+  const { default: Background, BACKGROUND_BLUR } = load('components/DynamicBackground.tsx', {
     'react/jsx-runtime': require('react/jsx-runtime'),
     react: {
       memo: fn => fn,
@@ -170,7 +170,14 @@ test('wallpaper pauses on covered pages and open overlays, then resumes the paus
   }
   const first = render()
   layers(first)[0].props.onLoad()
-  layers(render())
+  const [firstBase, firstGlow] = layers(render())
+  // 背景比最初的 16dp 更模糊；流动高光层使用同一强度，避免两层清晰度不一致。
+  assert.ok(BACKGROUND_BLUR.nativeRadius > 16)
+  assert.equal(firstBase.props.blurRadius, BACKGROUND_BLUR.nativeRadius)
+  assert.equal(firstGlow.props.blurRadius, BACKGROUND_BLUR.nativeRadius)
+  // Web 预模糊同步加强：更小采样画布 + 更强的两遍 box blur。
+  assert.ok(BACKGROUND_BLUR.webSampleSize < 48)
+  assert.ok(BACKGROUND_BLUR.webBoxPasses[0] > 2)
   const pause = effect()
   assert.equal(runs[0].duration, 24000)
   phase.value = 0.375
@@ -183,6 +190,7 @@ test('wallpaper pauses on covered pages and open overlays, then resumes the paus
   const [base, glow, shade] = layers(covered)
   assert.equal(base.props.style[1].opacity, 1)
   assert.equal(base.props.fadeDuration, 0)
+  assert.equal(base.props.blurRadius, BACKGROUND_BLUR.nativeRadius)
   assert.equal(glow, false)
   assert.ok(shade)
   effect()

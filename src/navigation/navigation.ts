@@ -67,7 +67,8 @@ export function pushPlayDetailScreen(componentId: string, skipAnimation = false)
             backgroundColor: 'transparent',
           },
           layout: {
-            componentBackgroundColor: colors['c-content-background'],
+            // 下滑跟手时让页面下方露出上一页；PageContent 自己仍绘制不透明页面底色。
+            componentBackgroundColor: 'transparent',
           },
           animations: {
             push: skipAnimation ? { enabled: false } : {

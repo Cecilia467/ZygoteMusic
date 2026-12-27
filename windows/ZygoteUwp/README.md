@@ -165,10 +165,23 @@ Windows only installs a package whose signing root it trusts in the **Local Mach
 - **Loose layout without certificate trust:** with Developer Mode enabled and a local build present, run
   `powershell -ExecutionPolicy Bypass -File windows\scripts\uwp\install.ps1 -Loose` (or `npm run uwp:run`). It
   registers `bin\x64\<config>\AppxManifest.xml` and does not touch certificate stores.
-- **Windows 10 Mobile 1703 device:** copy the ARM `.appx` (or the `.appxbundle`) and the `.cer` to the phone, install
-  the certificate (Settings → Security → Certificates, or via email/File Explorer), then tap the package. Or use the
-  Device Portal / `Add-AppxPackage` via Windows Device Recovery/Developer tools with Developer Mode enabled. The
-  bundle is architecture-neutral and will pick the ARM package.
+- **Windows 10 Mobile 1703 device:** `install.cmd`/`install.ps1` are desktop-only (they need UAC and the Local Machine
+  certificate stores), so install manually on the phone:
+  1. Check Settings → System → About → More info: the OS build must be at least `10.0.15063.0` (1703; later 15254 is
+     fine). The package manifest's MinVersion is 15063.
+  2. Enable Developer Mode in Settings → Update & security → For developers.
+  3. Copy `ZygoteMusic_1.0.0.15_ARM_Release.appx` and `ZygoteUwp_TemporaryKey.cer` to the phone (USB/MTP to Downloads
+     or an SD card, OneDrive, or email). Windows 10 Mobile is 32-bit ARM: do not use the x64/x86 packages. The
+     architecture-neutral `ZygoteMusic_1.0.0.15_Release.appxbundle` is an alternative if the ARM `.appx` does not open.
+  4. Open the `.cer` from File Explorer on the phone (or an email/OneDrive attachment), verify the issuer
+     `Zygote Music Dev` and thumbprint `515C0CC2F68E5517FAA1E295D3C5D76E1DD82F67`, and tap Install / 安装证书. If the
+     file viewer has no Install button, try opening the `.cer` from email or OneDrive rather than a browser preview.
+  5. Tap `ZygoteMusic_1.0.0.15_ARM_Release.appx` → Install. The same publisher/family upgrades in place and keeps data;
+     a package from a different publisher must be uninstalled first (losing its data).
+  If the certificate error persists, confirm the matching `.cer`, remove any earlier wrong certificate, and set the
+  phone date/time to automatic. As a fallback, enable Device Portal on the phone and deploy the ARM package from a PC
+  browser (the certificate must still be trusted on the phone). Real Windows 10 Mobile hardware is not available here:
+  the ARM package compiles and is signed, but installation/launch/playback on a phone has not been device-tested.
 - **Store / production:** replace the dev certificate with a real code-signing certificate (set
   `PackageCertificateKeyFile`/thumbprint accordingly, update `Publisher` in `Package.appxmanifest`), rebuild, and
   ideally install the .NET Native toolchain so Release is AOT-compiled. Do not distribute the `.signing` dev key.

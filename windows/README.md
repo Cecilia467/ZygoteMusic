@@ -112,7 +112,7 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
 
   该脚本用 `Add-AppxPackage -Register` 注册 `bin\<arch>\<config>\AppxManifest.xml` 的松散布局，通过 `shell:AppsFolder` 启动。**Release 不写任何诊断日志文件**；Debug 构建才会把 `shell:`、`bridge:` RPC 与页面探针写入 `%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_*\LocalState\zygote.log`（`run.ps1` 仅在存在该文件时打印其尾部）。Release 启动时会清理旧版/Debug 留下的 `zygote.log`、`zygote.prev.log`、`zygote-crash.log`。
 
-- **安装签名包（推荐）**：`windows/package/` 同时提供 `install.cmd`、`install.ps1`、`ZygoteUwp_TemporaryKey.cer`。双击 `install.cmd`，在 UAC 提示中选“是”。脚本会：
+- **安装签名包（桌面 Windows 推荐）**：`windows/package/` 同时提供 `install.cmd`、`install.ps1`、`ZygoteUwp_TemporaryKey.cer`。双击 `install.cmd`，在 UAC 提示中选“是”。`install.cmd`/`install.ps1` 依赖桌面 PowerShell、UAC 和 `LocalMachine` 证书存储，**不适用于 Windows 10 Mobile**（手机步骤见下方“Windows 10 Mobile”）。脚本会：
   1. 把 `.cer` 加入本机 `LocalMachine\Root`（受信任的根证书颁发机构）与 `LocalMachine\TrustedPeople`（受信任的人）；
   2. 校验 `.cer` 指纹与包签名一致、且包签名已受信任；
   3. 默认安装最新的 `*_Release.appxbundle`（找不到时用 `*_x64_Release.appx`；也可用 `-Package` 指定）；
@@ -139,7 +139,15 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
 
   或直接运行 `npm run uwp:run`。
 
-- **真机（Windows 10 Mobile 1703）**：在手机开启开发者模式，将 ARM 包与证书拷贝到手机后使用 `Add-AppxPackage` 或设备门户安装；需要先在手机上信任证书（手机端无桌面 PowerShell 时，用文件资源管理器/邮件打开 `.cer` 手动安装）。若使用应用商店/企业分发，请替换为正式证书并更新清单身份。
+- **Windows 10 Mobile（1703 / build 15063 及以上）**：手机端没有桌面 UAC/`LocalMachine` 证书存储，不能运行 `install.cmd`；请在手机上手动安装证书和 ARM 包：
+
+  1. 检查系统版本：“设置 → 系统 → 关于 → 更多信息”，OS 内部版本必须不低于 `10.0.15063.0`（1703；后续 15254 也可以）。低于 15063 无法安装当前清单（MinVersion 15063）的包，需要先升级手机或另行降级目标版本重建。
+  2. 开启开发者模式：“设置 → 更新和安全 → 开发人员选项 → 开发人员模式”。
+  3. 把 `ZygoteMusic_1.0.0.15_ARM_Release.appx` 和 `ZygoteUwp_TemporaryKey.cer` 拷到手机（USB/MTP 传到“下载”或 SD 卡，或用 OneDrive/邮件）。手机是 32 位 ARM，**不要装 x64/x86 包**；也可以试 `ZygoteMusic_1.0.0.15_Release.appxbundle`，它会自动选择 ARM 包。
+  4. 在手机“文件资源管理器”里点开 `ZygoteUwp_TemporaryKey.cer`，查看证书详情（颁发者 `Zygote Music Dev`，指纹 `515C0CC2F68E5517FAA1E295D3C5D76E1DD82F67`，有效期 2026-12-26 至 2031-12-26），点“安装证书/安装”。若文件管理器没有安装按钮，改用邮件附件或 OneDrive 打开 `.cer`，不要用浏览器预览。
+  5. 再点开 `ZygoteMusic_1.0.0.15_ARM_Release.appx` →“安装”。同发布者/同家族的旧版本会原地升级并保留数据；如果旧包来自不同发布者，需要先卸载旧包（会丢失旧包数据）。若 `.appx` 无法安装，可改试 `.appxbundle`。
+
+  若仍报 `0x800B010A`/`0x800B0109`：确认导入的是随包这份证书、设备日期时间已设为自动；如之前装错过证书，先在证书管理中删除旧证书再重装。文件点开没有安装入口时，也可在手机开启“设备门户/Device Portal”，从电脑浏览器进入手机的 Device Portal 部署 ARM 包（证书仍需先在手机上信任）。目前没有 Windows 10 Mobile 真机，本机只验证了 ARM 包可编译、签名有效和清单 MinVersion；手机端实际安装/启动/播放尚未真机验收。若使用应用商店/企业分发，请替换为正式证书并更新清单身份。
 
 ---
 

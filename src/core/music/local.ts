@@ -72,11 +72,13 @@ export const getMusicUrl = async({ musicInfo, isRefresh, allowToggleSource = tru
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
   allowToggleSource?: boolean
 }): Promise<string> => {
-  if (!isRefresh) {
+  // Always retry the local file first — including URL-refresh retries. A local
+  // read failure/timeout must not silently fall through to an online "other
+  // source" match with a different version of the song.
+  try {
     const path = await getLocalFilePath(musicInfo)
-    // console.log(path)
     if (path) return path
-  }
+  } catch {}
 
   try {
     return await getOnlineOtherSourceMusicUrlByLocal(musicInfo, isRefresh).then(({ url, quality, isFromCache }) => {

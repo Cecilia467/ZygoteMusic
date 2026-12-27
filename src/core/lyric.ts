@@ -12,6 +12,7 @@ import {
   playDesktopLyric,
   setDesktopLyric,
   pauseDesktopLyric,
+  seekDesktopLyric,
   setDesktopLyricPlaybackRate,
   toggleDesktopLyricTranslation,
   toggleDesktopLyricRoma,
@@ -70,8 +71,17 @@ export const clearLyric = () => {
 }
 
 export const seek = (position: number) => {
-  if (playerState.isPlay || !playerState.playMusicInfo.musicInfo || !Number.isFinite(position) || position < 0) return
-  lrcSeek(position * 1000)
+  if (!playerState.playMusicInfo.musicInfo || !Number.isFinite(position) || position < 0) return
+  const time = position * 1000
+  if (playerState.isPlay) {
+    // Both lyric renderers advance by wall clock; re-base them on the seek target
+    // instead of leaving them on the old timeline.
+    lrcPlay(time)
+    void playDesktopLyric(time)
+  } else {
+    lrcSeek(time)
+    void seekDesktopLyric(time)
+  }
 }
 
 /**

@@ -301,7 +301,12 @@ async function proxyFetch(input: any, init?: any): Promise<any> {
   if (result.status === 0 && !result.ok) {
     const message = String(result.body || '')
     if (/abort|cancel/i.test(message)) throw abortError('Aborted')
-    throw new TypeError('Network request failed')
+    // Keep the native reason (timeout / response too large / TLS / DNS) instead
+    // of collapsing every failure into "Network request failed".
+    const generic = !message || /^network (error|request failed)$/i.test(message)
+    const error = new TypeError(generic ? 'Network request failed' : message)
+    if (/timed out|timeout/i.test(message)) (error as any).code = 'TIMEOUT'
+    throw error
   }
   return makeResponse(result, url)
 }

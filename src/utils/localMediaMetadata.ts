@@ -14,17 +14,42 @@ let cleared = false
 const picCachePath = temporaryDirectoryPath + '/local-media-metadata'
 
 export const scanAudioFiles = async(dirPath: string) => {
-  const files = await readDir(dirPath)
-  return files.filter(file => {
-    if (file.mimeType?.startsWith('audio/')) return true
-    if (extname(file?.name ?? '') === 'ogg') return true
-    return false
-  }).map(file => file)
+  const audioExts = new Set(['mp3', 'flac', 'wav', 'ogg', 'opus', 'm4a', 'aac', 'ape', 'wma'])
+  const out: Awaited<ReturnType<typeof readDir>> = []
+  const visited = new Set<string>()
+  const walk = async(dir: string, depth: number): Promise<void> => {
+    if (depth > 12 || visited.has(dir)) return
+    visited.add(dir)
+    let files: Awaited<ReturnType<typeof readDir>>
+    try {
+      files = await readDir(dir)
+    } catch (err) {
+      if (depth === 0) throw err
+      return
+    }
+    for (const file of files) {
+      if (file.isDirectory) {
+        await walk(file.path, depth + 1)
+        continue
+      }
+      const ext = extname(file.name ?? '').toLowerCase()
+      if (file.mimeType?.startsWith('audio/') || audioExts.has(ext)) out.push(file)
+    }
+  }
+  // Music libraries are normally Artist/Album/track; recurse instead of only
+  // looking at the top level. Depth limit + visited set guard against cycles.
+  await walk(dirPath, 0)
+  return out
 }
 
 const clearPicCache = async() => {
-  await unlink(picCachePath)
-  cleared = true
+  try {
+    await unlink(picCachePath)
+  } catch {
+    // ENOENT / read-only cache path must not break embedded artwork reads.
+  } finally {
+    cleared = true
+  }
 }
 
 export const readPic = async(dirPath: string): Promise<string> => {
@@ -53,5 +78,4 @@ export const readPic = async(dirPath: string): Promise<string> => {
 // export const readLyric = async(filePath: string): Promise<string> => {
 //   return LocalMediaModule.readLyric(filePath)
 // }
-
 

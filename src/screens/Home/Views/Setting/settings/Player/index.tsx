@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { Platform } from 'react-native'
 
 import Section from '../../components/Section'
 import IsSavePlayTime from './IsSavePlayTime'
@@ -16,19 +17,23 @@ import MaxCache from './MaxCache'
 
 
 export default memo(() => {
+  // Audio focus/offload, media notifications, Bluetooth lyrics and the native
+  // disk cache are Android-player features; the UWP/web HTMLAudioElement engine
+  // cannot honour them, so don't present dead switches there.
+  const isWeb = Platform.OS === 'web'
   return (
     <Section>
       <IsSavePlayTime />
       <IsAutoCleanPlayedList />
-      <IsHandleAudioFocus />
-      <IsEnableAudioOffload />
-      <IsShowBluetoothLyric />
-      <IsShowBluetoothFullLyric />
-      <IsShowNotificationImage />
+      {!isWeb && <IsHandleAudioFocus />}
+      {!isWeb && <IsEnableAudioOffload />}
+      {!isWeb && <IsShowBluetoothLyric />}
+      {!isWeb && <IsShowBluetoothFullLyric />}
+      {!isWeb && <IsShowNotificationImage />}
       <IsShowLyricTranslation />
       <IsShowLyricRoma />
       <IsS2T />
-      <MaxCache />
+      {!isWeb && <MaxCache />}
       <PlayHighQuality />
     </Section>
   )

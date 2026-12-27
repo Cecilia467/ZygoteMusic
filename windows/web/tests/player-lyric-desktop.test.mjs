@@ -78,6 +78,9 @@ test('with a bridge the shim forwards calls with the same arguments as the nativ
     pause: function () {
       calls.push(['pause'])
     },
+    seek: function (time) {
+      calls.push(['seek', time])
+    },
     setLyric: function (a, b, c) {
       calls.push(['setLyric', a, b, c])
     },
@@ -143,6 +146,7 @@ test('with a bridge the shim forwards calls with the same arguments as the nativ
     await lyric.setSendLyricTextEvent(true)
     await lyric.play(4321)
     await lyric.pause()
+    await lyric.seek(1234)
     await lyric.setLyric('lrc', 'tlrc', 'rlrc')
     await lyric.setLyric('only-lrc', '', '')
     await lyric.setPlaybackRate(1.5)
@@ -166,6 +170,7 @@ test('with a bridge the shim forwards calls with the same arguments as the nativ
       ['setSendLyricTextEvent', true],
       ['play', 4321],
       ['pause'],
+      ['seek', 1234],
       ['setLyric', 'lrc', 'tlrc', 'rlrc'],
       ['setLyric', 'only-lrc', '', ''],
       ['setPlaybackRate', 1.5],
@@ -298,13 +303,14 @@ test('native-style bridge aliases (showDesktopLyric / hideDesktopLyric / onPosit
   }
 })
 
-test('the default export exposes the same 23 functions as the module', () => {
+test('the default export exposes the same 24 functions as the module', () => {
   const expected = [
     'setSendLyricTextEvent',
     'showDesktopLyricView',
     'hideDesktopLyricView',
     'play',
     'pause',
+    'seek',
     'setLyric',
     'setPlaybackRate',
     'toggleTranslation',

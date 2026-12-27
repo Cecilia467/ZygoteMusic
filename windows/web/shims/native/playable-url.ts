@@ -84,13 +84,13 @@ export function releasePlayableUrl(path?: string): void {
   revoke(path)
 }
 
-async function readLocalBytes(path: string): Promise<{ bytes: Uint8Array, mime: string }> {
+async function readLocalBytes(path: string): Promise<{ parts: Uint8Array[], size: number, mime: string }> {
   if (isUwpHost()) {
     const client = getBridgeClient()
     const info = await client.request<{ size?: number, mime?: string }>('files.stat', { path }, { timeoutMs: 15000 })
     const size = Number(info && info.size) || 0
     const mime = (info && info.mime) || mimeForPath(path)
-    if (size <= 0) return { bytes: new Uint8Array(0), mime }
+    if (size <= 0) return { parts: [], size: 0, mime }
     const parts: Uint8Array[] = []
     let offset = 0
     while (offset < size) {
@@ -108,14 +108,14 @@ async function readLocalBytes(path: string): Promise<{ bytes: Uint8Array, mime: 
     }
     let total = 0
     for (const part of parts) total += part.length
-    const merged = new Uint8Array(total)
-    let at = 0
-    for (const part of parts) { merged.set(part, at); at += part.length }
-    return { bytes: merged, mime }
+    // Hand the chunks straight to Blob: avoids a second full-size Uint8Array
+    // copy (large local FLAC files previously needed 2–3× their size in RAM).
+    return { parts, size: total, mime }
   }
   // Browser: virtual FS backed by the react-native-file-system shim.
   const base64 = await FileSystem.readFile(path, 'base64')
-  return { bytes: base64ToBytes(base64), mime: mimeForPath(path) }
+  const bytes = base64ToBytes(base64)
+  return { parts: bytes.length ? [bytes] : [], size: bytes.length, mime: mimeForPath(path) }
 }
 
 /**
@@ -136,16 +136,16 @@ export async function resolvePlayableUrl(url: string): Promise<string> {
     order.push(path)
     return cached.objectUrl
   }
-  const { bytes, mime } = await readLocalBytes(path)
-  if (!bytes.length) throw new Error('Media file is empty or missing: ' + path)
+  const { parts, size, mime } = await readLocalBytes(path)
+  if (!size) throw new Error('Media file is empty or missing: ' + path)
   let objectUrl: string
   try {
-    const blob = new Blob([bytes as any], { type: mime })
+    const blob = new Blob(parts as any, { type: mime })
     objectUrl = URL.createObjectURL(blob)
   } catch (err) {
     throw new Error('Unable to create a playable URL for ' + path + ': ' + String((err as Error)?.message ?? err))
   }
-  cache[path] = { objectUrl, size: bytes.length, mime }
+  cache[path] = { objectUrl, size, mime }
   order.push(path)
   while (order.length > MAX_CACHED) {
     const oldest = order[0]

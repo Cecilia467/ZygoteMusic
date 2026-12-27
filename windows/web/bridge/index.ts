@@ -126,7 +126,7 @@ export const bridge = {
 
   clipboard: {
     getText: () => call<{ text: string }>('clipboard.getText').then(r => r.text),
-    setText: (text: string) => call<boolean>('clipboard.setText', { text }),
+    setText: (text: string) => call<{ ok: boolean }>('clipboard.setText', { text }),
   },
 
   share: {
@@ -136,7 +136,7 @@ export const bridge = {
   notifications: {
     show: (payload: { id?: string, title: string, body?: string, silent?: boolean }) => call<{ shown: boolean, id?: string }>('notifications.show', payload),
     cancel: (id?: string) => call<{ cancelled: boolean }>('notifications.cancel', { id }),
-    clear: () => call<boolean>('notifications.clear'),
+    clear: () => call<{ cleared: boolean }>('notifications.clear'),
     schedule: (payload: { id: string, title: string, body?: string, deliverAt: number }) => call<{ scheduled: boolean }>('notifications.schedule', payload),
     cancelScheduled: (id: string) => call<boolean>('notifications.cancelScheduled', { id }),
   },
@@ -164,7 +164,7 @@ export const bridge = {
     read: (params: { id?: string, path?: string, offset?: number, length?: number, encoding?: 'base64' | 'utf8' }) => call<{ data: string, encoding: string, size: number, offset: number, bytesRead: number, eof: boolean }>('files.read', params),
     write: (params: { id?: string, path?: string, data: string, encoding?: 'base64' | 'utf8', offset?: number, append?: boolean, folderId?: string }) => call<{ id?: string, path: string, size: number }>('files.write', params),
     download: (params: { url: string, path?: string, folderId?: string, suggestedName?: string, headers?: { [name: string]: string }, timeoutMs?: number, jobId?: string | number }, options?: RequestOptions) => call<BridgeDownloadResult>('files.download', params, options || { timeoutMs: 0 }),
-    cancelDownload: (jobId: string | number) => call<boolean>('files.cancelDownload', { jobId }),
+    cancelDownload: (jobId: string | number) => call<{ cancelled: boolean, jobId?: string }>('files.cancelDownload', { jobId }),
     stat: (params: { id?: string, path?: string }) => call<{ name: string, path: string, size: number, isFolder: boolean, lastModified: number, mime?: string, id?: string }>('files.stat', params),
     list: (params: { id?: string, path?: string }) => call<{ entries: Array<{ name: string, path: string, size: number, isFolder: boolean, lastModified: number, mime?: string, id?: string }> }>('files.list', params),
     delete: (params: { id?: string, path?: string }) => call<boolean>('files.delete', params),

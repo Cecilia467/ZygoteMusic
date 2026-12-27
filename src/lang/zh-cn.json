@@ -415,6 +415,7 @@
   "setting_download_save_path": "下载目录",
   "setting_download_save_path_btn": "选择目录",
   "setting_download_save_path_empty": "未设置下载目录",
+  "setting_download_save_path_picked": "已选择自定义文件夹（系统授权路径）",
   "setting_download_save_path_tip": "下载的歌曲将保存到此目录，未设置时会在首次下载前要求选择",
   "setting_download_select_folder": "选择下载目录",
   "setting_download_skip_exist_file": "跳过下载目录中的同名文件",

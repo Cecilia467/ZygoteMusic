@@ -737,6 +737,33 @@ namespace ZygoteUwp
             foreach (StorageFile file in picked)
             {
                 BasicProperties props = await file.GetBasicPropertiesAsync();
+                if (destFolder != null)
+                {
+                    // The app only consumes the copied destination (`data`); don't
+                    // leak a FutureAccessList token (cap 1000) for every imported
+                    // script/backup file.
+                    string destPath;
+                    try
+                    {
+                        StorageFile copy = await file.CopyAsync(destFolder, file.Name, NameCollisionOption.ReplaceExisting);
+                        destPath = destPrefix + "/" + copy.Name;
+                    }
+                    catch (Exception ex)
+                    {
+                        throw new BridgeException("EIO", "Unable to copy the picked file '" + file.Name + "' to " + toPath + ": " + ex.Message);
+                    }
+                    files.Add(new JObject
+                    {
+                        ["id"] = destPath,
+                        ["name"] = file.Name,
+                        ["path"] = destPath,
+                        ["data"] = destPath,
+                        ["size"] = (long)props.Size,
+                        ["lastModified"] = ToMs(props.DateModified),
+                        ["mime"] = MimeFor(file.Name, file.ContentType)
+                    });
+                    continue;
+                }
                 string token = StorageApplicationPermissions.FutureAccessList.Add(file);
                 string hex = HexEncode(token);
                 var entry = new JObject
@@ -748,18 +775,6 @@ namespace ZygoteUwp
                     ["lastModified"] = ToMs(props.DateModified),
                     ["mime"] = MimeFor(file.Name, file.ContentType)
                 };
-                if (destFolder != null)
-                {
-                    try
-                    {
-                        StorageFile copy = await file.CopyAsync(destFolder, file.Name, NameCollisionOption.ReplaceExisting);
-                        entry["data"] = destPrefix + "/" + copy.Name;
-                    }
-                    catch (Exception ex)
-                    {
-                        throw new BridgeException("EIO", "Unable to copy the picked file '" + file.Name + "' to " + toPath + ": " + ex.Message);
-                    }
-                }
                 files.Add(entry);
             }
 

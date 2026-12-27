@@ -415,6 +415,7 @@
   "setting_download_save_path": "下載資料夾",
   "setting_download_save_path_btn": "選擇資料夾",
   "setting_download_save_path_empty": "未設定下載資料夾",
+  "setting_download_save_path_picked": "已選擇自訂資料夾（系統授權路徑）",
   "setting_download_save_path_tip": "下載的歌曲將儲存到此資料夾，未設定時會在首次下載前要求選擇",
   "setting_download_select_folder": "選擇下載資料夾",
   "setting_download_skip_exist_file": "跳過下載資料夾中的同名檔案",

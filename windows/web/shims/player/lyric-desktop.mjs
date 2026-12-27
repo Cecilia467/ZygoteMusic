@@ -120,6 +120,10 @@ export async function pause() {
   return call('pause', [])
 }
 
+export async function seek(time) {
+  return call('seek', [time])
+}
+
 export async function setLyric(lyric, translation, romalrc) {
   return call('setLyric', [lyric, translation || '', romalrc || ''])
 }
@@ -249,6 +253,7 @@ export default {
   hideDesktopLyricView: hideDesktopLyricView,
   play: play,
   pause: pause,
+  seek: seek,
   setLyric: setLyric,
   setPlaybackRate: setPlaybackRate,
   toggleTranslation: toggleTranslation,

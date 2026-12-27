@@ -123,7 +123,7 @@ const Menu = ({
             <Row key={menu.action} selected={active} style={{ height: menuItemStyle.height }}>
               <Button variant="plain" className="flex-1" style={styles.menuItem} disabled={menu.disabled}
                 accessibilityState={{ selected: active }} onPress={active ? undefined : () => { menuPress(menu) }}>
-                <Text style={{ textAlign: center ? 'center' : 'left' }} size={fontSize} numberOfLines={1}>{menu.label}</Text>
+                <Text className={active ? 'font-semibold' : undefined} style={{ textAlign: center ? 'center' : 'left' }} size={fontSize} numberOfLines={1}>{menu.label}</Text>
               </Button>
             </Row>
           )

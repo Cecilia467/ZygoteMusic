@@ -83,7 +83,19 @@ export default () => {
   }
 
   const handleWating = () => {
+    if (global.lx.isPlayedStop) return
     setStatusText(global.i18n.t('player__buffering'))
+    // A track that never reaches `playing` (TCP open but no data, silent media
+    // pipeline stall, autoplay blocked) otherwise stays on "缓冲中…" forever.
+    // Arm the same refresh/next watchdog that loadstart used to arm; during
+    // Buffering playerState.isPlay is false, so the old loadstart guard never ran.
+    startLoadingTimeout()
+  }
+
+  const handlePause = () => {
+    // Buffering emits `pause` before `playerWaiting`; only a pause that happens
+    // after the watchdog was armed (user paused / stopped) should cancel it.
+    if (!playerState.isPlay) clearLoadingTimeout()
   }
 
   const handleError = () => {
@@ -134,5 +146,7 @@ export default () => {
   global.app_event.on('playerWaiting', handleWating)
   global.app_event.on('playerEmptied', handleEmpied)
   global.app_event.on('playerError', handleError)
+  global.app_event.on('pause', handlePause)
+  global.app_event.on('stop', clearLoadingTimeout)
   global.app_event.on('musicToggled', handleSetPlayInfo)
 }

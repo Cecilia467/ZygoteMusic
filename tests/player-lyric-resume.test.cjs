@@ -51,6 +51,7 @@ async function setup() {
     '@/plugins/player/utils': { updateNowPlayingTitles: asyncNoop },
     '@/core/desktopLyric': {
       playDesktopLyric: asyncNoop,
+      seekDesktopLyric: asyncNoop,
       setDesktopLyric: asyncNoop,
       pauseDesktopLyric: asyncNoop,
       setDesktopLyricPlaybackRate: asyncNoop,

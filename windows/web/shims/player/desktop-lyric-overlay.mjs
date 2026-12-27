@@ -36,6 +36,23 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, n))
 }
 
+// App settings use 0–100 for opacity and 100–500 (tenths of a px) for font size.
+// Normalized callers (tests / other hosts) pass 0–1 and 8–60. Accept both so the
+// sliders work and raw app values no longer clamp to "fully opaque, 72px".
+function normalizeOpacity(value) {
+  var n = Number(value)
+  if (!isFinite(n)) return 1
+  if (n > 1) n = n / 100
+  return clamp(n, 0, 1)
+}
+
+function normalizeTextSize(value) {
+  var n = Number(value)
+  if (!isFinite(n) || n <= 0) return 18
+  if (n >= 80) n = n / 10
+  return clamp(n, 8, 60)
+}
+
 function normalizePositionX(value) {
   var v = String(value == null ? 'left' : value).toLowerCase()
   return v === 'center' || v === 'right' ? v : 'left'
@@ -46,33 +63,51 @@ function normalizePositionY(value) {
   return v === 'center' || v === 'bottom' ? v : 'top'
 }
 
-function parseTimestamp(match) {
-  var min = parseInt(match[1], 10) || 0
-  var sec = parseInt(match[2], 10) || 0
-  var frac = match[3] || ''
+function fracToMs(frac) {
+  frac = frac || ''
   var ms = 0
   if (frac.length === 1) ms = parseInt(frac, 10) * 100
   else if (frac.length === 2) ms = parseInt(frac, 10) * 10
   else if (frac.length === 3) ms = parseInt(frac, 10)
-  return min * 60000 + sec * 1000 + ms
+  return ms
 }
 
 function parseLrc(text) {
   var map = {}
   var raw = String(text || '')
   var lines = raw.split(/\r?\n/)
-  var tagRe = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g
+  var offset = 0
+  // [offset:+/-ms] shifts lyric display; positive means the line appears earlier
+  // (same convention as lrc-file-parser: effective time = lineTime - offset).
+  for (var oi = 0; oi < lines.length; oi++) {
+    var om = /^\s*\[offset:\s*([+-]?\d+)\s*\]/i.exec(lines[oi])
+    if (om) {
+      var parsedOffset = parseInt(om[1], 10)
+      if (isFinite(parsedOffset)) offset = parsedOffset
+    }
+  }
+  var hourRe = /\[(\d{1,3}):(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g
+  var minRe = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i]
     var tags = []
     var m
-    tagRe.lastIndex = 0
-    while ((m = tagRe.exec(line))) tags.push(parseTimestamp(m))
+    hourRe.lastIndex = 0
+    while ((m = hourRe.exec(line))) {
+      tags.push(((parseInt(m[1], 10) || 0) * 3600 + (parseInt(m[2], 10) || 0) * 60 + (parseInt(m[3], 10) || 0)) * 1000 + fracToMs(m[4]))
+    }
+    line = line.replace(hourRe, '')
+    minRe.lastIndex = 0
+    while ((m = minRe.exec(line))) {
+      tags.push(((parseInt(m[1], 10) || 0) * 60 + (parseInt(m[2], 10) || 0)) * 1000 + fracToMs(m[3]))
+    }
+    line = line.replace(minRe, '')
     if (!tags.length) continue
-    var body = line.replace(tagRe, '').trim()
+    var body = line.trim()
     for (var j = 0; j < tags.length; j++) {
-      var key = Math.round(tags[j])
+      var key = Math.max(0, Math.round(tags[j] - offset))
       if (!(key in map) || map[key] === '') map[key] = body
+      else if (body && map[key] !== body && map[key].split('\n').indexOf(body) < 0) map[key] += '\n' + body
     }
   }
   var times = Object.keys(map).map(Number).sort(function (a, b) { return a - b })
@@ -108,6 +143,7 @@ export function installDesktopLyricOverlay(globalObject) {
   var timer = null
   var resizeBound = false
   var dragCleanup = null
+  var draggingNow = false
   var mainLines = []
   var tlLines = []
   var rlLines = []
@@ -179,9 +215,11 @@ export function installDesktopLyricOverlay(globalObject) {
 
   function applyLayout() {
     if (!root) return
+    if (draggingNow) return
     var vp = viewport()
-    var widthPx = Math.max(160, Math.round(vp.w * clamp(opts.width, 20, 100) / 100))
+    var widthPx = Math.max(160, Math.round(vp.w * clamp(opts.width, 10, 100) / 100))
     root.style.width = widthPx + 'px'
+    root.style.maxHeight = Math.max(40, vp.h - 8) + 'px'
     var heightPx = root.offsetHeight || 0
     var x = clamp(opts.positionX, 0, 100)
     var y = clamp(opts.positionY, 0, 100)
@@ -208,26 +246,46 @@ export function installDesktopLyricOverlay(globalObject) {
     textEl.style.fontSize = fs + 'px'
     textEl.style.lineHeight = lh + 'px'
     textEl.style.textAlign = align
+    textEl.style.whiteSpace = opts.isSingleLine ? 'nowrap' : 'normal'
     while (textEl.firstChild) textEl.removeChild(textEl.firstChild)
 
     function addRow(text, color, isCurrent, small) {
-      var row = doc.createElement('div')
-      row.style.whiteSpace = 'nowrap'
-      row.style.overflow = 'hidden'
-      row.style.textOverflow = 'ellipsis'
-      row.style.color = color
-      row.style.fontWeight = isCurrent ? '700' : '500'
-      row.style.fontSize = (small ? Math.round(fs * 0.72) : fs) + 'px'
-      row.style.lineHeight = (small ? Math.round(fs * 0.72 * 1.35) : lh) + 'px'
-      row.style.textShadow = '0 1px 3px ' + (opts.shadowColor || 'rgba(0,0,0,0.6)')
-      row.style.minHeight = (small ? Math.round(fs * 0.72 * 1.35) : lh) + 'px'
-      if (text) row.textContent = text
-      else row.textContent = '\u00a0'
-      textEl.appendChild(row)
+      var parts = String(text == null ? '' : text).split('\n')
+      for (var p = 0; p < parts.length; p++) {
+        var row = doc.createElement('div')
+        // Normal mode wraps long lines so the whole lyric is readable; single-line
+        // mode intentionally keeps one ellipsized row.
+        if (opts.isSingleLine) {
+          row.style.whiteSpace = 'nowrap'
+          row.style.overflow = 'hidden'
+          row.style.textOverflow = 'ellipsis'
+        } else {
+          row.style.whiteSpace = 'normal'
+          row.style.wordBreak = 'break-word'
+          row.style.overflowWrap = 'break-word'
+          row.style.overflow = 'visible'
+        }
+        row.style.color = color
+        row.style.fontWeight = isCurrent ? '700' : '500'
+        row.style.fontSize = (small ? Math.round(fs * 0.72) : fs) + 'px'
+        row.style.lineHeight = (small ? Math.round(fs * 0.72 * 1.35) : lh) + 'px'
+        row.style.textShadow = '0 1px 3px ' + (opts.shadowColor || 'rgba(0,0,0,0.6)')
+        row.style.minHeight = (small ? Math.round(fs * 0.72 * 1.35) : lh) + 'px'
+        if (parts[p]) row.textContent = parts[p]
+        else row.textContent = '\u00a0'
+        textEl.appendChild(row)
+      }
     }
 
     if (!entries.length) {
-      addRow('暂无歌词', opts.unplayColor || '#ffffff', false, false)
+      var empty = '暂无歌词'
+      try {
+        if (g.i18n && typeof g.i18n.t === 'function') {
+          var localized = g.i18n.t('lyric_empty')
+          if (localized) empty = String(localized)
+        }
+      } catch (err) {}
+      addRow(empty, opts.unplayColor || '#ffffff', false, false)
       applyLayout()
       return
     }
@@ -278,7 +336,17 @@ export function installDesktopLyricOverlay(globalObject) {
     if (idx !== currentIndex) {
       currentIndex = idx
       emitLine()
-      render()
+      if (opts.isShowToggleAnima && textEl) {
+        // Fade the old line out, swap the rows, fade back in. No per-frame JS.
+        textEl.style.opacity = '0'
+        g.setTimeout(function () {
+          if (!visible) return
+          render()
+          if (textEl) textEl.style.opacity = '1'
+        }, 120)
+      } else {
+        render()
+      }
     }
   }
 
@@ -325,6 +393,7 @@ export function installDesktopLyricOverlay(globalObject) {
       if (opts.isLock) return
       if (e.button != null && e.button !== 0) return
       dragging = true
+      draggingNow = true
       startX = e.clientX
       startY = e.clientY
       var rect = root.getBoundingClientRect()
@@ -342,11 +411,16 @@ export function installDesktopLyricOverlay(globalObject) {
       var top = clamp(origTop + (e.clientY - startY), 0, Math.max(0, vp.h - heightPx))
       root.style.left = Math.round(left) + 'px'
       root.style.top = Math.round(top) + 'px'
+      // Keep the persisted position in sync while dragging: a lyric-line change
+      // or pause can call render()/applyLayout() mid-drag and must not snap back.
+      opts.positionX = vp.w - widthPx > 0 ? clamp(left / (vp.w - widthPx) * 100, 0, 100) : 0
+      opts.positionY = vp.h - heightPx > 0 ? clamp(top / (vp.h - heightPx) * 100, 0, 100) : 0
       try { e.preventDefault() } catch (err) {}
     }
     function onUp(e) {
       if (!dragging) return
       dragging = false
+      draggingNow = false
       var vp = viewport()
       var widthPx = root.offsetWidth || 0
       var heightPx = root.offsetHeight || 0
@@ -393,11 +467,12 @@ export function installDesktopLyricOverlay(globalObject) {
     root.style.msUserSelect = 'none'
     root.style.touchAction = 'none'
     root.style.webkitUserSelect = 'none'
-    root.style.whiteSpace = 'nowrap'
+    root.style.whiteSpace = 'normal'
     textEl = doc.createElement('div')
     textEl.setAttribute('data-zygote-desktop-lyric-text', '1')
-    textEl.style.whiteSpace = 'nowrap'
+    textEl.style.whiteSpace = 'normal'
     textEl.style.overflow = 'hidden'
+    textEl.style.transition = 'opacity 120ms ease'
     root.appendChild(textEl)
     body.appendChild(root)
     bindDrag()
@@ -419,8 +494,9 @@ export function installDesktopLyricOverlay(globalObject) {
           if (options[key] !== undefined && options[key] !== null) opts[key] = options[key]
         }
       }
-      opts.opacity = clamp(opts.opacity, 0, 1)
-      opts.width = clamp(opts.width, 20, 100)
+      opts.opacity = normalizeOpacity(opts.opacity)
+      opts.textSize = normalizeTextSize(opts.textSize)
+      opts.width = clamp(opts.width, 10, 100)
       opts.maxLineNum = clamp(opts.maxLineNum, 1, 12)
       opts.positionX = clamp(opts.positionX, 0, 100)
       opts.positionY = clamp(opts.positionY, 0, 100)
@@ -467,6 +543,23 @@ export function installDesktopLyricOverlay(globalObject) {
       if (visible) render()
       return Promise.resolve()
     },
+    seek: function (timeMs) {
+      var target = Math.max(0, Number(timeMs) || 0)
+      baseTime = target
+      baseStamp = Date.now()
+      var idx = -1
+      for (var i = 0; i < entries.length; i++) {
+        if (entries[i].t <= target) idx = i
+        else break
+      }
+      var changed = idx !== currentIndex
+      currentIndex = idx
+      if (visible) {
+        if (changed) emitLine()
+        render()
+      }
+      return Promise.resolve()
+    },
     setLyric: function (lyric, translation, romalrc) {
       mainLines = parseLrc(lyric)
       tlLines = parseLrc(translation || '')
@@ -510,12 +603,12 @@ export function installDesktopLyricOverlay(globalObject) {
       return Promise.resolve()
     },
     setAlpha: function (alpha) {
-      opts.opacity = clamp(alpha, 0, 1)
+      opts.opacity = normalizeOpacity(alpha)
       applyRootStyle()
       return Promise.resolve()
     },
     setTextSize: function (size) {
-      opts.textSize = clamp(size, 8, 60)
+      opts.textSize = normalizeTextSize(size)
       if (visible) render()
       return Promise.resolve()
     },
@@ -540,7 +633,7 @@ export function installDesktopLyricOverlay(globalObject) {
       return Promise.resolve()
     },
     setWidth: function (width) {
-      opts.width = clamp(width, 20, 100)
+      opts.width = clamp(width, 10, 100)
       if (visible) applyLayout()
       return Promise.resolve()
     },

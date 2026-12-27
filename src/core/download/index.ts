@@ -16,6 +16,7 @@ import {
   stopDownload,
   temporaryDirectoryPath,
   unlink,
+  writeFile,
 } from '@/utils/fs'
 import { sizeFormate, throttle } from '@/utils/common'
 import { writeLyric, writeMetadata, writePic } from '@/utils/localMediaMetadata'
@@ -454,13 +455,34 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
         log.warn('save lrc file failed: ' + (err?.message ?? ''))
       })
     }
+    if (Platform.OS === 'web' && settingState.setting['download.isEmbedLyric'] && lyricInfo?.lyric) {
+      // UWP can't embed lyrics into the audio tags; preserve them as an .lrc
+      // sidecar beside the finished file instead of leaving them next to the
+      // temporary audio (which is deleted below).
+      const lyric = buildLyrics(
+        lyricInfo,
+        settingState.setting['download.isEmbedLyricT'],
+        settingState.setting['download.isEmbedLyricR'],
+      )
+      if (lyric) {
+        const lrcPath = task.metadata.filePath.replace(/\.[^./\\]+$/, '.lrc')
+        await writeFile(lrcPath, lyric).catch((err: any) => {
+          log.warn('save embedded lyric sidecar failed: ' + (err?.message ?? ''))
+        })
+      }
+    }
 
     setStatus(task, DOWNLOAD_STATUS.COMPLETED)
   } catch (err: any) {
     if (job.stopped || err?.code == 'DOWNLOAD_STOPPED' || isCanceledError(err)) return
     handleError(task, err)
   } finally {
-    if (job.tempFilePath) await unlink(job.tempFilePath).catch(() => {})
+    if (job.tempFilePath) {
+      await unlink(job.tempFilePath).catch(() => {})
+      // On web/UWP writeLyric writes a sidecar next to the temporary audio;
+      // remove it so temp doesn't accumulate orphan .lrc files.
+      await unlink(job.tempFilePath.replace(/\.[^./\\]+$/, '.lrc')).catch(() => {})
+    }
     if (runningTasks.get(task.id) === job) runningTasks.delete(task.id)
     checkStartTask()
   }

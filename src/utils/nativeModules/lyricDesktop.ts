@@ -118,6 +118,18 @@ export const pause = async(): Promise<void> => {
 }
 
 /**
+ * Reposition the lyric timeline without changing the play/pause state.
+ * Android's LyricModule has no dedicated seek; re-basing via play(time) and
+ * pausing again keeps the overlay on the tapped line while paused. Hosts that
+ * provide a native seek method use it directly.
+ */
+export const seek = async(time: number): Promise<void> => {
+  if (typeof LyricModule.seek === 'function') return LyricModule.seek(time)
+  await LyricModule.play(time)
+  await LyricModule.pause()
+}
+
+/**
  * set lyric
  * @param lyric lyric str
  * @param translation lyric translation
@@ -240,4 +252,3 @@ export const onLyricLinePlay = (handler: (lineInfo: { text: string, extendedLyri
     eventListener.remove()
   }
 }
-

@@ -691,11 +691,13 @@ async function run() {
   const mSettings = mark()
   const SETTING_GROUPS = [
     { id: 'basic', name: '基本设置', shot: '07-settings-basic', markers: ['通透模式', '启动后自动播放音乐', '启动后打开播放详情页', '系统安全区额外留白', '分享方式', '语言'] },
-    { id: 'player', name: '播放设置', shot: '08-settings-player', markers: ['记住播放进度', '自动清空已播放列表', '优先播放的音质（如果可用）', '最大缓存大小'] },
+      // Web/UWP hides Android-only player rows (audio focus/offload, Bluetooth/notification lyrics, cache size).
+      { id: 'player', name: '播放设置', shot: '08-settings-player', markers: ['记住播放进度', '自动清空已播放列表', '优先播放的音质（如果可用）'] },
     { id: 'lyric-desktop', name: '桌面歌词', shot: '09-settings-lyric-desktop', markers: ['显示歌词', '锁定歌词', '歌词字体大小', '歌词水平对齐方式', '歌词垂直对齐方式'] },
     { id: 'search', name: '搜索设置', shot: '10-settings-search', markers: ['显示热门搜索', '显示历史搜索记录'] },
     { id: 'list', name: '列表设置', shot: '11-settings-list', markers: ['点击歌曲时自动切换到当前列表播放', '显示歌曲专辑名', '显示歌曲时长', '添加歌曲到列表时的位置'] },
-    { id: 'download', name: '下载设置', shot: '12-settings-download', markers: ['启用下载功能', '下载目录', '最大同时下载数', '文件命名方式', '嵌入歌曲数据'] },
+      // Embedded cover/tag writing is Android-only; web/UWP hides the embed block.
+      { id: 'download', name: '下载设置', shot: '12-settings-download', markers: ['启用下载功能', '下载目录', '最大同时下载数', '文件命名方式'] },
     { id: 'source', name: '音源设置', shot: '13-settings-source', markers: ['自定义音源', '自定义源管理'] },
     { id: 'backup', name: '备份与恢复', shot: '14-settings-backup', markers: ['导入列表', '导出列表', '重置所有设置', '确认重置'] },
     { id: 'other', name: '其他', shot: '15-settings-other', markers: ['资源缓存管理', '清理缓存', '错误日志', '编辑规则'] },

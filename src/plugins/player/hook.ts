@@ -133,8 +133,9 @@ export function useBufferProgress() {
       }))
       // console.log('updateBuffer', buffered, duration, buffered > 0, buffered == duration)
       // After the asynchronous code is executed, if the component has been uninstalled, do not update the status
+      if (isUnmounted) return
       if (buffered > 0 && buffered == duration) clearItv()
-      if (buffered == preBuffered || isUnmounted) return
+      if (buffered == preBuffered) return
       preBuffered = buffered
       setProgress(duration ? (buffered / duration) : 0)
     }
@@ -143,6 +144,15 @@ export function useBufferProgress() {
       switch (data.state) {
         case State.None:
           // console.log('state', 'None')
+          clearItv()
+          duration = 0
+          preBuffered = 0
+          setProgress(0)
+          break
+        case State.Stopped:
+          clearItv()
+          duration = 0
+          preBuffered = 0
           setProgress(0)
           break
         // case State.Ready:
@@ -175,6 +185,8 @@ export function useBufferProgress() {
 
     void updateBuffer()
     void TrackPlayer.getState().then((state) => {
+      if (isUnmounted) return
+      clearItv()
       if (state == State.Buffering) interval = setInterval(updateBuffer, 1000)
     })
     return () => {

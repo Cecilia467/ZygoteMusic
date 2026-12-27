@@ -18,6 +18,7 @@ export {
   hideDesktopLyricView,
   play,
   pause,
+  seek,
   setLyric,
   setPlaybackRate,
   toggleTranslation,

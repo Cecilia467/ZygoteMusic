@@ -112,12 +112,18 @@ const RNFS: Record<string, any> = {
       const bridgeJobId = jobId
       bridgeJobToLocal.set(String(bridgeJobId), jobId)
       job.bridgeJobId = bridgeJobId
+      // The bridge download applies timeoutMs to the whole job; combine the
+      // caller's connection + read budgets so a black-holed request can't stay
+      // "running" forever (previously both options were dropped and 0 = no limit).
+      const connectTimeout = Number(options.connectionTimeout) || 0
+      const readTimeout = Number(options.readTimeout) || 0
+      const timeoutMs = connectTimeout + readTimeout
       const promise = bridge.files.download({
         url: options.fromUrl,
         path: options.toFile,
         headers: options.headers || {},
         jobId: bridgeJobId,
-        timeoutMs: 0,
+        timeoutMs,
       }, { timeoutMs: 0 }).then(result => {
         jobs.delete(jobId)
         bridgeJobToLocal.delete(String(bridgeJobId))

@@ -193,11 +193,9 @@ const exportAllList = async(path: string) => {
     data: await getAllLists(),
   }))
 
-  try {
-    await handleSaveFile(path + '/lx_list.lxmc', data)
-  } catch (error: any) {
-    log.error(error.stack)
-  }
+  // Let write/zip failures propagate so handleExportList shows the error toast
+  // instead of reporting a successful backup when no file was written.
+  await handleSaveFile(path + '/lx_list.lxmc', data)
 }
 export const handleExportList = (path: string) => {
   toast(global.i18n.t('setting_backup_part_export_list_tip_zip'))

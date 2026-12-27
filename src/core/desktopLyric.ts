@@ -5,6 +5,7 @@ import {
   setLyric,
   play,
   pause,
+  seek,
   setPlaybackRate,
   toggleTranslation,
   toggleRoma,
@@ -76,6 +77,7 @@ export const hideDesktopLyric = async() => {
 
 export const playDesktopLyric = play
 export const pauseDesktopLyric = pause
+export const seekDesktopLyric = seek
 export const setDesktopLyric = setLyric
 export const setDesktopLyricPlaybackRate = setPlaybackRate
 export const toggleDesktopLyricTranslation = toggleTranslation

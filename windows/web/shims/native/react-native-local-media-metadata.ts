@@ -18,11 +18,11 @@ export interface MusicMetadata {
 }
 
 export interface MusicMetadataFull extends MusicMetadata {
-  type: 'mp3' | 'flac' | 'ogg' | 'wav'
+  type: 'mp3' | 'flac' | 'ogg' | 'wav' | 'm4a' | 'aac' | 'ape'
   bitrate: string
   interval: number
   size: number
-  ext: 'mp3' | 'flac' | 'ogg' | 'wav'
+  ext: string
 }
 
 const extOf = (path: string): string => {
@@ -307,7 +307,126 @@ const normalizeType = (ext: string): MusicMetadataFull['type'] => {
   if (ext === 'flac') return 'flac'
   if (ext === 'ogg') return 'ogg'
   if (ext === 'wav') return 'wav'
+  if (ext === 'm4a') return 'm4a'
+  if (ext === 'aac') return 'aac'
+  if (ext === 'ape') return 'ape'
   return 'mp3'
+}
+
+// --- Duration readers -------------------------------------------------------
+// Pure-JS duration estimation for the common containers. Enough for list
+// display/sorting and metadata editing; unknown/unsupported layouts return 0
+// (the UI leaves the duration blank and the player backfills it after loading).
+const be32 = (b: Uint8Array, o: number) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0
+const le32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0
+const indexOfAscii = (b: Uint8Array, text: string, from = 0, to = b.length) => {
+  const pat = Array.from(text, c => c.charCodeAt(0))
+  for (let i = from; i <= to - pat.length; i++) {
+    let ok = true
+    for (let j = 0; j < pat.length; j++) if (b[i + j] !== pat[j]) { ok = false; break }
+    if (ok) return i
+  }
+  return -1
+}
+
+const readFlacDuration = async(path: string): Promise<number> => {
+  const b = await readRange(path, 0, 64)
+  if (b.length < 42 || indexOfAscii(b, 'fLaC', 0, 4) !== 0) return 0
+  const si = 8
+  const sampleRate = (b[si + 10] << 12) | (b[si + 11] << 4) | (b[si + 12] >> 4)
+  const totalSamples = (b[si + 13] & 0x0f) * 4294967296 + be32(b, si + 14)
+  return sampleRate > 0 && totalSamples > 0 ? totalSamples / sampleRate : 0
+}
+
+const readWavDuration = async(path: string): Promise<number> => {
+  const b = await readRange(path, 0, 8192)
+  if (b.length < 44 || indexOfAscii(b, 'RIFF', 0, 4) !== 0) return 0
+  const fmt = indexOfAscii(b, 'fmt ', 12)
+  if (fmt < 0 || fmt + 20 > b.length) return 0
+  const byteRate = le32(b, fmt + 16)
+  const data = indexOfAscii(b, 'data', fmt + 8)
+  if (byteRate <= 0 || data < 0 || data + 8 > b.length) return 0
+  const dataSize = le32(b, data + 4)
+  return dataSize / byteRate
+}
+
+const readOggDuration = async(path: string, size: number): Promise<number> => {
+  const head = await readRange(path, 0, 4096)
+  const vorbis = indexOfAscii(head, 'vorbis', 0, head.length)
+  if (vorbis < 0) return 0
+  const sampleRate = le32(head, vorbis + 11)
+  if (sampleRate <= 0) return 0
+  const tailLen = Math.min(size, 65536)
+  const tail = await readRange(path, size - tailLen, tailLen)
+  let last = -1
+  for (let i = tail.length - 4; i >= 0; i--) {
+    if (tail[i] === 0x4f && tail[i + 1] === 0x67 && tail[i + 2] === 0x67 && tail[i + 3] === 0x53) { last = i; break }
+  }
+  if (last < 0 || last + 14 > tail.length) return 0
+  const lo = le32(tail, last + 6)
+  const hi = le32(tail, last + 10)
+  if (lo === 0xffffffff && hi === 0xffffffff) return 0
+  const granule = hi * 4294967296 + lo
+  return granule > 0 ? granule / sampleRate : 0
+}
+
+const MP3_BITRATES_V1_L3 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0]
+const MP3_BITRATES_V2_L3 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0]
+const MP3_RATES_V1 = [44100, 48000, 32000]
+
+const readMp3Duration = async(path: string, size: number): Promise<number> => {
+  let head = await readRange(path, 0, Math.min(size, 131072))
+  let id3Size = 0
+  if (head.length >= 10 && head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33) {
+    id3Size = 10 + syncsafe(head, 6)
+    if (id3Size + 16 > head.length) head = await readRange(path, id3Size, Math.min(size - id3Size, 65536))
+    else head = head.subarray(id3Size)
+  }
+  for (let pos = 0; pos + 4 < head.length; pos++) {
+    if (head[pos] !== 0xff || (head[pos + 1] & 0xe0) !== 0xe0) continue
+    const b1 = head[pos + 1]
+    const b2 = head[pos + 2]
+    const ver = (b1 >> 3) & 3 // 3 = MPEG1, 2 = MPEG2, 0 = MPEG2.5
+    const layer = (b1 >> 1) & 3 // 1 = Layer III
+    if (ver === 1 || layer !== 1) continue
+    const brIdx = (b2 >> 4) & 0x0f
+    const srIdx = (b2 >> 2) & 3
+    const padding = (b2 >> 1) & 1
+    if (brIdx === 0 || brIdx === 15 || srIdx === 3) continue
+    const bitrate = (ver === 3 ? MP3_BITRATES_V1_L3 : MP3_BITRATES_V2_L3)[brIdx]
+    let sampleRate = MP3_RATES_V1[srIdx]
+    if (ver === 2) sampleRate /= 2
+    else if (ver === 0) sampleRate /= 4
+    if (!bitrate || !sampleRate) continue
+    const mono = ((head[pos + 3] >> 6) & 3) === 3
+    const sideInfo = ver === 3 ? (mono ? 17 : 32) : (mono ? 9 : 17)
+    const xing = pos + 4 + sideInfo
+    if (xing + 12 <= head.length) {
+      const tag = String.fromCharCode(head[xing], head[xing + 1], head[xing + 2], head[xing + 3])
+      if (tag === 'Xing' || tag === 'Info') {
+        const flags = be32(head, xing + 4)
+        if (flags & 1) {
+          const frames = be32(head, xing + 8)
+          const samplesPerFrame = ver === 3 ? 1152 : 576
+          if (frames > 0) return frames * samplesPerFrame / sampleRate
+        }
+      }
+    }
+    // CBR estimate: total bytes minus ID3v2/ID3v1, divided by frame bitrate.
+    const audioBytes = Math.max(0, size - id3Size - 128)
+    return audioBytes * 8 / (bitrate * 1000)
+  }
+  return 0
+}
+
+const readDuration = async(path: string, ext: string, size: number): Promise<number> => {
+  try {
+    if (ext === 'flac') return await readFlacDuration(path)
+    if (ext === 'wav') return await readWavDuration(path)
+    if (ext === 'ogg' || ext === 'opus') return await readOggDuration(path, size)
+    if (ext === 'mp3') return await readMp3Duration(path, size)
+  } catch {}
+  return 0
 }
 
 export const readMetadata = async(filePath: string): Promise<MusicMetadataFull | null> => {
@@ -315,13 +434,14 @@ export const readMetadata = async(filePath: string): Promise<MusicMetadataFull |
     const info = await FileSystem.stat(filePath)
     const ext = extOf(filePath)
     const tags = await readTags(filePath)
+    const interval = await readDuration(filePath, ext, info.size)
     const fallback = baseName(filePath).replace(/\.[^.]+$/, '')
     return {
       type: normalizeType(ext),
       bitrate: '',
-      interval: 0,
+      interval,
       size: info.size,
-      ext: normalizeType(ext) === 'mp3' ? 'mp3' : normalizeType(ext),
+      ext: ext || normalizeType(ext),
       albumName: tags.album || '',
       singer: tags.artist || '',
       name: tags.title || fallback,

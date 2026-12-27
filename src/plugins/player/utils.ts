@@ -191,7 +191,7 @@ export const setStop = async() => {
   stoppedTrackId = nextTrack.id
   await TrackPlayer.skipToNext()
 }
-export const setLoop = async(loop: boolean) => TrackPlayer.setRepeatMode(loop ? RepeatMode.Off : RepeatMode.Track)
+export const setLoop = async(loop: boolean) => TrackPlayer.setRepeatMode(loop ? RepeatMode.Track : RepeatMode.Off)
 
 export const setPause = async() => TrackPlayer.pause()
 // export const skipToNext = () => TrackPlayer.skipToNext()
@@ -239,7 +239,7 @@ type PlayStatus = 'None' | 'Ready' | 'Playing' | 'Paused' | 'Stopped' | 'Bufferi
 export const onStateChange = async(listener: (state: PlayStatus) => void) => {
   const sub = TrackPlayer.addEventListener(Event.PlaybackState, state => {
     let _state: PlayStatus
-    switch (state) {
+    switch (state.state) {
       case State.Ready:
         _state = 'Ready'
         break
@@ -347,4 +347,3 @@ export const updateOptions = async(options = {
 // }
 
 export { updateMetaData, initTrackInfo } from './playList'
-

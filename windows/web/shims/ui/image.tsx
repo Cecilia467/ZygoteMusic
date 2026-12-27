@@ -59,11 +59,31 @@ const toUri = (url: string | number | null | undefined) => {
 // keep the original URL.
 const REMOTE_IMAGE_CACHE = new Map<string, string>()
 const PENDING_IMAGES = new Map<string, Promise<string>>()
+const REMOTE_IMAGE_REFS = new Map<string, number>()
+const PENDING_REVOKE = new Set<string>()
 const REMOTE_IMAGE_LIMIT = 100
 const REMOTE_IMAGE_CONCURRENCY = 4
 let activeRemoteImageLoads = 0
 const remoteImageQueue: Array<() => void> = []
 const isRemoteImage = (uri: string) => /^https?:\/\//i.test(uri)
+
+const revokeIfUnused = (url: string) => {
+  if (!PENDING_REVOKE.has(url)) return
+  if ((REMOTE_IMAGE_REFS.get(url) || 0) > 0) return
+  PENDING_REVOKE.delete(url)
+  try { URL.revokeObjectURL(url) } catch {}
+}
+const retainRemoteImage = (url: string) => {
+  REMOTE_IMAGE_REFS.set(url, (REMOTE_IMAGE_REFS.get(url) || 0) + 1)
+}
+const releaseRemoteImage = (url: string) => {
+  const next = (REMOTE_IMAGE_REFS.get(url) || 0) - 1
+  if (next > 0) REMOTE_IMAGE_REFS.set(url, next)
+  else {
+    REMOTE_IMAGE_REFS.delete(url)
+    revokeIfUnused(url)
+  }
+}
 
 const pumpRemoteImageQueue = () => {
   while (activeRemoteImageLoads < REMOTE_IMAGE_CONCURRENCY && remoteImageQueue.length) {
@@ -100,7 +120,14 @@ const loadRemoteImage = (uri: string): Promise<string> => {
         REMOTE_IMAGE_CACHE.set(uri, url)
         if (REMOTE_IMAGE_CACHE.size > REMOTE_IMAGE_LIMIT) {
           const oldest = REMOTE_IMAGE_CACHE.keys().next().value
-          if (oldest !== undefined) REMOTE_IMAGE_CACHE.delete(oldest)
+          if (oldest !== undefined) {
+            const oldUrl = REMOTE_IMAGE_CACHE.get(oldest)
+            REMOTE_IMAGE_CACHE.delete(oldest)
+            if (oldUrl && oldUrl.indexOf('blob:') === 0) {
+              PENDING_REVOKE.add(oldUrl)
+              revokeIfUnused(oldUrl)
+            }
+          }
         }
         PENDING_IMAGES.delete(uri)
         resolve(url)
@@ -147,6 +174,14 @@ export const useImageUri = (url?: string | number | null): string | undefined =>
     })
     return () => { cancelled = true }
   }, [uri])
+  // Track who is displaying a blob URL so evicted/cleared blobs are revoked only
+  // after the last <Image> using them has gone away.
+  useEffect(() => {
+    if (!resolved || !bridge.available || !isRemoteImage(uri || '') || resolved === uri) return
+    if (resolved.indexOf('blob:') !== 0) return
+    retainRemoteImage(resolved)
+    return () => { releaseRemoteImage(resolved) }
+  }, [resolved, uri])
   return resolved
 }
 
@@ -180,12 +215,34 @@ export const getSize = (uri: string, success: (width: number, height: number) =>
     failure?.(new Error('Image size is unavailable'))
     return
   }
-  const img = new window.Image()
-  img.onload = () => success(img.naturalWidth || img.width, img.naturalHeight || img.height)
-  img.onerror = (event) => failure?.(event)
-  img.src = uri
+  const measure = (src: string, release?: () => void) => {
+    const img = new window.Image()
+    const done = (fn: () => void) => { release?.(); fn() }
+    img.onload = () => done(() => success(img.naturalWidth || img.width, img.naturalHeight || img.height))
+    img.onerror = (event) => done(() => failure?.(event))
+    img.src = src
+  }
+  // Comment images are remote too; measure the bridged blob URL instead of
+  // hitting the unreliable direct <img> path on UWP.
+  if (bridge.available && isRemoteImage(uri)) {
+    loadRemoteImage(uri).then(blobUrl => {
+      if (blobUrl.indexOf('blob:') !== 0) { measure(blobUrl); return }
+      retainRemoteImage(blobUrl)
+      measure(blobUrl, () => { releaseRemoteImage(blobUrl) })
+    }).catch((err) => { failure?.(err) })
+    return
+  }
+  measure(uri)
 }
-export const clearMemoryCache = async() => {}
+export const clearMemoryCache = async() => {
+  for (const [uri, url] of REMOTE_IMAGE_CACHE) {
+    REMOTE_IMAGE_CACHE.delete(uri)
+    if (url.indexOf('blob:') === 0) {
+      PENDING_REVOKE.add(url)
+      revokeIfUnused(url)
+    }
+  }
+}
 export default Image
 
 const styles = createStyle({

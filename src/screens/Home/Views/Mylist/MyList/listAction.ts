@@ -77,11 +77,8 @@ const exportList = async(listInfo: LX.List.MyListInfo, path: string) => {
       list: await getListMusics(listInfo.id),
     },
   }))
-  try {
-    await handleSaveFile(`${path}/lx_list_part_${filterFileName(listInfo.name)}.lxmc`, data)
-  } catch (error: any) {
-    log.error(error.stack)
-  }
+  // Propagate failures to handleExport so it can show the failure toast.
+  await handleSaveFile(`${path}/lx_list_part_${filterFileName(listInfo.name)}.lxmc`, data)
 }
 export const handleExport = (listInfo: LX.List.MyListInfo, path: string) => {
   toast(global.i18n.t('setting_backup_part_export_list_tip_zip'))
@@ -131,7 +128,9 @@ export const buildLocalMusicInfo = (filePath: string, metadata: MusicMetadataFul
     name: metadata.name,
     singer: metadata.singer,
     source: 'local',
-    interval: formatPlayTime2(metadata.interval),
+    // Leave unknown duration empty instead of a misleading "00:00"; the player
+    // backfills it after the track's real duration is known.
+    interval: metadata.interval > 0 ? formatPlayTime2(metadata.interval) : null,
     meta: {
       albumName: metadata.albumName,
       filePath,
@@ -207,16 +206,22 @@ const handleUpdateMusics = async(filePaths: string[],
 }
 export const handleImportMediaFile = async(listInfo: LX.List.MyListInfo, path: string) => {
   setFetchingListStatus(listInfo.id, true)
-  const files = await scanAudioFiles(path)
-  if (files.length) {
-    const throttleUpdateMusics = createThrottleAddMusics(async(listId, musicInfos) => {
-      return updateListMusics(musicInfos.map(info => ({ id: listId, musicInfo: info })))
-    }, async(listId, errorPath) => {
-      return removeListMusics(listId, errorPath)
-    }, listInfo.id)
-    await addListMusics(listInfo.id, files.map(buildLocalMusicInfoByFilePath), settingState.setting['list.addMusicLocationType'])
-    toast(global.i18n.t('list_select_local_file_temp_add_tip', { total: files.length }), 'long')
-    await handleUpdateMusics(files.map(f => f.path), throttleUpdateMusics)
-  } else toast(global.i18n.t('list_select_local_file_empty_tip'), 'long')
-  setFetchingListStatus(listInfo.id, false)
+  try {
+    const files = await scanAudioFiles(path)
+    if (files.length) {
+      const throttleUpdateMusics = createThrottleAddMusics(async(listId, musicInfos) => {
+        return updateListMusics(musicInfos.map(info => ({ id: listId, musicInfo: info })))
+      }, async(listId, errorPath) => {
+        return removeListMusics(listId, errorPath)
+      }, listInfo.id)
+      await addListMusics(listInfo.id, files.map(buildLocalMusicInfoByFilePath), settingState.setting['list.addMusicLocationType'])
+      toast(global.i18n.t('list_select_local_file_temp_add_tip', { total: files.length }), 'long')
+      await handleUpdateMusics(files.map(f => f.path), throttleUpdateMusics)
+    } else toast(global.i18n.t('list_select_local_file_empty_tip'), 'long')
+  } catch (err: any) {
+    log.error(err)
+    toast(global.i18n.t('list_import_tip__failed') + (err?.message ? ': ' + err.message : ''), 'long')
+  } finally {
+    setFetchingListStatus(listInfo.id, false)
+  }
 }

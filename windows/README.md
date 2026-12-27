@@ -273,7 +273,7 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 | UWP Mock 桥冒烟 | `node windows/web/tests/uwp-mock-smoke.mjs` | 通过（直接 notify 与 outbox 两种传输；存储、文件、HTTP 分块/二进制、媒体 URL 解析、退出） |
 | UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | Release 启动成功且**不产生日志文件**（旧的 `zygote.log` 被清理）；Debug 启动可见 Home + 许可协议渲染、桥 RPC 成功、设置/列表落盘、`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/evidence/`（含 `debug-ui-selftest.log`）、`windows/package/screenshots/` |
 
-最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.5**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.5_x64_Release.appx`（已实际启动验证，启动后工作集约 319 MB）、`ZygoteMusic_1.0.0.5_x86_Release.appx`、`ZygoteMusic_1.0.0.5_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.5_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.4/1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.5_x64_Debug.appx`（仅诊断/性能分析用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
+最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.6**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.6_x64_Release.appx`（已实际启动验证，启动后工作集约 332 MB）、`ZygoteMusic_1.0.0.6_x86_Release.appx`、`ZygoteMusic_1.0.0.6_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.6_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.5/1.0.0.4/1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.6_x64_Debug.appx`（仅诊断/性能分析用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
 
 > 测试脚本、截图与详细报告位于 `windows/web/tests/`、`windows/web/.artifacts/`、`windows/package/screenshots/`（构建产物与临时报告已 gitignore）。
 
@@ -362,3 +362,20 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **多端同步**：Android 与 Windows/UWP 共用 `src/theme/index.ts` 与 `DynamicBackground` 遮罩，两端同时生效；Android APK 与 UWP 1.0.0.5 均已重新构建。项目没有云端账号同步，“多端同步”是设计/代码层同步；跨设备数据仍通过「备份与恢复」手动迁移。
 
 真实 UWP 实测（Debug x64，最终 web 包，用户状态 `dynamicBg=true`）：根变量 `--c-panel/--c-surface/--c-primary/--c-selected: transparent`、`--c-popover: rgba(20,20,20,0.94)`、`--c-overlay: rgba(0,0,0,0.82)`；Home 上 33 个透明背景，非透明背景只有页面底 `rgb(20,20,20)`、全屏压暗层 `rgba(8,9,14,0.66)`、1 px 分隔线与 2 px 前景进度线，无任何面板/卡片/输入框/按钮底色；打开「自定义源管理」后全屏遮罩 `rgba(0,0,0,0.82)`、对话框底 `rgba(20,20,20,0.94)`、标题 `rgb(244,244,244)` 且居左。详见 `windows/package/evidence/translucent-design-0606.md`。
+
+---
+
+## 15. 1.0.0.6 自查审计与批量修复
+
+完整审计清单（3 个只读子审计 + 真实 UWP 场景复核，含未实现项/环境限制/逐项状态）见仓库根目录 `AUDIT.md`；实测证据见 `windows/package/evidence/audit-fixes-0606.md`。
+
+本轮已修复并验证：
+
+- **桌面歌词**：字号/透明度单位归一化（app 的 100–500 / 10–100 正确映射，默认 24px 而非 72px）；`seek` 同步（播放中重定应用内歌词+桌面歌词，暂停时新增桌面 `seek` 桥）；支持 `[offset:]`、`hh:mm:ss`、重复时间戳多行；拖动中换行不弹回；多行模式自动换行+视口高度限制；宽度下限 10%；空歌词本地化；切换动画用 120ms CSS 淡入淡出。
+- **播放/缓冲**：`useBufferProgress` 在 None/Stopped/卸载竞态下不再泄漏 interval；Buffering 时启动 25s 看门狗（旧 loadstart 守卫在 isPlay=false 时永不触发）；本地源刷新重试始终先走本地文件；本地大文件 Blob 直接由分块构造，去掉整文件二次拷贝；`onStateChange`/`setLoop` 潜在 bug 修正。
+- **备份/下载**：列表导出失败不再吞错（真实 UWP 模拟写入失败显示“歌单导出失败”）；UWP 隐藏内嵌封面/歌词开关（Android 保留），旧设置 `isEmbedLyric=true` 时在成品旁写 `.lrc` 旁车并清理 temp `.lrc`；下载超时映射到 bridge 总超时（不再 0=无限）；下载目录 `pick:` token 友好显示。
+- **本地音乐**：`scanAudioFiles` 递归子目录（深度/环保护）；读取失败恢复 fetching 并提示；新增 MP3/FLAC/WAV/Ogg 时长解析与真实扩展名（m4a/aac/ape 不再标 mp3；未知时长留空由播放回填）；`clearPicCache` 容忍 ENOENT，内嵌封面恢复。
+- **UWP 桥/图片/网络**：资源缓存通过 `files.list/delete` 真实统计并清理 `temp:/`/`cache:/`（保留 error.log 与进行中的 download）；评论图 `getSize` 走桥接 blob；远程图片 blob 引用计数 + 淘汰/清缓存时安全 revoke；fetch 代理保留超时/过大/TLS 错误信息；`clipboard.setText`/`notifications.clear`/`cancelDownload` 返回类型与 C# 对齐；`files.pickFile` 复制到 `toPath` 时不再申请 FutureAccessList token；Android-only 播放设置（音频焦点/卸载/蓝牙歌词/通知封面/缓存大小）在 UWP 隐藏；菜单当前项加粗（选中描边沿用 Row 的 selected-line）；英文 `{Total}` 占位符修正。
+- **回归**：根测试 **70/70**（新增 `tests/local-media.test.cjs`）、Windows 测试 **222/222**（新增 `player-desktop-lyric-overlay.test.mjs`）、E2E **88/88**、`tsc`/Web `tsc`/`lint` 通过；Android `npm run pack` 与 UWP 1.0.0.6 全架构重建。
+
+仍未实现（已在 `AUDIT.md` 第三节记录，不在本轮声称完成）：完整“所有数据（列表+设置+音源等）”备份/恢复、深链/文件关联、SMTC/媒体通知/锁屏控制/蓝牙按键、保证后台播放、跨应用置顶歌词窗口、原生播放缓存、音频标签/封面/歌词写回、Ogg 内嵌封面与 GBK ID3v1 解码、状态栏/移动版 insets 接入。环境限制（锁屏导致物理点击/真实音频未验、外链 HTTPS 不可达、无 Win10 Mobile/Android 真机）同样保留。

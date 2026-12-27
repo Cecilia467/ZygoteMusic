@@ -381,3 +381,28 @@
 
 - 根测试 **248/248**；Windows web 测试 **314/314**（新增 `wrap-lines` 3、`native-audio` 3、`playable-url` 原生音频旁路 1、`player-engine` 原生回退 1）；E2E **89/89**；`legacy-browser.mjs` **61/61**；宽屏布局 24/24（上一轮）；`npx tsc --noEmit`、`npm run lint`、`npm run web:typecheck` 通过。
 - UWP 1.0.0.13 Release 全架构 + Debug x64、Android Release APK 重新打包（见 `windows/package/README.md`）。
+
+---
+
+## 十四、1.0.0.14：歌词组件头部大段空白修复
+
+### 根因
+
+- 播放详情歌词列表（横屏 `Horizontal/Lyric.tsx`、竖屏 `Vertical/Lyric.tsx`）用 `ListHeaderComponent`/`ListFooterComponent` 的 `paddingTop: '100%'` 作为上下滚动占位。百分比 padding 在 Web/UWP 上按**容器宽度**解析，而不是歌词视口高度：真实 UWP 1152×864 横屏布局中歌词列宽 553px，占位块高 553px；同时当前行固定定位在视口 42% 处，首行文本距歌词顶部 334px，宽屏/高窗口下形成明显的大段空白。若 `scrollToIndex` 在首屏尚未测量到 cell 时失败，列表停在顶部，占位块会整段显示为空白。
+- 进度线浮层 `PlayLine` 也把位置写死在 40%/42%，与当前行位置耦合。
+
+### 修复
+
+- 通过 `FlatList onLayout` 实测歌词视口高度 `listHeight`，上下占位块高度改为 `listHeight`（不再按宽度计算）。
+- 当前行锚点改为 `min(listHeight * 0.42, 180px)`：手机竖屏基本保持原 42% 体验，高窗口/桌面歌词列顶部留白封顶 180px。
+- `handleScrollToActive` 优先用已测量的 `spaceHeight + 行高` 精确计算目标偏移，首行/切歌时直接 `scrollToOffset`（连续播放时仍用 `scrollTo` 平滑滚动）；只有行高尚未测量时才回退 `scrollToIndex`。新增视口/占位/行布局后的重新定位。
+- `PlayLine` 新增 `anchorOffset` 属性，进度线与当前行锚点保持一致。
+- 单测 `tests/lyric-layout.test.cjs` 2 项防回归（禁止 `paddingTop: '100%'`、检查视口测量/锚点封顶/进度线同步）。
+
+### 验证
+
+- 真实 UWP（EdgeHTML 18，1152×864 Debug x64，横屏 PlayDetail，带缓存歌词）：
+  - 修复前：占位块高 553px（=歌词列宽），`scrollTop=219`，首行文本 `y=351`，歌词顶部到首行文本空白 **334px**。
+  - 修复后：占位块高 864px（=视口高度），`scrollTop=719`，首行行块 `y=145`、文本 `y=162`，顶部空白 **145px**（当前行中心锚定约 180px），不再随容器宽度出现大段空白。
+- 根测试 **250/250**（新增 lyric-layout 2 项）；Windows web 测试 314/314；E2E 89/89；`legacy-browser.mjs` 61/61；`tsc`/`lint`/`web:typecheck` 通过。
+- UWP 1.0.0.14 Release 全架构 + Debug x64、Android Release APK 重新打包（见 `windows/package/README.md`）。

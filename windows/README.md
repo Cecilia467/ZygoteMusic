@@ -451,3 +451,11 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **热门搜索不停换行刷新**：EdgeHTML 的行首去边距回退改为确定性贪心排版（`legacy/wrap-lines.mjs` 的 `computeWrapLineStarts`），不再根据会被自身改动的渲染位置判断行首，消除 `class` 来回切换与 `MutationObserver` 自激循环。EdgeHTML 模拟 8 个宽度与真实 UWP 1152×864 均 `mutations=0`、布局稳定。
 - **UWP 后台播放/音频控制**：新增原生 `MediaPlayer` 音频后端（`NativeAudioHost.cs` + `audio.*` 桥接）与 HTMLAudioElement 兼容适配器（`shims/player/native-audio.mjs`）；原生音频激活时跳过 blob 下载/读取，由壳直接解析 http(s)/local:/temp:/cache:/pick: 路径。原生 `MediaPlayer` 打不开媒体时引擎自动回退一次到 WebView HTMLAudio 并重试当前歌曲。保留 ExtendedExecutionSession 与 SMTC 媒体卡；播放/暂停/停止/拖动进度同时直接作用于原生播放器，下一曲/上一曲仍由 Web 队列处理。宿主能力新增 `audio`。
 - **验证**：根测试 248/248、Windows web 测试 314/314、E2E 89/89、`legacy-browser` 61/61、宽屏 24/24；真实 UWP Debug x64 验证热门搜索稳定、SMTC 状态、后台保活 `Allowed/active=true`、pause/play/next/seek 控制与 HTMLAudio 回退（原生 `MediaPlayer` 在本次自动化会话返回 `SourceNotSupported`，真机可听输出未确认）。
+
+---
+
+## 22. 1.0.0.14：歌词组件头部大段空白修复
+
+- **根因**：歌词 FlatList 的上下占位用 `paddingTop: '100%'`，在 Web/UWP 上按容器**宽度**解析；同时当前行固定锚定视口 42%，宽屏/高窗口下首行前出现大段空白（真实 UWP 1152×864 横屏：占位 553px、首行文本距顶部 334px）。首屏 `scrollToIndex` 未测量到 cell 时还会停在顶部直接露出整块占位。
+- **修复**：`onLayout` 实测歌词视口高度并作为占位高度；当前行锚点封顶 `min(height * 0.42, 180px)`；优先按实测行高直接 `scrollToOffset` 定位当前行（连续播放保留平滑滚动），仅未测量时回退 `scrollToIndex`；进度线 `PlayLine` 同步使用同一锚点。新增 `tests/lyric-layout.test.cjs` 2 项防回归。
+- **验证**：真实 UWP 1152×864 修复后占位 864px（视口高）、`scrollTop=719`、首行行块 `y=145`、文本 `y=162`，顶部空白从 334px 降至 145px；根测试 250/250、Windows web 314/314、E2E 89/89、legacy 61/61、tsc/lint/web:typecheck 通过。

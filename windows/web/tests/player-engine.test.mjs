@@ -101,6 +101,52 @@ test('setupPlayer is lazy, idempotent and starts from an empty None state', asyn
   await tp.destroy()
 })
 
+test('native UWP audio failure falls back once to HTMLAudio and retries the track', async() => {
+  const listeners = new Set()
+  const native = {
+    src: '',
+    paused: true,
+    ended: false,
+    readyState: 0,
+    currentTime: 0,
+    duration: NaN,
+    error: null,
+    volume: 1,
+    playbackRate: 1,
+    defaultPlaybackRate: 1,
+    addEventListener(type, fn) { if (type === 'error') listeners.add(fn) },
+    removeEventListener(type, fn) { if (type === 'error') listeners.delete(fn) },
+    load() {},
+    play() { return Promise.resolve() },
+    pause() {},
+    removeAttribute() {},
+    dispose() {},
+  }
+  const fallback = new FakeAudio()
+  const fakeGlobal = {
+    Audio: function () { return fallback },
+    __ZYGOTE_CREATE_AUDIO__: function () { return native },
+    __ZYGOTE_NATIVE_AUDIO_ACTIVE__: true,
+    setTimeout: setTimeout,
+    clearTimeout: clearTimeout,
+  }
+  const tp = createTrackPlayer({ globalObject: fakeGlobal })
+  const states = []
+  tp.addEventListener(Event.PlaybackState, (e) => { states.push(e.state) })
+  await tp.setupPlayer()
+  await tp.add([plainTrack('native-fallback')])
+  await tp.play()
+  await flush()
+  assert.ok(native.src.endsWith('native-fallback.mp3'), 'native adapter received the source first')
+  for (const fn of Array.from(listeners)) fn({ type: 'error', target: native })
+  await flush(20)
+  assert.equal(fakeGlobal.__ZYGOTE_NATIVE_AUDIO_ACTIVE__, false)
+  assert.ok(fallback.src.endsWith('native-fallback.mp3'), 'HTMLAudio fallback loaded the same track')
+  assert.ok(fallback.playCalls > 0, 'HTMLAudio fallback started playback')
+  assert.ok(states.includes(State.Playing), 'engine reached Playing through the fallback')
+  await tp.destroy()
+})
+
 test('setupPlayer rejects when no HTMLAudioElement is available', async () => {
   const tp = createTrackPlayer({ globalObject: {} })
   await assert.rejects(() => tp.setupPlayer(), /audio_unavailable/)

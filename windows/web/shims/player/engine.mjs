@@ -133,6 +133,10 @@ export function createTrackPlayer(config) {
   let setup = false
   let audio = null
   let attachedAudio = null
+  // UWP native MediaPlayer adapter fallback bookkeeping.
+  let usingNativeAudio = false
+  let nativeAudioDisabled = false
+  let nativeAudioFallbackTried = false
   let mediaSession = null
   let bridgeObject = null
   const bridgeSubscribers = new Set()
@@ -331,6 +335,18 @@ export function createTrackPlayer(config) {
   function createAudioElement() {
     if (cfg.audio) return cfg.audio
     if (typeof cfg.createAudio === 'function') return cfg.createAudio()
+    // UWP: use the shell's native MediaPlayer (background playback + system media
+    // controls) through an HTMLAudioElement-compatible adapter when advertised.
+    if (!nativeAudioDisabled && globalObject && typeof globalObject.__ZYGOTE_CREATE_AUDIO__ === 'function') {
+      try {
+        const created = globalObject.__ZYGOTE_CREATE_AUDIO__()
+        if (created && typeof created.play === 'function' && typeof created.pause === 'function') {
+          usingNativeAudio = true
+          return created
+        }
+      } catch (err) {}
+    }
+    usingNativeAudio = false
     const Ctor = globalObject && globalObject.Audio
     if (typeof Ctor !== 'function') throw new Error('audio_unavailable: HTMLAudioElement is not available')
     return new Ctor()
@@ -559,6 +575,32 @@ export function createTrackPlayer(config) {
     // Errors from the previous source while a local file is being resolved are
     // stale: the new source has not been assigned to the element yet.
     if (!audio || pendingSource) return
+    // UWP native MediaPlayer unavailable on this OS/session (e.g. MediaPlayer
+    // reports SourceNotSupported): fall back once to the WebView's HTMLAudio
+    // element and retry the current track through the normal blob resolver.
+    if (usingNativeAudio && !nativeAudioFallbackTried) {
+      nativeAudioFallbackTried = true
+      nativeAudioDisabled = true
+      usingNativeAudio = false
+      try { if (globalObject) globalObject.__ZYGOTE_NATIVE_AUDIO_ACTIVE__ = false } catch (err) {}
+      let fallback = null
+      try {
+        const Ctor = globalObject && globalObject.Audio
+        if (typeof Ctor === 'function') fallback = new Ctor()
+      } catch (err) {
+        fallback = null
+      }
+      if (fallback && typeof fallback.play === 'function' && typeof fallback.pause === 'function') {
+        const previous = audio
+        detachAudio()
+        audio = fallback
+        try { if (previous && typeof previous.dispose === 'function') previous.dispose() } catch (err) {}
+        attachAudio()
+        applyAudioSettings()
+        loadCurrent('load')
+        return
+      }
+    }
     // A cached copy failed to play (corrupt file, or the server once answered
     // HTTP 200 with an error page that got cached): drop it and stream the
     // original remote URL for this load. The next error reports normally.

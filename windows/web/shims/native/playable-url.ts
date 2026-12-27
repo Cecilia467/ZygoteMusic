@@ -72,6 +72,15 @@ function isDirectUrl(url: string): boolean {
   return /^(https?:|blob:|data:|ms-appx|ms-appdata|about:)/i.test(url)
 }
 
+/** True while the UWP shell's native MediaPlayer adapter owns playback. */
+function isNativeAudioActive(): boolean {
+  try {
+    return typeof window !== 'undefined' && !!(window as any).__ZYGOTE_NATIVE_AUDIO_ACTIVE__
+  } catch {
+    return false
+  }
+}
+
 function normalizeLocalPath(url: string): string {
   if (/^file:\/\//i.test(url)) {
     let path = url.replace(/^file:\/\//i, '')
@@ -267,6 +276,9 @@ export function resolvePlayableUrl(url: string): Promise<string> {
   if (url == null) return Promise.resolve('')
   const raw = String(url)
   if (!raw) return Promise.resolve('')
+  // Native MediaPlayer resolves http(s) and local:/temp:/cache:/pick: paths itself;
+  // no blob conversion is needed (and blob URLs cannot be handed to WinRT).
+  if (isNativeAudioActive()) return Promise.resolve(raw)
   const remoteHttp = isUwpHost() && /^http:\/\//i.test(raw)
   if (isDirectUrl(raw) && !remoteHttp) return Promise.resolve(raw)
   const cacheKey = remoteHttp ? raw : normalizeLocalPath(raw)
@@ -297,6 +309,7 @@ export function resolvePlayableUrl(url: string): Promise<string> {
 export function needsPlayableResolution(url: unknown): boolean {
   if (typeof url !== 'string') return false
   if (!url) return false
+  if (isNativeAudioActive()) return false
   if (isUwpHost() && /^http:\/\//i.test(url)) return true
   return !isDirectUrl(url)
 }

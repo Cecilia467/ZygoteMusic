@@ -126,8 +126,9 @@
     <Compile Include="Bridge\BridgeHost.Media.cs" />
     <Compile Include="Bridge\BridgeHost.Text.cs" />
     <Compile Include="Bridge\LyricWindow.cs" />
-    <Compile Include="Bridge\MediaSessionHost.cs" />
-    <Compile Include="Bridge\MiniJson.cs" />
+        <Compile Include="Bridge\MediaSessionHost.cs" />
+        <Compile Include="Bridge\NativeAudioHost.cs" />
+        <Compile Include="Bridge\MiniJson.cs" />
     <Compile Include="Bridge\MobileStatusBar.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

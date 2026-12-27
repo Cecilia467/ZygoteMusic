@@ -14,9 +14,10 @@ import { installLyricModule } from './lyric-module'
 import { installUserApiModule } from './user-api-module'
 import { installGlobalShims } from './global-shims'
 import { DeviceEventEmitter } from 'react-native'
-import { getBridgeClient, installFetchProxy, isUwpHost, bridge } from '../../bridge/index.ts'
+import { getBridgeClient, installFetchProxy, isUwpHost, hasCapability, bridge } from '../../bridge/index.ts'
 import { resolvePlayableUrl, releasePlayableUrl, needsPlayableResolution } from './playable-url.ts'
 import { installResizeObserver } from './resize-observer.ts'
+import { createNativeAudio } from '../player/native-audio.mjs'
 
 export interface NativeModulesLike {
   [name: string]: any
@@ -75,6 +76,11 @@ function installMediaUrlResolver(): void {
   w.__ZYGOTE_RESOLVE_MEDIA_URL__ = resolvePlayableUrl
   w.__ZYGOTE_RELEASE_MEDIA_URL__ = releasePlayableUrl
   w.__ZYGOTE_NEEDS_MEDIA_URL_RESOLUTION__ = needsPlayableResolution
+  // UWP: native MediaPlayer-backed audio element (keeps playing in the background
+  // and integrates with the shell's SMTC media controls).
+  if (isUwpHost() && hasCapability('audio')) {
+    w.__ZYGOTE_CREATE_AUDIO__ = () => createNativeAudio(w)
+  }
   // Low-level bridge handle (used by diagnostics/regression scenarios; the page
   // is local trusted app code, user source scripts run in an isolated sandbox).
   w.__ZYGOTE_BRIDGE__ = bridge

@@ -92,6 +92,23 @@ test('concurrent resolves of the same local path share one read and one blob URL
   }
 })
 
+test('native UWP audio adapter bypasses blob conversion for http and local paths', async() => {
+  const env = setupUwpHost()
+  try {
+    globalThis.window.__ZYGOTE_NATIVE_AUDIO_ACTIVE__ = true
+    assert.equal(needsPlayableResolution('http://example.com/a.mp3'), false)
+    assert.equal(needsPlayableResolution('temp:/download/a.mp3'), false)
+    assert.equal(needsPlayableResolution('cache:/audio/a.mp3'), false)
+    assert.equal(await resolvePlayableUrl('http://example.com/a.mp3'), 'http://example.com/a.mp3')
+    assert.equal(await resolvePlayableUrl('cache:/audio/a.mp3'), 'cache:/audio/a.mp3')
+    assert.equal(await resolvePlayableUrl('temp:/download/a.mp3'), 'temp:/download/a.mp3')
+    assert.equal(env.stats.read, 0)
+    assert.equal(env.stats.stat, 0)
+  } finally {
+    env.cleanup()
+  }
+})
+
 test('a cache hit revalidates size+mtime and skips re-reading unchanged files (audit S-30)', async () => {
   const env = setupUwpHost()
   try {

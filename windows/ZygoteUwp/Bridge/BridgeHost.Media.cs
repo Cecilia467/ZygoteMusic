@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using Windows.Foundation;
+using Windows.Media.Core;
+using Windows.Media.Playback;
+using Windows.Storage;
+using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 
@@ -35,6 +39,8 @@ namespace ZygoteUwp
     internal sealed partial class BridgeHost
     {
         private MediaSessionHost _mediaSession;
+        private NativeAudioHost _nativeAudio;
+        private int _audioLoadGeneration;
         private LyricWindowHost _lyricWindow;
         private double _lastStatusBarInset;
 
@@ -44,6 +50,17 @@ namespace ZygoteUwp
             RegAsync("media.update", HandleMediaUpdateAsync);
             RegAsync("media.getState", HandleMediaGetStateAsync);
             RegAsync("media.simulateButton", HandleMediaSimulateButtonAsync);
+
+            // Native audio output (background playback + media controls). The web player
+            // uses an HTMLAudioElement-compatible adapter when the host advertises the
+            // 'audio' capability.
+            RegAsync("audio.load", HandleAudioLoadAsync);
+            RegAsync("audio.play", HandleAudioPlayAsync);
+            RegAsync("audio.pause", HandleAudioPauseAsync);
+            RegAsync("audio.stop", HandleAudioStopAsync);
+            RegAsync("audio.seek", HandleAudioSeekAsync);
+            RegAsync("audio.configure", HandleAudioConfigureAsync);
+            RegAsync("audio.getState", HandleAudioGetStateAsync);
 
             // U-3: native always-on-top desktop lyric window (desktop only; rejects with ENOTSUP
             // when Win32 window creation is not available so the web layer can fall back).
@@ -100,6 +117,46 @@ namespace ZygoteUwp
 
         private void OnMediaButtonPressed(string action, double positionMs)
         {
+            // Native audio: apply the basic transport action immediately so play/pause/
+            // stop/seek still work if the WebView is suspended in the background. The
+            // event is still forwarded to the web player for queue/state synchronisation.
+            NativeAudioHost nativeAudio = _nativeAudio;
+            if (nativeAudio != null && nativeAudio.HasSource)
+            {
+                _ = RunOnUiAsync(() =>
+                {
+                    try
+                    {
+                        switch (action)
+                        {
+                            case "play":
+                                nativeAudio.Play();
+                                break;
+                            case "pause":
+                            case "stop":
+                                nativeAudio.Pause();
+                                break;
+                            case "seek":
+                                if (!double.IsNaN(positionMs) && !double.IsInfinity(positionMs))
+                                {
+                                    nativeAudio.Seek(positionMs);
+                                }
+                                break;
+                            default:
+                                break;
+                        }
+                        if (_mediaSession != null)
+                        {
+                            _mediaSession.ApplyNativeControl(action, positionMs);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        AppendLog("audio: native button failed: " + ex.Message);
+                    }
+                    return true;
+                });
+            }
             var payload = new JObject
             {
                 ["action"] = action ?? "",
@@ -142,6 +199,183 @@ namespace ZygoteUwp
             MediaSessionHost host = EnsureMediaSession();
             host.SimulateButton(action, positionMs);
             return Task.FromResult<JToken>(new JObject { ["simulated"] = action });
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // Native audio output
+        // ------------------------------------------------------------------------------------------------
+
+        private NativeAudioHost EnsureNativeAudio()
+        {
+            if (_nativeAudio == null)
+            {
+                _nativeAudio = new NativeAudioHost(
+                    (eventName, payload) => { _ = EmitEventAsync(eventName, payload); },
+                    msg => AppendLog(msg));
+            }
+            return _nativeAudio;
+        }
+
+        private Task<T> RunOnUiAsync<T>(Func<T> action)
+        {
+            CoreDispatcher dispatcher = _uiDispatcher;
+            if (dispatcher == null || dispatcher.HasThreadAccess)
+            {
+                return Task.FromResult(action());
+            }
+            var tcs = new TaskCompletionSource<T>();
+            _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                try
+                {
+                    tcs.TrySetResult(action());
+                }
+                catch (Exception ex)
+                {
+                    tcs.TrySetException(ex);
+                }
+            });
+            return tcs.Task;
+        }
+
+        private async Task<MediaSource> CreateAudioMediaSourceAsync(string url)
+        {
+            string value = (url ?? "").Trim();
+            if (value.Length == 0)
+            {
+                throw new BridgeException("EINVAL", "audio.load requires a URL.");
+            }
+            if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                Uri uri;
+                if (!Uri.TryCreate(value, UriKind.Absolute, out uri))
+                {
+                    throw new BridgeException("EINVAL", "Invalid audio URL: " + value);
+                }
+                return MediaSource.CreateFromUri(uri);
+            }
+            if (value.StartsWith("blob:", StringComparison.OrdinalIgnoreCase) ||
+                value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new BridgeException("ENOTSUP", "Native audio cannot play blob:/data: URLs.");
+            }
+            if (value.StartsWith("ms-appx://", StringComparison.OrdinalIgnoreCase))
+            {
+                Uri appUri;
+                if (!Uri.TryCreate(value, UriKind.Absolute, out appUri))
+                {
+                    throw new BridgeException("EINVAL", "Invalid app audio URI: " + value);
+                }
+                StorageFile appFile = await StorageFile.GetFileFromApplicationUriAsync(appUri);
+                return MediaSource.CreateFromStorageFile(appFile);
+            }
+            // local:/temp:/cache:/pick:/music:/absolute/file:// -> StorageFile
+            ResolvedPath rp = ParsePath(value);
+            StorageFile file = await GetFileAsync(rp, false, false);
+            return MediaSource.CreateFromStorageFile(file);
+        }
+
+        private async Task<JToken> HandleAudioLoadAsync(JObject p)
+        {
+            string url = GetString(p, "url", "") ?? "";
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                _audioLoadGeneration++;
+                return await RunOnUiAsync<JToken>(() =>
+                {
+                    NativeAudioHost host = EnsureNativeAudio();
+                    host.Stop();
+                    return host.GetState();
+                });
+            }
+            int generation = ++_audioLoadGeneration;
+            MediaSource source;
+            try
+            {
+                source = await CreateAudioMediaSourceAsync(url);
+            }
+            catch (BridgeException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new BridgeException("ENOENT", "Cannot open audio '" + url + "': " + ex.Message);
+            }
+            if (generation != _audioLoadGeneration)
+            {
+                // A newer load arrived while this file/URI was being resolved.
+                return await RunOnUiAsync<JToken>(() => EnsureNativeAudio().GetState());
+            }
+            return await RunOnUiAsync<JToken>(() =>
+            {
+                NativeAudioHost host = EnsureNativeAudio();
+                host.Load(source, url);
+                return host.GetState();
+            });
+        }
+
+        private async Task<JToken> HandleAudioPlayAsync(JObject p)
+        {
+            return await RunOnUiAsync<JToken>(() =>
+            {
+                NativeAudioHost host = EnsureNativeAudio();
+                host.Play();
+                return host.GetState();
+            });
+        }
+
+        private async Task<JToken> HandleAudioPauseAsync(JObject p)
+        {
+            return await RunOnUiAsync<JToken>(() =>
+            {
+                NativeAudioHost host = EnsureNativeAudio();
+                host.Pause();
+                return host.GetState();
+            });
+        }
+
+        private async Task<JToken> HandleAudioStopAsync(JObject p)
+        {
+            _audioLoadGeneration++;
+            return await RunOnUiAsync<JToken>(() =>
+            {
+                NativeAudioHost host = EnsureNativeAudio();
+                host.Stop();
+                return host.GetState();
+            });
+        }
+
+        private async Task<JToken> HandleAudioSeekAsync(JObject p)
+        {
+            double positionMs = GetDouble(p, "positionMs", 0);
+            return await RunOnUiAsync<JToken>(() =>
+            {
+                NativeAudioHost host = EnsureNativeAudio();
+                host.Seek(positionMs);
+                return host.GetState();
+            });
+        }
+
+        private async Task<JToken> HandleAudioConfigureAsync(JObject p)
+        {
+            bool hasVolume = p != null && p["volume"] != null;
+            bool hasRate = p != null && p["rate"] != null;
+            double volume = hasVolume ? GetDouble(p, "volume", 1) : 1;
+            double rate = hasRate ? GetDouble(p, "rate", 1) : 1;
+            return await RunOnUiAsync<JToken>(() =>
+            {
+                NativeAudioHost host = EnsureNativeAudio();
+                if (hasVolume) host.SetVolume(volume);
+                if (hasRate) host.SetRate(rate);
+                return host.GetState();
+            });
+        }
+
+        private async Task<JToken> HandleAudioGetStateAsync(JObject p)
+        {
+            return await RunOnUiAsync<JToken>(() => EnsureNativeAudio().GetState());
         }
 
         // ------------------------------------------------------------------------------------------------

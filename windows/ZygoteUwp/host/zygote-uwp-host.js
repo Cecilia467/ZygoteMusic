@@ -6,7 +6,7 @@
     if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') {
       mobile = navigator.userAgentData.mobile;
     }
-    var capabilities = ['app', 'window', 'system', 'device', 'locale', 'clipboard', 'share', 'notifications', 'storage', 'secure', 'files', 'http', 'download', 'log'];
+var capabilities = ['app', 'window', 'system', 'device', 'locale', 'clipboard', 'share', 'notifications', 'storage', 'secure', 'files', 'http', 'download', 'audio', 'log'];
     var existing = window.__ZYGOTE_UWP__;
     if (existing && existing.platform === 'uwp') {
       if (!existing.capabilities) existing.capabilities = capabilities;

@@ -305,6 +305,38 @@ namespace ZygoteUwp
             return GetState();
         }
 
+        /// <summary>
+        /// Applies a transport action directly to the native audio player state (used when
+        /// the web player is suspended in the background and cannot process the button
+        /// event itself). Keeps the existing metadata and only refreshes status/timeline.
+        /// </summary>
+        public void ApplyNativeControl(string action, double positionMs)
+        {
+            string state;
+            lock (_gate)
+            {
+                if (action == "play")
+                {
+                    _playbackState = "playing";
+                }
+                else if (action == "pause" || action == "stop")
+                {
+                    _playbackState = "paused";
+                }
+                else if (action == "seek" && !double.IsNaN(positionMs) && !double.IsInfinity(positionMs))
+                {
+                    _positionMs = Math.Max(0, positionMs);
+                }
+                else
+                {
+                    return;
+                }
+                state = _playbackState;
+            }
+            SetBackgroundWanted(state == "playing" || state == "buffering" || state == "connecting", state);
+            ApplyToSmtc();
+        }
+
         private void ApplyToSmtc()
         {
             if (!EnsureSmtc())
@@ -753,7 +785,16 @@ namespace ZygoteUwp
                 {
                     SystemMediaTransportControls smtc = _smtc;
                     SystemMediaTransportControlsDisplayUpdater updater = smtc.DisplayUpdater;
-                    MusicDisplayProperties music = updater != null ? updater.MusicProperties : null;
+                    MusicDisplayProperties music = null;
+                    try
+                    {
+                        music = updater != null ? updater.MusicProperties : null;
+                    }
+                    catch
+                    {
+                        // DisplayUpdater.MusicProperties throws before a media type has been
+                        // initialised (e.g. right after ClearAll when nothing is playing).
+                    }
                     smtcRead["enabled"] = SafeGetBool(delegate { return smtc.IsEnabled; });
                     smtcRead["playbackStatus"] = SafeGetText(delegate { return smtc.PlaybackStatus.ToString(); });
                     smtcRead["playbackRate"] = SafeGetDouble(delegate { return smtc.PlaybackRate; });

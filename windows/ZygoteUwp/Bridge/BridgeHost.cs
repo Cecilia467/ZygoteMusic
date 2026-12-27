@@ -44,6 +44,7 @@ namespace ZygoteUwp
 
         private readonly BridgeDispatcher _dispatcher;
         private readonly Func<string, Task> _send;
+        private readonly CoreDispatcher _uiDispatcher;
         private readonly UISettings _uiSettings;
         private readonly DataTransferManager _dataTransferManager;
         private readonly List<StorageFile> _tempFiles = new List<StorageFile>();
@@ -63,6 +64,14 @@ namespace ZygoteUwp
         {
             _send = send;
             _dispatcher = new BridgeDispatcher(send, log);
+            try
+            {
+                _uiDispatcher = Window.Current != null ? Window.Current.Dispatcher : null;
+            }
+            catch
+            {
+                _uiDispatcher = null;
+            }
             _uiSettings = new UISettings();
             _lastTheme = ReadTheme();
             try
@@ -131,7 +140,7 @@ namespace ZygoteUwp
                 ["isMobile"] = IsMobile,
                 ["isDesktop"] = !IsMobile,
                 ["theme"] = ReadTheme(),
-                ["capabilities"] = new JArray("app", "window", "system", "device", "locale", "clipboard", "share", "notifications", "storage", "secure", "files", "http", "download", "log")
+            ["capabilities"] = new JArray("app", "window", "system", "device", "locale", "clipboard", "share", "notifications", "storage", "secure", "files", "http", "download", "audio", "log")
             };
             return marker.ToString(Formatting.None);
         }

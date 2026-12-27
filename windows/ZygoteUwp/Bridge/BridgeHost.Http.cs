@@ -12,6 +12,14 @@ using Windows.Storage.Streams;
 using Windows.Web.Http;
 using Windows.Web.Http.Filters;
 using Windows.Web.Http.Headers;
+using NetHttpClient = System.Net.Http.HttpClient;
+using NetHttpClientHandler = System.Net.Http.HttpClientHandler;
+using NetHttpRequestMessage = System.Net.Http.HttpRequestMessage;
+using NetHttpMethod = System.Net.Http.HttpMethod;
+using NetHttpResponseMessage = System.Net.Http.HttpResponseMessage;
+using NetHttpCompletionOption = System.Net.Http.HttpCompletionOption;
+using NetByteArrayContent = System.Net.Http.ByteArrayContent;
+using NetDecompressionMethods = System.Net.DecompressionMethods;
 
 namespace ZygoteUwp
 {
@@ -36,6 +44,7 @@ namespace ZygoteUwp
             new Dictionary<string, DownloadJob>(StringComparer.Ordinal);
         private HttpClient _httpDirect;
         private HttpClient _httpSystem;
+        private NetHttpClient _netDirect;
 
         private sealed class DownloadJob
         {
@@ -49,7 +58,35 @@ namespace ZygoteUwp
             RegAsync("http.request", HandleHttpFetchAsync);
             Reg("http.abort", HandleHttpAbort);
             Reg("http.cancel", HandleHttpAbort);
+#if DEBUG
+            RegAsync("debug.tcpProbe", HandleDebugTcpProbeAsync);
+#endif
         }
+
+#if DEBUG
+        private async Task<JToken> HandleDebugTcpProbeAsync(JObject p)
+        {
+            string host = GetString(p, "host", "www.baidu.com");
+            int port = (int)GetLong(p, "port", 443);
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                using (var tcp = new System.Net.Sockets.TcpClient())
+                {
+                    Task connect = tcp.ConnectAsync(host, port);
+                    Task done = await Task.WhenAny(connect, Task.Delay(5000)).ConfigureAwait(false);
+                    if (done != connect) return new JObject { ["ok"] = false, ["error"] = "tcp connect timeout", ["ms"] = sw.ElapsedMilliseconds };
+                    await connect.ConfigureAwait(false);
+                    return new JObject { ["ok"] = true, ["ms"] = sw.ElapsedMilliseconds, ["remote"] = tcp.Client.RemoteEndPoint == null ? "" : tcp.Client.RemoteEndPoint.ToString() };
+                }
+            }
+            catch (Exception ex)
+            {
+                return new JObject { ["ok"] = false, ["error"] = ex.Message, ["ms"] = sw.ElapsedMilliseconds };
+            }
+        }
+
+#endif
 
         private void EnsureHttpClients()
         {
@@ -70,6 +107,25 @@ namespace ZygoteUwp
             systemFilter.AllowAutoRedirect = true;
             systemFilter.UseProxy = true;
             _httpSystem = new HttpClient(systemFilter);
+
+            // WinRT's Windows.Web.Http stack fails HTTPS handshakes from the AppContainer on
+            // some Windows 10 1904x machines (every https:// host timed out while plain http://
+            // worked). System.Net.Http/SocketsHttpHandler works there, so direct fetches use it.
+            try
+            {
+                var netHandler = new NetHttpClientHandler();
+                netHandler.UseProxy = false;
+                netHandler.AllowAutoRedirect = true;
+                netHandler.AutomaticDecompression = NetDecompressionMethods.GZip | NetDecompressionMethods.Deflate;
+                try { netHandler.CheckCertificateRevocationList = false; } catch (Exception ex) { AppendLog("http: revocation option: " + ex.Message); }
+                _netDirect = new NetHttpClient(netHandler);
+                _netDirect.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
+            }
+            catch (Exception ex)
+            {
+                AppendLog("http: System.Net.Http init failed: " + ex.Message);
+                _netDirect = null;
+            }
         }
 
         private static JToken HttpError(string message)
@@ -232,7 +288,7 @@ namespace ZygoteUwp
             try
             {
                 CancellationToken token = CancellationTokenSource.CreateLinkedTokenSource(userCts.Token, timeoutCts.Token).Token;
-                Task<JToken> work = Task.Run(() => HttpFetchCoreAsync(uri, method, headers, body, bodyEncoding, responseType, timeoutMs, useProxy, maxBytes, token, userCts));
+                Task<JToken> work = Task.Run(() => HttpFetchCoreAsync(uri, method, headers, body, bodyEncoding, responseType, timeoutMs, useProxy, followRedirects, maxBytes, token, userCts));
                 int guardMs = (int)Math.Min(timeoutMs > 0 ? timeoutMs + 2500 : 60000, int.MaxValue);
                 Task finished = await Task.WhenAny(work, Task.Delay(guardMs), abortSignal.Task).ConfigureAwait(true);
                 if (finished == work)
@@ -269,10 +325,210 @@ namespace ZygoteUwp
             }
         }
 
-        private async Task<JToken> HttpFetchCoreAsync(Uri uri, string method, JObject headers, string body, string bodyEncoding,
-            string responseType, long timeoutMs, bool useProxy, long maxBytes, CancellationToken token, CancellationTokenSource userCts)
+        /// <summary>
+        /// Direct HTTP(S) fetch through System.Net.Http. Mirrors the WinRT path's request/response
+        /// shape so the JS bridge sees the same JSON envelope.
+        /// </summary>
+        private async Task<JToken> NetHttpFetchCoreAsync(Uri uri, string method, JObject headers, string body, string bodyEncoding,
+            string responseType, long timeoutMs, bool followRedirects, long maxBytes, CancellationToken token, CancellationTokenSource userCts)
         {
-            HttpClient client = useProxy ? _httpSystem : _httpDirect;
+            NetHttpClient netClient = null;
+            try
+            {
+                // A fresh handler/client per request: a stalled HTTPS host (e.g. a blocked lyric
+                // API on startup) must never block later requests to other hosts. The shared
+                // _netDirect client serialized handshakes and made every subsequent https:// call hang.
+                var netHandler = new NetHttpClientHandler();
+                netHandler.UseProxy = false;
+                netHandler.AllowAutoRedirect = followRedirects;
+                netHandler.AutomaticDecompression = NetDecompressionMethods.GZip | NetDecompressionMethods.Deflate;
+                try { netHandler.CheckCertificateRevocationList = false; } catch { }
+                try { netHandler.MaxConnectionsPerServer = 16; } catch { }
+                netClient = new NetHttpClient(netHandler);
+                netClient.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
+                using (var request = new NetHttpRequestMessage(new NetHttpMethod(method), uri))
+                {
+                    string contentType = null;
+                    bool hasBody = body != null && method != "GET" && method != "HEAD";
+                    if (headers != null && headers["content-type"] != null)
+                    {
+                        contentType = headers["content-type"].Type == JTokenType.String ? (string)headers["content-type"] : headers["content-type"].ToString(Formatting.None);
+                    }
+                    if (hasBody)
+                    {
+                        byte[] bodyBytes;
+                        string enc = (bodyEncoding ?? "utf8").ToLowerInvariant();
+                        if (enc == "base64") bodyBytes = Convert.FromBase64String(body ?? "");
+                        else bodyBytes = Encoding.UTF8.GetBytes(body ?? "");
+                        var content = new NetByteArrayContent(bodyBytes);
+                        if (!string.IsNullOrEmpty(contentType))
+                        {
+                            content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+                        }
+                        request.Content = content;
+                    }
+                    if (headers != null)
+                    {
+                        foreach (JProperty prop in headers.Properties())
+                        {
+                            string name = prop.Name;
+                            if (name.Equals("content-type", StringComparison.OrdinalIgnoreCase) || name.Equals("content-length", StringComparison.OrdinalIgnoreCase))
+                            {
+                                continue;
+                            }
+                            string value = prop.Value == null || prop.Value.Type == JTokenType.Null
+                                ? ""
+                                : (prop.Value.Type == JTokenType.String ? (string)prop.Value : prop.Value.ToString(Formatting.None));
+                            bool added = false;
+                            try { added = request.Headers.TryAddWithoutValidation(name, value); } catch { }
+                            if (!added && request.Content != null)
+                            {
+                                try { request.Content.Headers.TryAddWithoutValidation(name, value); } catch { }
+                            }
+                        }
+                    }
+                    if (headers == null || headers["user-agent"] == null)
+                    {
+                        try { request.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent); } catch { }
+                    }
+
+                    AppendLog("http(net): send " + uri.Host);
+                    using (NetHttpResponseMessage response = await netClient.SendAsync(request, NetHttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false))
+                    {
+                        AppendLog("http(net): headers " + uri.Host + " status=" + (int)response.StatusCode);
+                        int status = (int)response.StatusCode;
+                        string reason = response.ReasonPhrase ?? "";
+                        string finalUrl = uri.AbsoluteUri;
+                        try
+                        {
+                            if (response.RequestMessage != null && response.RequestMessage.RequestUri != null)
+                            {
+                                finalUrl = response.RequestMessage.RequestUri.AbsoluteUri;
+                            }
+                        }
+                        catch
+                        {
+                        }
+                        var respHeaders = new JObject();
+                        try
+                        {
+                            foreach (KeyValuePair<string, IEnumerable<string>> header in response.Headers)
+                            {
+                                respHeaders[header.Key.ToLowerInvariant()] = string.Join(", ", header.Value);
+                            }
+                        }
+                        catch
+                        {
+                        }
+                        string contentTypeOut = "";
+                        long? contentLength = null;
+                        try
+                        {
+                            foreach (KeyValuePair<string, IEnumerable<string>> header in response.Content.Headers)
+                            {
+                                respHeaders[header.Key.ToLowerInvariant()] = string.Join(", ", header.Value);
+                            }
+                            if (response.Content.Headers.ContentType != null)
+                            {
+                                contentTypeOut = response.Content.Headers.ContentType.ToString();
+                            }
+                            contentLength = response.Content.Headers.ContentLength;
+                        }
+                        catch
+                        {
+                        }
+                        if (contentLength.HasValue && contentLength.Value > maxBytes)
+                        {
+                            return HttpError("Response too large (" + contentLength.Value + " bytes; limit " + maxBytes + "). Use files.download for large files.");
+                        }
+                        byte[] bytes;
+                        if (method == "HEAD" || status == 204 || status == 304)
+                        {
+                            bytes = new byte[0];
+                        }
+                        else
+                        {
+                            try
+                            {
+                                bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                            }
+                            catch (Exception ex)
+                            {
+                                if (token.IsCancellationRequested) throw new OperationCanceledException(token);
+                                return HttpError("Failed to read response body: " + ex.Message);
+                            }
+                        }
+                        if (bytes == null) bytes = new byte[0];
+                        if (bytes.Length > maxBytes)
+                        {
+                            return HttpError("Response too large (" + bytes.Length + " bytes; limit " + maxBytes + "). Use files.download for large files.");
+                        }
+                        string encoding;
+                        if (responseType == "base64") encoding = "base64";
+                        else if (responseType == "text" || responseType == "utf8") encoding = "utf8";
+                        else
+                        {
+                            string ctLower = (contentTypeOut ?? "").ToLowerInvariant();
+                            bool textual = ctLower.Contains("text/") || ctLower.Contains("json") || ctLower.Contains("xml")
+                                || ctLower.Contains("javascript") || ctLower.Contains("ecmascript") || ctLower.Contains("x-www-form-urlencoded")
+                                || ctLower.Contains("graphql");
+                            encoding = (textual || bytes.Length == 0) ? "utf8" : "base64";
+                        }
+                        string bodyText = encoding == "base64" ? Convert.ToBase64String(bytes) : Encoding.UTF8.GetString(bytes);
+                        return new JObject
+                        {
+                            ["ok"] = status >= 200 && status < 300,
+                            ["status"] = status,
+                            ["statusText"] = reason,
+                            ["url"] = finalUrl,
+                            ["headers"] = respHeaders,
+                            ["body"] = bodyText,
+                            ["bodyEncoding"] = encoding,
+                            ["size"] = bytes.Length,
+                            ["contentType"] = contentTypeOut
+                        };
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                if (userCts.IsCancellationRequested) return HttpError("Request aborted");
+                return HttpError("Request timed out after " + timeoutMs + " ms");
+            }
+            catch (BridgeException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                AppendLog("http(net): exception for " + uri.Host + ": " + ex.Message);
+                return HttpError("Network request failed: " + ex.Message);
+            }
+            finally
+            {
+                if (netClient != null)
+                {
+                    try { netClient.Dispose(); } catch { }
+                }
+            }
+        }
+
+        private async Task<JToken> HttpFetchCoreAsync(Uri uri, string method, JObject headers, string body, string bodyEncoding,
+            string responseType, long timeoutMs, bool useProxy, bool followRedirects, long maxBytes, CancellationToken token, CancellationTokenSource userCts)
+        {
+            // Plain HTTP goes through WinRT (reliable for many concurrent cleartext requests).
+            // HTTPS uses System.Net.Http; fetch-proxy normally downgrades to HTTP first and
+            // only reaches this path when the HTTP attempt had no response at all.
+            if (!useProxy && string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+            {
+                return await NetHttpFetchCoreAsync(uri, method, headers, body, bodyEncoding, responseType, timeoutMs, followRedirects, maxBytes, token, userCts).ConfigureAwait(false);
+            }
+            // Per-request WinRT client/filter: a shared client caused every HTTPS request after
+            // the first one to hang on this OS build (TLS session state in the shared handler).
+            var localFilter = new HttpBaseProtocolFilter();
+            localFilter.AllowAutoRedirect = followRedirects;
+            localFilter.UseProxy = useProxy;
+            HttpClient client = new HttpClient(localFilter);
             try
             {
                 using (var request = new HttpRequestMessage(new HttpMethod(method), uri))
@@ -299,10 +555,12 @@ namespace ZygoteUwp
                             {
                             }
                         }
+                        try { request.Headers.TryAppendWithoutValidation("Connection", "close"); } catch { }
 
                         using (HttpResponseMessage response = await client.SendRequestAsync(request, HttpCompletionOption.ResponseHeadersRead).AsTask(token).ConfigureAwait(false))
                         {
                             int status = (int)response.StatusCode;
+                            AppendLog("http(winrt): headers " + uri.Host + " status=" + status);
                             string reason = response.ReasonPhrase ?? "";
                             string finalUrl = uri.AbsoluteUri;
                             try

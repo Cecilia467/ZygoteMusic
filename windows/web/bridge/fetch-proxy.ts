@@ -263,12 +263,20 @@ async function proxyFetch(input: any, init?: any): Promise<any> {
 
   const requestId = 'http_' + (++requestSeed) + '_' + Math.random().toString(36).slice(2, 8)
   let aborted = false
+  // UWP / EdgeHTML: outbound HTTPS from the AppContainer frequently stalls
+  // after the first handshake on Windows 10 1904x (HTTP works reliably). For
+  // https:// calls, try the plain-HTTP equivalent first without following
+  // redirects; only if that fails or redirects back to HTTPS do we use TLS.
+  const originalUrl = url
+  const useHttpFirst = /^https:\/\//i.test(url)
+  let activeRequestId = requestId
   const params: any = {
     requestId,
-    url,
+    url: useHttpFirst ? url.replace(/^https:/i, 'http:') : url,
     method,
     headers,
     responseType: 'auto',
+    followRedirects: !useHttpFirst,
   }
   if (serialized.body !== undefined) {
     params.body = serialized.body
@@ -280,16 +288,25 @@ async function proxyFetch(input: any, init?: any): Promise<any> {
   if ((options as any)?.useProxy === true) params.useProxy = true
 
   let result: any
+  const client = getBridgeClient()
+  const runFetch = async() => client.request('http.fetch', params, {
+    timeoutMs: 0,
+    signal,
+    onAbort: () => {
+      aborted = true
+      try { void client.request('http.abort', { requestId: activeRequestId }, { timeoutMs: 3000 }).catch(() => {}) } catch {}
+    },
+  })
   try {
-    const client = getBridgeClient()
-    result = await client.request('http.fetch', params, {
-      timeoutMs: 0,
-      signal,
-      onAbort: () => {
-        aborted = true
-        try { void client.request('http.abort', { requestId }, { timeoutMs: 3000 }).catch(() => {}) } catch {}
-      },
-    })
+    result = await runFetch()
+    if (useHttpFirst && result && typeof result === 'object' && result.status === 0) {
+      if (aborted || (signal && signal.aborted)) throw abortError('Aborted')
+      activeRequestId = requestId + '_tls'
+      params.requestId = activeRequestId
+      params.url = originalUrl
+      params.followRedirects = true
+      result = await runFetch()
+    }
   } catch (err: any) {
     if (aborted || (err && err.code === 'ABORTED')) throw abortError('Aborted')
     if (err && err.code === 'TIMEOUT') throw new Error('request timeout')
@@ -308,7 +325,9 @@ async function proxyFetch(input: any, init?: any): Promise<any> {
     if (/timed out|timeout/i.test(message)) (error as any).code = 'TIMEOUT'
     throw error
   }
-  return makeResponse(result, url)
+  // Expose the URL the caller requested (https), even when the HTTP-first
+  // transport fetched the plain-HTTP equivalent internally.
+  return makeResponse({ ...result, url: originalUrl }, originalUrl)
 }
 
 /** Install the fetch proxy. Returns true when it was installed. */

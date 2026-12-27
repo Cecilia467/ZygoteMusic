@@ -18,7 +18,22 @@ export const setApiSource = (apiId: string) => {
     })
   }
   if (/^user_api/.test(apiId)) {
-    setUserApi(apiId).catch(err => {
+    // A custom source that neither initializes nor errors (e.g. a script stuck in
+    // its own startup promise on EdgeHTML) must not freeze music playback forever.
+    // Give it 6 s, then fall back to the first available built-in source.
+    const timeout = setTimeout(() => {
+      if (global.lx.apiInitPromise[1]) return
+      console.warn('user api source init timeout: ' + apiId)
+      global.lx.apiInitPromise[2](false)
+      // apiSourceInfo only lists optional/disabled entries (currently empty);
+      // the built-in SDKs live in musicSdk.supportQuality (kw/kg/tx/wy/mg).
+      const fallbackId = Object.keys(musicSdk.supportQuality ?? {})[0] ?? 'kw'
+      if (fallbackId !== settingState.setting['common.apiSource']) setApiSource(fallbackId)
+    }, 6000)
+    setUserApi(apiId).then(() => {
+      if (global.lx.apiInitPromise[1]) clearTimeout(timeout)
+    }).catch(err => {
+      clearTimeout(timeout)
       if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](false)
       console.log(err)
       let api = apiSourceInfo.find(api => !api.disabled)
@@ -41,4 +56,3 @@ export const setApiSource = (apiId: string) => {
     })
   }
 }
-

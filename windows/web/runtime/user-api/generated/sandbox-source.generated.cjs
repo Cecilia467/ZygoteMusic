@@ -732,6 +732,78 @@ var __lxCrypto = __lxRoot.__LXCrypto
 try { delete __lxRoot.__LXCrypto } catch (__lxErr0) {}
 if (!__lxCrypto) throw new Error('LX user API sandbox: crypto library missing')
 
+// The sandbox runs in its own Worker/iframe realm and does not inherit the
+// window polyfills. Community LX sources rely on these ES2019+ built-ins
+// (e.g. Promise.any to race API mirrors), which EdgeHTML 15/18 lack.
+if (typeof Promise.any !== 'function') {
+  Promise.any = function (items) {
+    return new Promise(function (resolve, reject) {
+      var list = typeof Array.from === 'function' ? Array.from(items) : Array.prototype.slice.call(items)
+      var errors = new Array(list.length)
+      var remaining = list.length
+      var settled = false
+      if (!remaining) {
+        reject(new Error('All promises were rejected'))
+        return
+      }
+      list.forEach(function (item, index) {
+        Promise.resolve(item).then(function (value) {
+          if (settled) return
+          settled = true
+          resolve(value)
+        }, function (err) {
+          errors[index] = err
+          remaining--
+          if (remaining === 0 && !settled) {
+            var agg = new Error('All promises were rejected')
+            agg.name = 'AggregateError'
+            agg.errors = errors
+            reject(agg)
+          }
+        })
+      })
+    })
+  }
+}
+if (typeof Promise.allSettled !== 'function') {
+  Promise.allSettled = function (items) {
+    var list = typeof Array.from === 'function' ? Array.from(items) : Array.prototype.slice.call(items)
+    return Promise.all(list.map(function (item) {
+      return Promise.resolve(item).then(function (value) {
+        return { status: 'fulfilled', value: value }
+      }, function (reason) {
+        return { status: 'rejected', reason: reason }
+      })
+    }))
+  }
+}
+if (typeof Array.prototype.at !== 'function') {
+  Array.prototype.at = function (n) {
+    n = Math.trunc(Number(n)) || 0
+    if (n < 0) n += this.length
+    return n < 0 || n >= this.length ? undefined : this[n]
+  }
+}
+if (typeof String.prototype.at !== 'function') {
+  String.prototype.at = function (n) {
+    n = Math.trunc(Number(n)) || 0
+    if (n < 0) n += this.length
+    return n < 0 || n >= this.length ? undefined : this.charAt(n)
+  }
+}
+if (typeof String.prototype.replaceAll !== 'function') {
+  String.prototype.replaceAll = function (search, replacement) {
+    if (search instanceof RegExp) return this.replace(search, replacement)
+    return this.split(String(search)).join(String(replacement))
+  }
+}
+if (typeof Object.fromEntries !== 'function') {
+  Object.fromEntries = function (entries) {
+    var out = {}
+    Array.prototype.forEach.call(entries, function (pair) { out[pair[0]] = pair[1] })
+    return out
+  }
+}
 var __lxIsIframe = false
 try { __lxIsIframe = typeof __lxRoot.document !== 'undefined' && !!__lxRoot.parent && __lxRoot.parent !== __lxRoot } catch (__lxErr1) {}
 
@@ -1043,7 +1115,6 @@ function __lxStartScript(info) {
     try { __lxRoot.eval = __lxGlobal.eval } catch (__lxErr18) {}
     try { __lxRoot.Function = __lxGlobal.Function } catch (__lxErr19) {}
   }
-
   var sourceName = 'lx-user-script-' + encodeURIComponent(name || 'script').replace(/%/g, '_') + '.js'
   try {
     ;(0, __lxRawEval)(script + '\n//# sourceURL=' + sourceName)

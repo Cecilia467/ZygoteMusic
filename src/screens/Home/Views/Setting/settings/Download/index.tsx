@@ -1,5 +1,4 @@
 import { memo } from 'react'
-import { Platform } from 'react-native'
 
 import Section from '../../components/Section'
 import IsEnable from './IsEnable'
@@ -23,9 +22,9 @@ export default memo(() => {
       <MaxDownloadNum />
       <IsUseOtherSource />
       <FileName />
-      {/* UWP/web cannot write audio tags or embedded artwork yet; the controls
-          would silently do nothing, so only expose them on Android for now. */}
-      {Platform.OS !== 'web' && <EmbedData />}
+      {/* MP3 (ID3v2.3) and FLAC (Vorbis comments + PICTURE) are embedded by the
+          web/UWP tag writer; other containers fall back to an .lrc sidecar. */}
+      <EmbedData />
       <Lyric />
       <LyricFormat />
     </Section>

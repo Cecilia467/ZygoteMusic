@@ -455,10 +455,11 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
         log.warn('save lrc file failed: ' + (err?.message ?? ''))
       })
     }
-    if (Platform.OS === 'web' && settingState.setting['download.isEmbedLyric'] && lyricInfo?.lyric) {
-      // UWP can't embed lyrics into the audio tags; preserve them as an .lrc
-      // sidecar beside the finished file instead of leaving them next to the
-      // temporary audio (which is deleted below).
+    const finishedExt = task.metadata.filePath.split('.').pop()?.toLowerCase() ?? ''
+    if (Platform.OS === 'web' && finishedExt !== 'mp3' && finishedExt !== 'flac' && settingState.setting['download.isEmbedLyric'] && lyricInfo?.lyric) {
+      // MP3/FLAC lyrics are embedded into the audio tags by writeLyric. Other
+      // containers still get an .lrc sidecar beside the finished file instead
+      // of leaving it next to the temporary audio (which is deleted below).
       const lyric = buildLyrics(
         lyricInfo,
         settingState.setting['download.isEmbedLyricT'],

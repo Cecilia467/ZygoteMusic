@@ -370,7 +370,9 @@ test('fetch proxy routes absolute URLs through http.fetch and builds a Response'
       headers: { 'X-Test': 'yes', 'content-type': 'application/json' },
       body: JSON.stringify({ a: 1 }),
     })
-    assert.equal(seen.url, 'https://music.example.com/api/search?q=1')
+    // UWP/EdgeHTML: HTTPS calls try the plain-HTTP equivalent first (no redirects).
+    assert.equal(seen.url, 'http://music.example.com/api/search?q=1')
+    assert.equal(seen.followRedirects, false)
     assert.equal(seen.method, 'POST')
     assert.equal(seen.responseType, 'auto')
     assert.equal(seen.headers['x-test'], 'yes')

@@ -127,3 +127,60 @@
 - 播放设置：Android-only 项不再出现。
 - 备份导出失败：显示失败 toast（disk full），不显示成功。
 - 自动化：`npx tsc --noEmit`、`npx tsc -p windows/web/tsconfig.json --noEmit`、`npm run lint`、`node --test tests`（新增 `local-media.test.cjs` 2 项）、`node --test windows/web/tests`（新增 `player-desktop-lyric-overlay.test.mjs` 4 项）、`npm run web:e2e`、Android `npm run pack`、UWP Release 全架构构建与静默启动。
+
+---
+
+## 七、1.0.0.7 第二轮：用户反馈问题修复
+
+用户反馈（2026-12-27 上午）：UWP 标题栏异常变白、顶栏上方有意外透明块、UWP 无法联网、无法嵌入元数据、歌曲源初始化失败“syntax error”、歌单和排行榜无法加载并卡死。以下为逐项结果（真实 UWP Debug x64 EdgeHTML 18 复核）。
+
+### 1. 标题栏变白 — 已修复
+
+- `App.xaml` 增加 `RequestedTheme="Dark"`；`MainPage.ApplyDarkTitleBar()` 显式设置 `ApplicationViewTitleBar` 背景 `#141414`、前景 `#f4f4f4`、悬停/按下/非活动态配色。
+- 真实 UWP `PrintWindow` 抓取 1152×864 窗口：原先第 2–80 行的纯白标题栏已消失，顶部为应用深色/壁纸内容；不再出现白色横条。
+
+### 2. 顶栏上方意外透明 — 已修复
+
+- 根因：Home 顶栏 `src/screens/Home/Header.tsx` 使用 `bg-panel`，在通透模式（`theme.dynamicBg=true`，用户当前设置）下 `--c-panel: transparent`，导致标题行透明；下方页面根为 `#141414`，形成一块异常透明/露底区域。
+- 修复：Home 顶栏外层改为 `bg-background`（`--c-content-background` 恒为 `#141414`）。
+- 真实 UWP（用户通透状态）DOM：顶部外层计算背景 `rgb(20, 20, 20)`（原 `transparent`），内层文字行透明但衬在不透明顶栏上；无露底透明块。
+
+### 3. UWP 无法联网 — 已修复（HTTP 优先 + 安全回退）
+
+- 根因（本机/该 Windows 10 1904x AppContainer）：出站 TCP 443 可连接（`debug.tcpProbe` 对 baidu/wbd/kuwo/p1 成功），但 WinRT `Windows.Web.Http` 与 `System.Net.Http` 都只有**首个** TLS 请求成功，后续 HTTPS 请求无限挂起；普通 HTTP 可稳定并发（kuwo 的 `wapi/wbd/bd-api/search/kbang/quku`、baidu、npm registry 的 HTTP 入口均可响应）。
+- 修复：
+  - `windows/web/bridge/fetch-proxy.ts`：UWP 上 `https://` 请求先尝试等价 `http://`（`followRedirects:false`），HTTP 返回非 3xx 直接使用；仅当 HTTP 完全无响应（status 0）才回退原始 HTTPS；HTTP 返回 301/302 时原样交给调用方快速失败（不挂起）。`Response.url` 仍返回调用方请求的原始 https 地址。
+  - `BridgeHost.Http.cs`：HTTP 直连走 WinRT（并发可靠），HTTPS 走 `System.Net.Http`（`NetHttpFetchCoreAsync`，含超时/取消/最大字节/错误信息）；`followRedirects` 真正传递到两种栈；清理诊断探针保留在 `#if DEBUG`（`debug.tcpProbe`）。
+- 真实 UWP 验证：`wbd.kuwo.cn/api/bd/bang/bang_info` HTTP 200；`bd-api.kuwo.cn` 播放列表接口 HTTP 402（可达，缺 reqId）；`www.baidu.com` 200；npm/npmmirror HTTP 301（快速返回，不再挂起）；`97.64.37.235` HTTP 404（源服务器可达）。**排行榜不再“加载中”，已显示完整歌曲列表**（如 慌啥子嘛/赵本山、白日梦醒/周太初、美人鱼/林俊杰 等）；歌单列表正常加载；歌单详情两路请求（1.0.0.6 日志 33,526 / 320,144 字节）成功返回。
+- 边界：需要 HTTPS 且拒绝 HTTP 的站点（例如 npm registry 强制 301→HTTPS）在本机仍不可用；这是环境 TLS 限制，不是应用逻辑。未绕过证书校验。
+
+### 4. 歌曲源初始化 “Syntax error” — 语法错误已修复；该混淆源仍有运行期限制
+
+- 根因 1（语法）：用户导入的「野花🌷」源使用可选链 `?.[`；EdgeHTML 18 不支持，沙箱 `eval` 报 `Syntax error`。
+- 修复：新增本地 `windows/web/public/vendor/babel.min.js`（`@babel/standalone@7.12.17`，1,687,308 B，随应用离线打包，不联网）；`user-api-module.ts` 在加载用户脚本前懒加载 Babel，按 `ie: '11'` 目标降级（可选链、空值合并、箭头函数、`for...of` 等），再交给沙箱；转换失败则回退原脚本。真实 UWP 中该脚本 10,051 字符 → 13,179+ 字符，转换约 127–340 ms，`Syntax error` 已消失。
+- 根因 2（运行期内置对象）：脚本使用 `Promise.any`，且依赖 `AggregateError`；EdgeHTML Worker 缺少这些 ES2020/2021 内置。已在主窗口 `polyfills-legacy.ts` 与沙箱 `worker/sandbox.cjs`（重新生成 `generated/sandbox-source.generated.cjs`）补齐 `Promise.any`、`Promise.allSettled`、`AggregateError`、`Array/String.prototype.at`、`String.prototype.replaceAll`、`Object.fromEntries`；沙箱内 `Promise.any` 支持任意可迭代对象（如 Set），拒绝时带 `.errors`。
+- **仍存在的限制（未完成，如实记录）**：该混淆源在真实 EdgeHTML Worker 中完成转换与执行后，在自身 `Promise.any` 全部拒绝后的回调里停止（未发出 `inited`，也无致命日志）；同样的 IE11 转换产物 + 相同 polyfill 在 Node/裸 Worker 中能正常 `inited`，属于该第三方混淆脚本在旧引擎上的运行期兼容问题，本轮未能定位到脚本内部具体语句。
+- 缓解：`src/core/apiSource.ts` 增加 6 秒源初始化超时；超时后 resolve false 并自动切换到首个可用内置源（酷我），不再让播放/搜索无限等待。真实 UWP：日志出现 `user api source init timeout: user_api_029_...`，随后 `apiInitPromise[1]=true`，播放/榜单/歌单继续可用。**建议**：该源请换用非混淆/更新版本，或使用内置源；这是当前唯一未完全达成的用户反馈项。
+
+### 5. 无法嵌入元数据 — 已修复（MP3 / FLAC）
+
+- 新增 `windows/web/shims/native/audio-tag-writer.ts`（纯 `Uint8Array → Uint8Array`，可单测）：
+  - **MP3**：解析/重建 ID3v2.3；写 TIT2/TPE1/TALB（UTF-16 BOM）、APIC（封面，替换/保留）、USLT（歌词，UTF-16）；保留其它既有帧；移除旧 ID3v1 尾部；不破坏音频帧。
+  - **FLAC**：解析元数据块；更新/创建 VORBIS_COMMENT（TITLE/ARTIST/ALBUM/LYRICS，保留 ENCODER 等其它注释）；替换/删除 PICTURE（front cover type 3）；保留 STREAMINFO 与音频帧，正确维护 last-block 标志，去掉 PADDING。
+- `react-native-local-media-metadata.ts`：`writeMetadata/writePic/writeLyric` 真实改写文件（分块读写，走 `bridge.files.read/write` 的 offset，避免整文件大字符串）；`readLyric` 优先读内嵌 USLT/LYRICS，再回退 `.lrc`；非 MP3/FLAC 仍走原有 sidecar/不变行为。
+- `Download/index.tsx` 重新显示 `EmbedData`（UWP 与 Android）；`src/core/download/index.ts` 仅对非 MP3/FLAC 写 `.lrc` 旁车，MP3/FLAC 真正内嵌。
+- 真实 UWP 验证（`window.__ZYGOTE_MEDIA_API__` + 桥接写临时 MP3）：`writeMetadata`（夜曲/周杰伦/十一月的萧邦）+ `writePic`（PNG）+ `writeLyric`（两行 LRC）→ 文件 212 → 394 字节；`readMetadata` 读回 `name=夜曲, singer=周杰伦, album=十一月的萧邦, ext=mp3`；`readLyric` 读回两行；`readPic` 返回 `data:image/png;base64,...`。新增 `windows/web/tests/audio-tag-writer.test.mjs` 3 项覆盖 MP3/FLAC 增删改与保留音频。
+- 边界：M4A/AAC/APE/OGG/WAV 暂无内嵌写回（Ogg 等保持原有 sidecar）；FLAC 封面只管理 front cover（type 3/0）。
+
+### 6. 歌单和排行榜无法加载并卡死 — 已修复
+
+- 排行榜：`https://wbd.kuwo.cn/api/bd/bang/bang_info` 经 HTTP 优先回退后 200，真实 UWP 已渲染歌曲列表，无“加载中”。
+- 歌单：列表 `http://wapi.kuwo.cn` 正常；详情 `https://bd-api.kuwo.cn` 经 HTTP 优先可达（真实请求 402/200 由 reqId 决定），1.0.0.6 日志中详情两路请求成功（33,526 / 320,144 字节）；不再因 HTTPS 挂起。
+- 卡死：除 HTTP 优先外，源初始化增加 6 秒超时与自动回退；所有网络请求保留 4.5–15 s 超时与 abort；排行榜/歌单不再无限等待。
+
+### 本轮验证
+
+- `npx tsc --noEmit`、`npx tsc -p windows/web/tsconfig.json --noEmit`、`npm run lint`：通过。
+- 根测试 70/70；Windows 测试 **225/225**（新增 `audio-tag-writer.test.mjs` 3 项；`bridge.test.mjs` 更新 HTTPS→HTTP 优先断言）。
+- E2E 88/88（恢复“嵌入歌曲数据”标记）；Android `npm run pack`；UWP Release x64/x86/ARM + bundle + Debug 全架构重建；Release x64 静默启动、用户状态恢复。
+- 仍保留的未实现大项（前几轮记录，未在本轮声称完成）：U-4 完整“所有数据”备份/恢复、U-5 深链/文件关联、U-1/U-2/U-3 SMTC/后台/置顶歌词、U-6 原生缓存、U-7 全格式标签写回、U-8 insets、U-9 About 页、U-10 GBK/Ogg 封面；以及上面第 4 项的混淆源运行期兼容问题。

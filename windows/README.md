@@ -273,7 +273,7 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 | UWP Mock 桥冒烟 | `node windows/web/tests/uwp-mock-smoke.mjs` | 通过（直接 notify 与 outbox 两种传输；存储、文件、HTTP 分块/二进制、媒体 URL 解析、退出） |
 | UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | Release 启动成功且**不产生日志文件**（旧的 `zygote.log` 被清理）；Debug 启动可见 Home + 许可协议渲染、桥 RPC 成功、设置/列表落盘、`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/evidence/`（含 `debug-ui-selftest.log`）、`windows/package/screenshots/` |
 
-最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.6**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.6_x64_Release.appx`（已实际启动验证，启动后工作集约 332 MB）、`ZygoteMusic_1.0.0.6_x86_Release.appx`、`ZygoteMusic_1.0.0.6_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.6_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.5/1.0.0.4/1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.6_x64_Debug.appx`（仅诊断/性能分析用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
+最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.7**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.7_x64_Release.appx`（已实际启动验证，启动后工作集约 368 MB；内置源回退已验证）、`ZygoteMusic_1.0.0.7_x86_Release.appx`、`ZygoteMusic_1.0.0.7_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.7_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.6/1.0.0.5/1.0.0.4/1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.7_x64_Debug.appx`（仅诊断/性能分析用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
 
 > 测试脚本、截图与详细报告位于 `windows/web/tests/`、`windows/web/.artifacts/`、`windows/package/screenshots/`（构建产物与临时报告已 gitignore）。
 
@@ -379,3 +379,17 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **回归**：根测试 **70/70**（新增 `tests/local-media.test.cjs`）、Windows 测试 **222/222**（新增 `player-desktop-lyric-overlay.test.mjs`）、E2E **88/88**、`tsc`/Web `tsc`/`lint` 通过；Android `npm run pack` 与 UWP 1.0.0.6 全架构重建。
 
 仍未实现（已在 `AUDIT.md` 第三节记录，不在本轮声称完成）：完整“所有数据（列表+设置+音源等）”备份/恢复、深链/文件关联、SMTC/媒体通知/锁屏控制/蓝牙按键、保证后台播放、跨应用置顶歌词窗口、原生播放缓存、音频标签/封面/歌词写回、Ogg 内嵌封面与 GBK ID3v1 解码、状态栏/移动版 insets 接入。环境限制（锁屏导致物理点击/真实音频未验、外链 HTTPS 不可达、无 Win10 Mobile/Android 真机）同样保留。
+
+---
+
+## 16. 1.0.0.7 第二轮：用户反馈 UWP 问题修复
+
+详见 `AUDIT.md` 第七节与 `windows/package/evidence/round2-fixes-0606.md`。摘要：
+
+- **标题栏变白**：`App.xaml` 强制 `RequestedTheme="Dark"`，`MainPage.ApplyDarkTitleBar()` 显式设置 `#141414` 标题栏/按钮配色；真实 UWP `PrintWindow` 不再有白色标题栏。
+- **顶栏上方意外透明**：`Home/Header.tsx` 外层 `bg-panel` → `bg-background`（`#141414` 不透明）；通透模式（`dynamicBg=true`）下顶栏不再透明露底。
+- **UWP 无法联网**：本机 AppContainer 仅首个 TLS 握手成功、后续 HTTPS 挂起；`fetch-proxy` 对 `https://` 先请求等价 `http://`（不跟随重定向），非 3xx 直接返回，3xx 快速失败，仅 HTTP 完全无响应才回退 HTTPS；C# HTTP 直连走 WinRT、HTTPS 走 `System.Net.Http`，`followRedirects` 真正生效。排行榜已能加载歌曲；歌单列表/详情接口可达。
+- **歌曲源 Syntax error**：离线打包 `@babel/standalone@7.12.17`（`vendor/babel.min.js`，1.69 MB），用户源加载前按 IE11 目标降级（可选链等）；沙箱与窗口补齐 `Promise.any/allSettled`、`AggregateError`、`at`、`replaceAll`、`Object.fromEntries`。语法错误已消除；但「野花🌷」混淆源在 EdgeHTML 自身 `Promise.any` 拒绝回调中仍不发出 `inited`（Node/裸 Worker 正常），属于该第三方脚本的运行期兼容问题；`apiSource.ts` 增加 6 秒超时并自动回退内置源，避免卡死。**该项未完全达成，已如实记录。**
+- **无法嵌入元数据**：新增 `audio-tag-writer.ts`，真实写回 MP3（ID3v2.3：标题/歌手/专辑/APIC 封面/USLT 歌词）与 FLAC（Vorbis comments + PICTURE + LYRICS）；`writeMetadata/writePic/writeLyric` 分块改写；`readLyric` 优先读内嵌；UWP 恢复 `EmbedData` 开关；仅非 MP3/FLAC 写 `.lrc` 旁车。真实 UWP：合成 MP3 212→394 字节，读回标题/歌手/专辑/扩展名/歌词/PNG 封面全部正确。
+- **歌单/排行榜卡死**：HTTP 优先 + 源初始化 6 秒超时回退 + 请求超时/abort；排行榜渲染歌曲列表，歌单列表正常，不再无限“加载中”。
+- 测试：根 70/70；Windows 测试 **225/225**（新增 `audio-tag-writer.test.mjs` 3 项）；E2E 88/88；Android `npm run pack`；UWP 1.0.0.7 全架构重建并静默启动验证。

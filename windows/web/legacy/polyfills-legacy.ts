@@ -137,6 +137,42 @@ if (typeof (Promise as any).allSettled !== 'function') {
     }))
   }
 }
+// ES2021 Promise.any: used by community LX sources (e.g. racing several API
+// mirrors) and absent from EdgeHTML 15/18. Reject with an AggregateError-like
+// Error carrying `.errors`, matching the native shape.
+if (typeof (Promise as any).any !== 'function') {
+  ;(Promise as any).any = function any(items: any) {
+    return new Promise(function (resolve, reject) {
+      var list = Array.prototype.slice.call(items)
+      var errors: any[] = new Array(list.length)
+      var remaining = list.length
+      var settled = false
+      if (!remaining) {
+        var empty: any = new Error('All promises were rejected')
+        empty.name = 'AggregateError'
+        empty.errors = []
+        reject(empty)
+        return
+      }
+      list.forEach(function (item: any, index: number) {
+        Promise.resolve(item).then(function (value: any) {
+          if (settled) return
+          settled = true
+          resolve(value)
+        }, function (err: any) {
+          errors[index] = err
+          remaining--
+          if (remaining === 0 && !settled) {
+            var agg: any = new Error('All promises were rejected')
+            agg.name = 'AggregateError'
+            agg.errors = errors
+            reject(agg)
+          }
+        })
+      })
+    })
+  }
+}
 if (typeof (Array.prototype as any).at !== 'function') {
   ;(Array.prototype as any).at = function at(n: number) {
     const len = this.length >>> 0

@@ -12,7 +12,7 @@ export default function Header({ activeId }: { activeId: NAV_ID_Type }) {
   const t = useI18n()
   const parent = getParentPage(activeId)
   return (
-    <View className="border-b border-border bg-panel">
+    <View className="border-b border-border bg-background">
       <StatusBar />
       <View className="h-12 flex-row items-center px-4">
         <View className="shrink flex-row items-center gap-2">

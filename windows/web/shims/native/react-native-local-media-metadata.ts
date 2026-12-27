@@ -3,13 +3,14 @@
 // The Android module reads and writes tags inside audio files with jaudiotagger.
 // Here we implement the read path in JavaScript for the common containers
 // (MP3 ID3v2.3/2.4, ID3v1, FLAC Vorbis comments + PICTURE, Ogg Vorbis comments)
-// and sidecar lyrics. Tag writing is intentionally non-destructive: writeLyric
-// updates the .lrc sidecar next to the file; writeMetadata/writePic leave the
-// original audio untouched and resolve (documented limitation for downloaded
-// files; the in-app metadata editor still updates its UI/state).
+// and sidecar lyrics. writeMetadata/writePic/writeLyric now really rewrite
+// MP3 (ID3v2.3) and FLAC (Vorbis comments + PICTURE) files for download
+// embedding and the metadata editor; other containers keep the previous
+// non-destructive behaviour (lyrics as an .lrc sidecar).
 import { bridge } from '@web/bridge'
 import { base64ToBytes, bytesToBase64, utf8Decode, utf8Encode } from '@web/bridge/codec'
 import { FileSystem, Dirs, joinPath } from './react-native-file-system'
+import { canWriteEmbeddedTags, patchAudioTags, readEmbeddedLyric } from './audio-tag-writer'
 
 export interface MusicMetadata {
   albumName: string
@@ -451,8 +452,44 @@ export const readMetadata = async(filePath: string): Promise<MusicMetadataFull |
   }
 }
 
-export const writeMetadata = async(_filePath: string, _metadata: MusicMetadata, _isOverwrite = false): Promise<void> => {
-  // Non-destructive: audio files are never rewritten by the web/UWP port.
+const writeWhole = async(path: string, bytes: Uint8Array): Promise<void> => {
+  if (bridge.available) {
+    const CHUNK = 360000
+    if (!bytes.length) {
+      await bridge.files.write({ path, data: '', encoding: 'base64', offset: 0 })
+      return
+    }
+    for (let offset = 0; offset < bytes.length; offset += CHUNK) {
+      await bridge.files.write({
+        path,
+        data: bytesToBase64(bytes.subarray(offset, Math.min(bytes.length, offset + CHUNK))),
+        encoding: 'base64',
+        offset,
+        append: false,
+      })
+    }
+    return
+  }
+  await FileSystem.writeFile(path, bytesToBase64(bytes), 'base64')
+}
+
+const patchEmbedded = async(filePath: string, patch: Parameters<typeof patchAudioTags>[2]): Promise<boolean> => {
+  const ext = extOf(filePath)
+  if (!canWriteEmbeddedTags(ext)) return false
+  const bytes = await readWhole(filePath)
+  if (!bytes.length) return false
+  const out = patchAudioTags(bytes, ext, patch)
+  if (!out) return false
+  await writeWhole(filePath, out)
+  return true
+}
+
+export const writeMetadata = async(filePath: string, metadata: MusicMetadata, _isOverwrite = false): Promise<void> => {
+  await patchEmbedded(filePath, {
+    title: metadata.name || '',
+    artist: metadata.singer || '',
+    album: metadata.albumName || '',
+  })
 }
 
 export const readPic = async(filePath: string, picDir: string): Promise<string> => {
@@ -469,11 +506,23 @@ export const readPic = async(filePath: string, picDir: string): Promise<string> 
   }
 }
 
-export const writePic = async(_filePath: string, _picPath: string): Promise<void> => {
-  // Non-destructive; see module header.
+export const writePic = async(filePath: string, picPath: string): Promise<void> => {
+  if (!picPath || !canWriteEmbeddedTags(extOf(filePath))) return
+  const data = await readWhole(picPath)
+  if (!data.length) return
+  const picExt = extOf(picPath)
+  const mime = picExt === 'png' ? 'image/png' : picExt === 'webp' ? 'image/webp' : 'image/jpeg'
+  await patchEmbedded(filePath, { picture: { mime, data } })
 }
 
 export const readLyric = async(filePath: string, isReadLrcFile = true): Promise<string> => {
+  try {
+    const ext = extOf(filePath)
+    if (canWriteEmbeddedTags(ext)) {
+      const embedded = readEmbeddedLyric(await readWhole(filePath), ext)
+      if (embedded) return embedded
+    }
+  } catch {}
   if (!isReadLrcFile) return ''
   try {
     const lrcPath = filePath.replace(/\.[^./]+$/, '.lrc')
@@ -485,6 +534,11 @@ export const readLyric = async(filePath: string, isReadLrcFile = true): Promise<
 
 export const writeLyric = async(filePath: string, lyric: string): Promise<void> => {
   try {
+    const ext = extOf(filePath)
+    if (canWriteEmbeddedTags(ext)) {
+      await patchEmbedded(filePath, { lyric: lyric || null })
+      return
+    }
     const lrcPath = filePath.replace(/\.[^./]+$/, '.lrc')
     if (lyric) await FileSystem.writeFile(lrcPath, lyric, 'utf8')
   } catch {}

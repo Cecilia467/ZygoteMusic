@@ -91,6 +91,7 @@ namespace ZygoteUwp
                     catch
                     {
                     }
+                    ApplyDarkTitleBar();
                     TrySetPreferredLaunchSize();
                 }
                 BridgeHost.AppendLog("shell: starting; device=" + SafeDeviceFamily() + " os=" + BridgeHost.GetOsVersion() + " window=" + Window.Current.Bounds.Width + "x" + Window.Current.Bounds.Height + " scale=" + SafeScale());
@@ -517,6 +518,40 @@ namespace ZygoteUwp
             catch
             {
                 // Preferred size is cosmetic; never let it block startup.
+            }
+        }
+
+        /// <summary>
+        /// Desktop only: paint the system title bar in the app's dark palette. Without this the
+        /// frame follows the Windows light theme and shows a bright white bar above the dark UI.
+        /// </summary>
+        private static void ApplyDarkTitleBar()
+        {
+            try
+            {
+                var bar = ApplicationView.GetForCurrentView().TitleBar;
+                if (bar == null) return;
+                var bg = Windows.UI.Color.FromArgb(255, 20, 20, 20);
+                var fg = Windows.UI.Color.FromArgb(255, 244, 244, 244);
+                var hoverBg = Windows.UI.Color.FromArgb(255, 54, 54, 54);
+                var pressedBg = Windows.UI.Color.FromArgb(255, 84, 84, 84);
+                var inactiveBg = Windows.UI.Color.FromArgb(255, 20, 20, 20);
+                var inactiveFg = Windows.UI.Color.FromArgb(255, 150, 150, 150);
+                bar.BackgroundColor = bg;
+                bar.ForegroundColor = fg;
+                bar.ButtonBackgroundColor = bg;
+                bar.ButtonForegroundColor = fg;
+                bar.ButtonHoverBackgroundColor = hoverBg;
+                bar.ButtonHoverForegroundColor = fg;
+                bar.ButtonPressedBackgroundColor = pressedBg;
+                bar.ButtonPressedForegroundColor = fg;
+                bar.InactiveBackgroundColor = inactiveBg;
+                bar.InactiveForegroundColor = inactiveFg;
+                bar.ButtonInactiveBackgroundColor = inactiveBg;
+                bar.ButtonInactiveForegroundColor = inactiveFg;
+            }
+            catch
+            {
             }
         }
 

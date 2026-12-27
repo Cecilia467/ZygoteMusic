@@ -44,6 +44,52 @@ export function emitUserApiAction(payload: any): void {
   }
 }
 
+let babelPromise: Promise<any> | null = null
+
+const loadBabelStandalone = (): Promise<any> => {
+  const g: any = globalThis as any
+  if (g.Babel && typeof g.Babel.transform === 'function') return Promise.resolve(g.Babel)
+  if (babelPromise) return babelPromise
+  babelPromise = new Promise((resolve, reject) => {
+    try {
+      const doc = g.document
+      if (!doc) { reject(new Error('no document')); return }
+      const existing = doc.getElementById('zygote-babel-standalone') as HTMLScriptElement | null
+      const script = existing || doc.createElement('script')
+      script.id = 'zygote-babel-standalone'
+      script.src = './vendor/babel.min.js'
+      script.async = true
+      const done = () => {
+        if (g.Babel && typeof g.Babel.transform === 'function') resolve(g.Babel)
+        else reject(new Error('Babel global missing'))
+      }
+      script.onload = done
+      script.onerror = () => reject(new Error('failed to load vendor/babel.min.js'))
+      if (!existing) (doc.head || doc.documentElement).appendChild(script)
+    } catch (err) { reject(err) }
+  })
+  babelPromise.catch(() => { babelPromise = null })
+  return babelPromise
+}
+
+/** Downlevel a user source script to syntax EdgeHTML 15/18 can parse. */
+export async function transpileForEdgeHtml(source: string): Promise<string> {
+  try {
+    const Babel = await loadBabelStandalone()
+    const out = Babel.transform(source, {
+      // IE11 target: downlevels for...of / arrow / const / optional chaining so the
+      // oldest EdgeHTML (Win10 Mobile 15063) can execute community sources too.
+      presets: [['env', { targets: { ie: '11' }, modules: false }]],
+      sourceType: 'script',
+      compact: false,
+      comments: true,
+    })
+    return typeof out?.code === 'string' ? out.code : source
+  } catch {
+    return source
+  }
+}
+
 /** Test / host seam: replace the event sink (pass null to restore DeviceEventEmitter). */
 export function setUserApiEmitter(emitter: EmitFn | null): void {
   externalEmitter = emitter
@@ -75,6 +121,7 @@ function getRuntime(): UserApiRuntime | null {
 
 /** Build the UserApiModule object without installing it (used by tests). */
 export function createUserApiModule(): UserApiModuleShape {
+  let loadSeq = 0
   return {
     loadScript(info: any) {
       try {
@@ -84,7 +131,8 @@ export function createUserApiModule(): UserApiModuleShape {
         }
         const target = getRuntime()
         if (!target) return
-        target.loadScript({
+        const seq = ++loadSeq
+        const payload = {
           id: String(info.id ?? ''),
           name: String(info.name ?? ''),
           description: String(info.description ?? ''),
@@ -92,6 +140,26 @@ export function createUserApiModule(): UserApiModuleShape {
           author: String(info.author ?? ''),
           homepage: String(info.homepage ?? ''),
           script: info.script,
+        }
+        if (typeof document === 'undefined') {
+          // Node tests / non-DOM hosts: keep the original synchronous behaviour.
+          target.loadScript(payload)
+          return
+        }
+        // EdgeHTML 15/18 (UWP) lacks optional chaining, nullish coalescing and
+        // other modern syntax that community LX sources commonly use. Load the
+        // local Babel standalone lazily and downlevel only what the old engine
+        // cannot parse; modern browsers and Android are unaffected.
+        void transpileForEdgeHtml(payload.script).then((script) => {
+          if (seq !== loadSeq) return
+          const current = getRuntime()
+          if (!current || current !== target) return
+          target.loadScript({ ...payload, script })
+        }).catch((err: any) => {
+          if (seq !== loadSeq) return
+          // Let the sandbox report the original syntax error when transpiling fails.
+          emitUserApiAction({ action: 'log', type: 'warn', log: 'user script transpile failed: ' + String(err?.message ?? err) })
+          try { target.loadScript(payload) } catch {}
         })
       } catch (err: any) {
         emitInitFailed(String(err?.message ?? err))
@@ -107,6 +175,7 @@ export function createUserApiModule(): UserApiModuleShape {
       }
     },
     destroy() {
+      loadSeq++
       if (!runtime) return
       try {
         runtime.destroy()

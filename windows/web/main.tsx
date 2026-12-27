@@ -28,6 +28,14 @@ import { installLeadFallback } from './shims/native/lead-fallback'
 installNativeModules(NativeModules)
 installLeadFallback(NativeModules)
 
+// UWP only: expose the local-media metadata helpers for diagnostics and
+// regression scenarios (read/write ID3v2 & FLAC tags through the bridge).
+if ((window as any).__ZYGOTE_UWP__ && (window as any).__ZYGOTE_UWP__.platform === 'uwp') {
+  void import('@/utils/localMediaMetadata').then((media) => {
+    ;(window as any).__ZYGOTE_MEDIA_API__ = media
+  }).catch(() => {})
+}
+
 // Dynamic import so module-level destructuring in app native-module wrappers
 // observes the installed modules.
 void import('@/app').catch((err: unknown) => {

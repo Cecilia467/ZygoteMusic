@@ -703,7 +703,7 @@ test('fetch proxy: a native timeout is not retried over TLS (audit S-29)', async
   }
 })
 
-test('fetch proxy: 3xx/4xx/5xx from the HTTP probe gets one bounded TLS attempt (audit S-07)', async () => {
+test('fetch proxy: 4xx/5xx from the HTTP probe gets one bounded TLS attempt; 3xx redirect is returned as-is (audit S-07/S-29)', async () => {
   const { installFetchProxy } = await import('../bridge/fetch-proxy.ts')
   const env = setupFetchProxy()
   try {
@@ -722,18 +722,15 @@ test('fetch proxy: 3xx/4xx/5xx from the HTTP probe gets one bounded TLS attempt 
       }
       env.mock.host.respond(req.id, tlsReply())
     })
-    // (a) 301 → https: TLS attempt succeeds and is used.
+    // (a) 301 redirect: returned directly as the HTTP answer (no TLS retry, so
+    // npm-registry version checks do not wait for the stalled AppContainer TLS).
     const res = await globalThis.window.fetch('https://https-only.example.com/search?q=1', { timeoutMs: 15000 })
-    assert.equal(res.status, 200)
-    assert.equal(await res.text(), 'tls-body')
+    assert.equal(res.status, 301)
+    assert.equal(await res.text(), '<a href="https://https-only.example.com/search?q=1">Moved</a>')
     assert.equal(res.url, 'https://https-only.example.com/search?q=1')
-    assert.equal(requests.length, 2)
+    assert.equal(requests.length, 1)
     assert.equal(requests[0].url, 'http://https-only.example.com/search?q=1')
     assert.equal(requests[0].followRedirects, false)
-    assert.equal(requests[1].url, 'https://https-only.example.com/search?q=1')
-    assert.equal(requests[1].followRedirects, true)
-    assert.ok(requests[1].timeoutMs <= httpsPolicy.TLS_FALLBACK_TIMEOUT_MS, 'TLS redirect fallback must be short, got ' + requests[1].timeoutMs)
-    assert.ok(requests[1].timeoutMs > 0)
 
     // (b) 403 from HTTP, TLS stalls → the HTTP answer is returned (bounded, no throw, no hang).
     requests.length = 0

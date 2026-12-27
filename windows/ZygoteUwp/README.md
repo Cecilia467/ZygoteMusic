@@ -106,11 +106,11 @@ Outputs:
 
 | File | Notes |
 | --- | --- |
-| `windows\package\ZygoteMusic_1.0.0.8_x64_Release.appx` | desktop x64 (verified: runs, silent, ~360 MB working set at 12 s; QuickJS 野花 init succeeded, state preserved) |
-| `windows\package\ZygoteMusic_1.0.0.8_x86_Release.appx` | desktop x86 |
-| `windows\package\ZygoteMusic_1.0.0.8_ARM_Release.appx` | Windows 10 Mobile (ARM) |
-| `windows\package\ZygoteMusic_1.0.0.8_Release.appxbundle` | x64 + x86 + ARM bundle (upgrades 1.0.0.7/1.0.0.6/1.0.0.5/1.0.0.4/1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0 in place) |
-| `windows\package\ZygoteMusic_1.0.0.8_x64_Debug.appx` | Debug x64 build (same final dist; diagnostics/scenario channel only in Debug; `perf.flag` disables diagnostics) |
+| `windows\package\ZygoteMusic_1.0.0.9_x64_Release.appx` | desktop x64 (verified: runs, silent, ~416 MB working set at 11 s; QuickJS 野花 init succeeded, state preserved) |
+| `windows\package\ZygoteMusic_1.0.0.9_x86_Release.appx` | desktop x86 |
+| `windows\package\ZygoteMusic_1.0.0.9_ARM_Release.appx` | Windows 10 Mobile (ARM) |
+| `windows\package\ZygoteMusic_1.0.0.9_Release.appxbundle` | x64 + x86 + ARM bundle (upgrades 1.0.0.8/1.0.0.7/1.0.0.6/1.0.0.5/1.0.0.4/1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0 in place) |
+| `windows\package\ZygoteMusic_1.0.0.9_x64_Debug.appx` | Debug x64 build (same final dist; diagnostics/scenario channel only in Debug; `perf.flag` disables diagnostics) |
 | `windows\package\SHA256SUMS.txt` | SHA-256 of every artifact currently in the folder |
 
 MSBuild's intermediate `AppPackages\` and `bin\`/`obj\` folders stay under `windows\ZygoteUwp\` (gitignored).
@@ -139,7 +139,7 @@ The packages are signed with the self-signed dev certificate `CN=Zygote Music De
 (thumbprint `515C0CC2F68E5517FAA1E295D3C5D76E1DD82F67`, `windows\scripts\uwp\.signing\ZygoteUwp_TemporaryKey.cer`).
 Windows only installs a package whose signing root it trusts:
 
-- **This machine / current non-admin session:** `Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.8_x64_Debug.appx`
+- **This machine / current non-admin session:** `Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.9_x64_Debug.appx`
   fails with `0x800B0109` ("root certificate … not trusted"), because trusting a self-signed root in
   `CurrentUser\Root` needs an interactive consent prompt or admin rights, and `CurrentUser\TrustedPeople` alone was
   not sufficient for `Add-AppxPackage` on this Windows 10 19045 build. This is a signing-trust limitation, not a
@@ -148,7 +148,7 @@ Windows only installs a package whose signing root it trusts:
   ```powershell
   Import-Certificate -FilePath windows\scripts\uwp\.signing\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
   # (Trusted Root is also accepted; TrustedPeople is the least-privilege choice for sideloading)
-Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.8_x64_Release.appx
+Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.9_x64_Release.appx
   ```
 
   or double-click the `.cer` → Install Certificate → Local Machine → **Trusted People** (or Trusted Root) → Finish.
@@ -228,8 +228,8 @@ Developer Mode on, non-admin user, no physical Windows 10 Mobile device.
 | Check | Result |
 | --- | --- |
 | NuGet restore (`MSBuild /t:Restore`) | OK — `Microsoft.NETCore.UniversalWindowsPlatform 6.2.14` (Newtonsoft removed) |
-| Debug x64 build + signed appx | OK — `ZygoteMusic_1.0.0.8_x64_Debug.appx` 9.35 MB (9,354,607 B), hash `13d1cdb3…`, built 2026-12-27 13:19:24 from the final dist |
-| Release x64/x86/ARM build + signed appx + `.appxbundle` | OK — v1.0.0.8: x64 8.90 MB (`60c00711…`), x86 8.74 MB (`0bab5678…`), ARM 8.45 MB (`30610f1e…`), bundle 26.10 MB (`6d2bb22f…`), all signed, built 2026-12-27 13:18; see `windows\package\README.md` for full hashes/evidence |
+| Debug x64 build + signed appx | OK — `ZygoteMusic_1.0.0.9_x64_Debug.appx` 9.36 MB (9,357,097 B), hash `4e4cfc11…`, built 2026-12-27 14:28:28 from the final dist |
+| Release x64/x86/ARM build + signed appx + `.appxbundle` | OK — v1.0.0.9: x64 8.90 MB (`06bff686…`), x86 8.74 MB (`b369e0f2…`), ARM 8.45 MB (`92029f0c…`), bundle 26.10 MB (`6dd5f0ba…`), all signed, built 2026-12-27 14:27; see `windows\package\README.md` for full hashes/evidence |
 | Loose registration (`Add-AppxPackage -Register`) | OK |
 | Signed appx install (`Add-AppxPackage -Path`) | Blocked in this session: `0x800B0109` root trust (non-admin, no interactive cert prompt). See §3B. |
 | Bridge self-test (placeholder page) | 12–13 checks pass: ping, app.info, window.getInfo, device.info, locale.get, storage set/get/remove, secure set/get/remove (DPAPI), files utf8 write/read/stat/list/delete, base64 chunked write/read, notifications.show, window.getInfo after. Clipboard write returns `ECLIPBOARD` when the app is not foreground; http.fetch times out (environment network, see below). |

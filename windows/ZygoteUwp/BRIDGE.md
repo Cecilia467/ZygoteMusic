@@ -144,7 +144,7 @@ parameters. "id" below always means the opaque `pick:<hex>` handle returned by p
 
 | Method | Params | Result / notes |
 | --- | --- | --- |
-| `app.info` | — | `{name:"Zygote Music", version:"1.0.0.8", packageFamilyName, packageFullName, deviceFamily, isMobile, isDesktop, arch:"X64"\|"X86"\|"Arm", osVersion:"10.0.19045.7943", hostVersion, protocol:1, theme:"dark"\|"light", locale:{…}, launchArguments}` |
+| `app.info` | — | `{name:"Zygote Music", version:"1.0.0.9", packageFamilyName, packageFullName, deviceFamily, isMobile, isDesktop, arch:"X64"\|"X86"\|"Arm", osVersion:"10.0.19045.7943", hostVersion, protocol:1, theme:"dark"\|"light", locale:{…}, launchArguments}` |
 | `app.getLaunchInfo` | — | 冷/热启动的协议或文件激活信息 `{kind:"protocol"\|"file", uri, filePath?, handle?, name?, ext?}`；无则 `{kind:"none"}`。文件激活的 `handle` 为 `pick:<hex>`，可用于 `files.stat/read`。热激活同时发 `app.launch` 事件。 |
 | `app.getSystemBarInsets` | — | `{supported, isMobile, statusBarTop, stableStatusBarTop, cutoutTop, left, right, bottom}`；桌面返回全 0。 |
 | `media.update` | `{title, artist, album, artwork, duration, position, rate, state, hasPrev, hasNext}` | 更新 SMTC/锁屏元数据、播放状态与时间线；`{ok:true}`。 |

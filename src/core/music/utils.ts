@@ -1,4 +1,5 @@
 import musicSdk, { findMusic } from '@/utils/musicSdk'
+import { getFallbackMusicUrl } from '@/utils/musicSdk/fallbackUrl'
 import {
   // getOtherSource as getOtherSourceFromStore,
   // saveOtherSource as saveOtherSourceFromStore,
@@ -252,9 +253,13 @@ export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggl
   return reqPromise.then(({ url, type }: { url: string, type: LX.Quality }) => {
     return { musicInfo, url, quality: type, isFromCache: false }
     // eslint-disable-next-line @typescript-eslint/promise-function-async
-  }).catch((err: any) => {
+  }).catch(async(err: any) => {
     if (err.message == requestMsg.tooManyRequests) throw err
     console.log(err)
+    // The configured source may be temporarily broken/blocked; try the public
+    // provider resolver before switching to another source.
+    const fallback = await getFallbackMusicUrl(musicInfo, itemQuality).catch(() => null)
+    if (fallback) return { musicInfo, url: fallback.url, quality: fallback.type, isFromCache: false }
     return getOnlineOtherSourceMusicUrl({ musicInfos, quality, onToggleSource, isRefresh, retryedSource })
   })
 }
@@ -288,6 +293,11 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
     return { musicInfo, url, quality: type, isFromCache: false }
   }).catch(async(err: any) => {
     console.log(err)
+    // Custom source returned no URL (e.g. its upstream API is unreachable from
+    // this network): resolve directly from the public provider endpoint so the
+    // song still plays, instead of failing playback.
+    const fallback = await getFallbackMusicUrl(musicInfo, targetQuality).catch(() => null)
+    if (fallback) return { musicInfo, url: fallback.url, quality: fallback.type, isFromCache: false }
     if (!allowToggleSource || err.message == requestMsg.tooManyRequests) throw err
     onToggleSource()
     // eslint-disable-next-line @typescript-eslint/promise-function-async

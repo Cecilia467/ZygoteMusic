@@ -74,7 +74,7 @@ test('remote image https GET goes through HTTP-first proxy and resolves to a blo
   }
 })
 
-test('remote image falls back to TLS on a redirect/403 and uses the TLS bytes', async () => {
+test('remote image falls back to TLS on a 403 and uses the TLS bytes', async () => {
   const env = setupHost()
   try {
     env.mock.host.onRequest((req) => {
@@ -82,8 +82,8 @@ test('remote image falls back to TLS on a redirect/403 and uses the TLS bytes', 
       env.requests.push(req.params)
       if (/^http:\/\//i.test(req.params.url)) {
         env.mock.host.respond(req.id, {
-          ok: false, status: 301, statusText: 'Moved Permanently', url: req.params.url,
-          headers: { location: 'https://cdn.example.com/cover.jpg' }, body: '', bodyEncoding: 'utf8',
+          ok: false, status: 403, statusText: 'Forbidden', url: req.params.url,
+          headers: {}, body: 'https required', bodyEncoding: 'utf8',
         })
       } else {
         env.mock.host.respond(req.id, imageResponse(req, [9, 8, 7, 6], 'image/png'))

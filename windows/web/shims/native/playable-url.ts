@@ -32,6 +32,8 @@ interface CacheEntry {
   size: number
   mtime: number
   mime: string
+  /** Local file backing a downloaded remote URL (defaults to the cache key). */
+  localPath?: string
 }
 
 const cache: { [path: string]: CacheEntry } = {}
@@ -176,15 +178,15 @@ async function readLocalBytes(path: string): Promise<{ parts: Uint8Array[], size
  * real "missing" error (audit S-30).
  */
 async function isCacheEntryFresh(path: string, entry: CacheEntry): Promise<boolean> {
-  const info = await statLocal(path)
+  const info = await statLocal(entry.localPath || path)
   if (info.size < 0) return false
   if (info.size !== entry.size) return false
   if (info.mtime > 0 && info.mtime !== entry.mtime) return false
   return true
 }
 
-async function loadAndCache(path: string): Promise<string> {
-  const { parts, size, mime, mtime } = await readLocalBytes(path)
+async function loadAndCache(path: string, cacheKey: string = path, localPath: string = path): Promise<string> {
+  const { parts, size, mime, mtime } = await readLocalBytes(localPath)
   if (!size) throw new Error('Media file is empty or missing: ' + path)
   let objectUrl: string
   try {
@@ -196,19 +198,65 @@ async function loadAndCache(path: string): Promise<string> {
   // Defensive: never leave a previous blob for this path unrevoked (the stale
   // entry is normally revoked before the read, but a concurrent release/retry
   // must not leak the old URL).
-  const previous = cache[path]
+  const previous = cache[cacheKey]
   if (previous) {
     try { URL.revokeObjectURL(previous.objectUrl) } catch {}
-    delete cache[path]
+    delete cache[cacheKey]
   }
-  cache[path] = { objectUrl, size, mtime, mime }
-  touchOrder(path)
+  cache[cacheKey] = { objectUrl, size, mtime, mime, localPath: localPath === cacheKey ? undefined : localPath }
+  touchOrder(cacheKey)
   while (order.length > MAX_CACHED) {
     const oldest = order[0]
-    if (oldest === path) break
+    if (oldest === cacheKey) break
     revoke(oldest)
   }
   return objectUrl
+}
+
+const REMOTE_DIR = 'temp:/remote-audio'
+
+function hashUrl(text: string): string {
+  let h1 = 0x811c9dc5
+  let h2 = 0x9e3779b9
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0
+    h2 = Math.imul(h2 ^ c, 0x85ebca6b) >>> 0
+  }
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')
+}
+
+function remoteAudioExt(url: string): string {
+  const clean = url.split(/[?#]/)[0]
+  const m = clean.match(/\.([a-z0-9]{2,5})$/i)
+  const ext = m ? m[1].toLowerCase() : 'mp3'
+  return /^(mp3|flac|ogg|oga|opus|wav|m4a|aac|ape|wma)$/.test(ext) ? ext : 'mp3'
+}
+
+/**
+ * UWP: HTMLAudioElement cannot reliably load plain-HTTP remote audio (and the
+ * AppContainer TLS stack stalls on HTTPS after the first handshake). Download
+ * the URL through the bridge to a temp file, then play it as a blob URL, the
+ * same path local/downloaded tracks use.
+ */
+async function ensureRemoteFile(url: string): Promise<string> {
+  const path = `${REMOTE_DIR}/${hashUrl(url)}.${remoteAudioExt(url)}`
+  const existing = await statLocal(path)
+  if (existing.size > 0) return path
+  const client = getBridgeClient()
+  const result: any = await client.request('files.download', {
+    url,
+    path,
+    headers: {},
+    jobId: 'play_' + hashUrl(url),
+    timeoutMs: 45000,
+  }, { timeoutMs: 0 })
+  if (!result || Number(result.statusCode) < 200 || Number(result.statusCode) >= 300 || Number(result.bytesWritten || 0) <= 0) {
+    throw new Error('Unable to download audio: ' + url + ' (status ' + String(result && result.statusCode) + ')')
+  }
+  const info = await statLocal(path)
+  if (info.size <= 0) throw new Error('Downloaded audio file is empty: ' + url)
+  return path
 }
 
 /**
@@ -219,25 +267,28 @@ export function resolvePlayableUrl(url: string): Promise<string> {
   if (url == null) return Promise.resolve('')
   const raw = String(url)
   if (!raw) return Promise.resolve('')
-  if (isDirectUrl(raw)) return Promise.resolve(raw)
-  const path = normalizeLocalPath(raw)
-  const inflight = pending[path]
+  const remoteHttp = isUwpHost() && /^http:\/\//i.test(raw)
+  if (isDirectUrl(raw) && !remoteHttp) return Promise.resolve(raw)
+  const cacheKey = remoteHttp ? raw : normalizeLocalPath(raw)
+  const inflight = pending[cacheKey]
   if (inflight) return inflight
   const task = (async(): Promise<string> => {
-    const cached = cache[path]
+    const cached = cache[cacheKey]
     if (cached) {
-      if (await isCacheEntryFresh(path, cached)) {
-        touchOrder(path)
+      if (await isCacheEntryFresh(cacheKey, cached)) {
+        touchOrder(cacheKey)
         return cached.objectUrl
       }
-      // The file was overwritten, re-downloaded or removed: drop the stale
-      // blob URL and read the current bytes.
-      revoke(path)
+      revoke(cacheKey)
     }
-    return loadAndCache(path)
+    if (remoteHttp) {
+      const localPath = await ensureRemoteFile(raw)
+      return loadAndCache(raw, raw, localPath)
+    }
+    return loadAndCache(cacheKey)
   })()
-  pending[path] = task
-  const clear = () => { if (pending[path] === task) delete pending[path] }
+  pending[cacheKey] = task
+  const clear = () => { if (pending[cacheKey] === task) delete pending[cacheKey] }
   task.then(clear, clear)
   return task
 }
@@ -246,6 +297,7 @@ export function resolvePlayableUrl(url: string): Promise<string> {
 export function needsPlayableResolution(url: unknown): boolean {
   if (typeof url !== 'string') return false
   if (!url) return false
+  if (isUwpHost() && /^http:\/\//i.test(url)) return true
   return !isDirectUrl(url)
 }
 

@@ -89,3 +89,9 @@
   - **S-27/S-10/S-11**：MP3/FLAC/Ogg/Opus/WAV/M4A/APE 写回统一走一次读+一次原子写；不支持容器（raw ADTS AAC/WMA 等）走最终 .lrc 旁车；写入临时文件+原子 move，失败不破坏原音频。
   - **S-12**：Ogg Opus 时长按 48kHz granule 计算；**S-21/S-30**：移除 upcoming 本地轨释放 blob、本地媒体缓存按 size/mtime 失效重读。
 - 已知残余（不在 60 条内，或受环境限制）：AppContainer 对 HTTPS-only 站点（npm registry 等）TLS 不稳定；真实硬件媒体键/锁屏按钮无法在非交互会话注入；无 Win10 Mobile/Android 真机，相关路径仅代码+构建验证；内置源无 URL 解析器（见 F-01）；WMA/Matroska/fragmented MP4 标签写回不支持。
+
+### 1.0.0.9 追加修订（针对用户反馈“脚本未返回音频链接”）
+
+- **S-07 修订**：HTTP 探测返回 3xx 时不再做 TLS 重试，直接把 3xx 作为 HTTP 响应交给调用方（仅 4xx/5xx 做一次受控 TLS 尝试）。原因：npm registry 301 触发 TLS 回退会让 QuickJS 源初始化多等 6–10s；修订后真实 UWP 源 init 106–1217ms。`bridge.test.mjs`/`image-loader.test.mjs` 已同步。
+- **S-02 修订**：签名查询含凭据样式参数的 `https://wbd.kuwo.cn/...` 被安全策略拒绝降级导致排行榜挂起；`kw/leaderboard.js` 改为显式 `http://wbd.kuwo.cn/...`（与酷我其它 HTTP 接口一致），真实 UWP 排行榜恢复 29 首。
+- **F-01 残余（内置源无 URL 解析器）**：已通过 `fallbackUrl.ts` 为酷我歌曲提供公共 `antiserver.kuwo.cn` 回退解析，并在 `core/music/utils.ts` 接入；自定义源 野花 上游 404 时 UWP 自动回退解析出真实音频 URL（详见 `AUDIT.md` 第九节、`windows/package/evidence/round4-fixes-0606.md`）。

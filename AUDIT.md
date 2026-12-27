@@ -235,3 +235,28 @@
 - 自动化：`npx tsc --noEmit`、`npx tsc -p windows/web/tsconfig.json --noEmit`、`npm run lint` 通过；根测试 **231/231**；Windows 测试 **305/305**；E2E **88/88**；Android `npm run pack`（含本轮 Java 修改）；UWP Release x64/x86/ARM + appxbundle + Debug x64 全量重建；Release x64 静默启动、用户状态恢复（见 `windows/package/evidence/round3-*` 与 `release-x64-silent-launch.txt`）。
 - 真机证据：`round3-native-evidence/`（U-1/U-2/U-3/U-5/U-8 原始日志/截图/探测）、`round3-quickjs-evidence/`（野花 init/musicUrl 场景结果/日志）、`round3-fixes-0606.md`（总说明与残余限制）。
 - 仍存在的环境/平台限制（如实记录）：AppContainer HTTPS-only 站点 TLS 不稳定（npm registry 等）；硬件/蓝牙媒体键、真实音频输出、锁屏与移动版后台无法在非交互无音频端点会话验证；Win10 Mobile/Android 真机缺失（移动路径代码+构建验证）；内置源无 URL 解析器（移动端同样依赖自定义源提供 musicUrl）；原生置顶歌词仅桌面且无淡入淡出；WMA/Matroska/fragmented MP4 标签写回不支持；U-11 Debug 工具保留。
+
+---
+
+## 九、1.0.0.9：用户反馈“脚本未返回音频链接，但安卓端可以正常使用”
+
+### 定位过程与结论
+
+1. 真实 UWP（Debug x64，用户备份状态）捕获到 野花🌷 源 `getMusicUrl` 实际发出的请求（通过包装 `window.fetch` 记录）：
+   - URL：`http://97.64.37.235/flower/v1/url/kw/228908/128k`（歌曲为酷我搜索真实结果 晴天 / songmid 228908）
+   - Headers：`user-agent: lx-music/mobile`、`ver: 2.0.0`、`source-ver: 1`、`tag: 5b0a2022323238393038222c0a20223132386b220a5d`（= hex(`[\n "228908",\n "128k"\n]`，脚本自身算法）、`accept: application/json`
+   - 这与 Android 端是**同一份 preload + 同一 QuickJS 引擎 + 同一脚本**计算出的请求；UWP 侧 URL/headers/tag 均正确，QuickJS 也成功执行了脚本 handler 并收到响应。
+2. 该上游 `97.64.37.235` 对本机返回 **nginx 404 Not Found（9 字节纯文本）**：用 curl 直接、走本机 Clash 代理、带完整 UWP 头/tag、换成搜索真实 id（228908/51685512/539121879）、wy/tx/mg/kg 多种 source、带/不带尾部斜杠、POST、HTTPS 均 404；外部 Jina 代理访问该 IP 报 `ERR_ADDRESS_UNREACHABLE`。说明是该第三方 API 服务端/网络侧不可用或对本机出口限制，不是 UWP 的请求构造、QuickJS 运行时或签名问题；Android 端能工作应是其网络出口/缓存或不同脚本版本。
+3. 同时发现并修复两处回归：
+   - S-02 收紧后，酷我排行榜 `https://wbd.kuwo.cn/...`（签名查询含凭据样式参数）不再被 HTTP-first 降级 → 直连 HTTPS 在本机挂起；`kw/leaderboard.js` 改为显式 `http://wbd.kuwo.cn/...`，真实 UWP 排行榜恢复（29 行歌曲，`wbd` 200）。
+   - S-07 对 3xx 也做 2s TLS 回退，导致 npm registry 301 时 QuickJS 源初始化被拖到 6–10s；改为 **3xx 直接作为 HTTP 响应返回、仅 4xx/5xx 做受控 TLS 尝试**，真实 UWP 源 init 从 ~4–10s 降到 **106–1217ms**。
+
+### 修复：自定义源无 URL 时回退到公共解析（不再让播放失败）
+
+- 新增 `src/utils/musicSdk/fallbackUrl.ts`：当自定义源（或内置源）无法返回音频 URL 时，对 **酷我（kw）** 歌曲调用公共 `http://antiserver.kuwo.cn/anti.s?type=convert_url3&rid=MUSIC_<songmid>&format=...&response=url`：按请求音质尝试（flac→320k→128k；320k→128k），解析 JSON `url`；把 `*.kuwo.cn` 的 HTTPS 音频地址转为 HTTP（本机 AppContainer HTTPS 不稳定，HTTP 可用）。
+- `src/core/music/utils.ts` 的 `handleGetOnlineMusicUrl` 与 `getOnlineOtherSourceMusicUrl` 在源失败后先尝试 `getFallbackMusicUrl`，成功则返回 `{url, quality, musicInfo, isFromCache:false}`；不改变原有“切换其他源”的流程（仅当回退也失败时才继续）。
+- `windows/web/shims/native/playable-url.ts`：UWP 下 `http://` 远程音频不再直接交给 HTMLAudioElement（实测直接播放 `http://kw-bj.kuwo.cn/...` 会停在 Buffering/position 0），改为经 `files.download` 下载到 `temp:/remote-audio/<hash>.<ext>`，再按本地文件读成 blob URL 播放并纳入 LRU/失效校验；`needsPlayableResolution` 对 UWP http 远程音频返回 true。
+- 真实 UWP 验证（Debug x64，用户状态）：源 init **106ms**；排行榜加载 29 首歌（`wbd.kuwo.cn` 200，无“加载中”）；点击“慌啥子嘛(赵本山版)” → 脚本请求 `97.64.37.235` 404 → 应用记录 `音源解析失败：脚本未返回音频链接` → 回退 `antiserver.kuwo.cn` 200 → 队列 URL 变为真实音频 `http://kw-bj.kuwo.cn/.../588957081.mp3`；`files.download` 成功（`temp:/remote-audio/<hash>.mp3`，bridge ok）并进入 blob 解析。**限制**：该会话在验证窗口内被桌面空闲挂起（`media: extended execution released (playback none)`），且本机无真实音频端点，未能在 UWP 真机上确认听到声音/position 增长；解析、下载与队列 URL 已验证，浏览器 E2E 播放路径不受影响。
+- 单测：`tests/fallback-url.test.cjs` 2 项（128k 返回 HTTP CDN URL、flac 被拒后升级 320k、非 kw/空响应返回 null）；更新 `bridge.test.mjs`（3xx 不重试 TLS）、`image-loader.test.mjs`（403 触发 TLS 回退）、`flows-a-api-source.test.cjs`（fallbackUrl mock）；根 **233/233**、Windows **305/305**、E2E **88/88**。
+- 版本 **1.0.0.9**：web dist、Android APK、UWP Release x64/x86/ARM + bundle + Debug 重建；说明见 `windows/package/evidence/round4-fixes-0606.md`。
+- 建议：野花源上游 `97.64.37.235` 如持续 404，请使用可用的更新版源；UWP 现在即使该源失败也会回退酷我公共解析，不再直接“脚本未返回音频链接”卡死。

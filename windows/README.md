@@ -273,7 +273,7 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 | UWP Mock 桥冒烟 | `node windows/web/tests/uwp-mock-smoke.mjs` | 通过（直接 notify 与 outbox 两种传输；存储、文件、HTTP 分块/二进制、媒体 URL 解析、退出） |
 | UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | Release 启动成功且**不产生日志文件**（旧的 `zygote.log` 被清理）；Debug 启动可见 Home + 许可协议渲染、桥 RPC 成功、设置/列表落盘、`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/evidence/`（含 `debug-ui-selftest.log`）、`windows/package/screenshots/` |
 
-最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.8**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.8_x64_Release.appx`（已实际启动验证，启动后工作集约 360 MB；QuickJS 野花源 init 成功、状态保持）、`ZygoteMusic_1.0.0.8_x86_Release.appx`、`ZygoteMusic_1.0.0.8_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.8_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.7/1.0.0.6/1.0.0.5/1.0.0.4/1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.8_x64_Debug.appx`（仅诊断/性能分析用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
+最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.9**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.9_x64_Release.appx`（已实际启动验证，启动后工作集约 416 MB；QuickJS 野花源 init 成功、状态保持）、`ZygoteMusic_1.0.0.9_x86_Release.appx`、`ZygoteMusic_1.0.0.9_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.9_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.8/1.0.0.7/1.0.0.6/1.0.0.5/1.0.0.4/1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.9_x64_Debug.appx`（仅诊断/性能分析用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
 
 > 测试脚本、截图与详细报告位于 `windows/web/tests/`、`windows/web/.artifacts/`、`windows/package/screenshots/`（构建产物与临时报告已 gitignore）。
 
@@ -405,3 +405,15 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **顶栏通透修复**：`Home/Header` 恢复 `bg-panel`（通透模式 transparent、普通模式 #141414），壁纸层覆盖视口含顶栏；真实 UWP 用户状态（dynamicBg=true）计算样式透明、顶栏/中部平均色一致（22.2/22.7）、无异常透明块/白条；标题栏保持深色。
 - **60 bug 审计与修复**：`audit/round3/shims.md`（30：P1×3/P2×7/P3×20）+ `audit/round3/flows.md`（30：P1×1/P2×16/P3×13）；`AUDIT-ROUND3.md` 总览全部标为已修复并记录取舍；覆盖搜索竞态/分页、下载状态机、源超时/回退、评论/歌单竞态、播放器初始化卡死、退出 flush、Android 悬浮窗授权、搜索历史、随机播放清理、https 明文降级收紧、HTTPS 下载回退、沙箱原型链逃逸、启动白屏、ResizeObserver、导航返回竞态/伪造 back、标签原子写、Blob 生命周期、媒体查询边界等。仍记录：S-02 后网易云 POST 直连 HTTPS 在本机可能超时（安全取舍）；S-05 EdgeHTML15 eval 回退 iframe DOM 残余；内置源无 URL 解析器（移动端同样靠自定义源提供 musicUrl）。
 - 验证：根 **231/231**、Windows **305/305**、E2E **88/88**、tsc/lint 通过；Android pack；UWP 1.0.0.8 全架构 + Debug；真实 UWP 证据见 evidence。环境限制：硬件媒体键/真实音频输出/锁屏无法在非交互无音频端点会话注入；无 Win10 Mobile/Android 真机；HTTPS-only 站点（npm registry 等）受本机 AppContainer TLS 限制。
+
+---
+
+## 18. 1.0.0.9：修复“脚本未返回音频链接，但安卓端可以正常使用”
+
+详见 `AUDIT.md` 第九节与 `windows/package/evidence/round4-fixes-0606.md`。
+
+- **定位**：真实 UWP 捕获 野花🌷 `getMusicUrl` 实际请求 `http://97.64.37.235/flower/v1/url/kw/228908/128k`，headers `user-agent: lx-music/mobile / ver: 2.0.0 / source-ver: 1 / tag: 5b0a…0a5d`（脚本自身算法）与 Android 同 preload/QuickJS 应发完全一致；上游对该 IP 返回 nginx 404（主机 curl、代理、完整头/tag、真实 id、全 source 均 404；外部 Jina 报地址不可达）。属第三方 API 服务端/出口限制，非 UWP 运行时或请求构造问题；Android 可能走不同网络出口/缓存或更新脚本。
+- **修复**：新增 `src/utils/musicSdk/fallbackUrl.ts`，自定义源/内置源拿不到 URL 时对酷我歌曲用公共 `antiserver.kuwo.cn/anti.s?type=convert_url3&...` 解析（flac→320k→128k 自动降级；`*.kuwo.cn` 音频转 HTTP）；`core/music/utils.ts` 两处取 URL 失败后先走回退，再走原切源逻辑；`playable-url.ts` 将 UWP 的 http 远程音频经 `files.download` 下到 `temp:/remote-audio/<hash>.<ext>` 再以 blob 播放（直接给 HTMLAudioElement 会停在 Buffering/position 0）。
+- **顺带修回归**：`kw/leaderboard.js` 改显式 `http://wbd.kuwo.cn`（S-02 收紧后签名 URL 不再被降级）；`fetch-proxy` 对 3xx 不再重试 TLS（仅 4xx/5xx 做受控 TLS 尝试），QuickJS 源 init 由 6–10s 降至 106–1217ms。
+- **真实 UWP 验证**：源 init 106ms；榜单 29 首歌正常（wbd 200）；点歌 → 野花上游 404 → 回退 antiserver 200 → 队列 URL 为真实 `http://kw-bj.kuwo.cn/...mp3`；`files.download` 成功写入 `temp:/remote-audio/` 并进入 blob 解析。**限制**：验证窗口内桌面空闲挂起应用且本机无音频端点，未确认实际出声/position 增长；解析、下载与队列 URL 已验证。
+- 测试：根 **233/233**（新增 `fallback-url.test.cjs` 2 项）、Windows **305/305**、E2E **88/88**、tsc/lint 通过；Android pack；UWP 1.0.0.9 全架构 + Debug 重建。

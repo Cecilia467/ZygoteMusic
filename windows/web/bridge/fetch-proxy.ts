@@ -507,13 +507,16 @@ async function proxyFetch(input: any, init?: any): Promise<any> {
         params.timeoutMs = remainingTimeoutMs()
         result = await runFetch()
       }
-    } else if (useHttpFirst && result && typeof result === 'object' && result.status >= 300) {
-      // HTTP answered with a redirect or an error status. HTTPS-only sites
-      // commonly answer port 80 with `301 → https` or 403/404, so the plain
-      // answer is not trustworthy on its own. Make one short, bounded TLS
-      // attempt and keep it only when TLS actually produced an HTTP response;
-      // if TLS is unreachable (AppContainer stall) keep the HTTP answer instead
-      // of hanging or throwing away a real status (audit S-07).
+    } else if (useHttpFirst && result && typeof result === 'object' && result.status >= 400) {
+      // HTTP answered with an error status (403/404/5xx). HTTPS-only sites
+      // commonly answer port 80 with 403/404, so the plain answer is not
+      // trustworthy on its own: make one short, bounded TLS attempt and keep it
+      // only when TLS actually produced an HTTP response; if TLS is unreachable
+      // (AppContainer stall) keep the HTTP answer instead of hanging.
+      // 3xx redirects are NOT retried here: they are valid answers that callers
+      // can handle (e.g. the npm registry version check), and retrying TLS on
+      // every redirect made QuickJS source init wait several seconds for the
+      // stalled AppContainer handshake.
       const httpResult = result
       if (aborted || (signal && signal.aborted)) throw abortError('Aborted')
       activeRequestId = requestId + '_tls'

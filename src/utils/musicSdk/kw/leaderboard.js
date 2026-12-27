@@ -201,7 +201,10 @@ export default {
     if (++retryNum > 3) return Promise.reject(new Error('try max num'))
 
     const requestBody = { uid: '', devId: '', sFrom: 'kuwo_sdk', user_type: 'AP', carSource: 'kwplayercar_ar_6.0.1.0_apk_keluze.apk', id, pn: page - 1, rn: this.limit }
-    const requestUrl = `https://wbd.kuwo.cn/api/bd/bang/bang_info?${wbdCrypto.buildParam(requestBody)}`
+    // Plain HTTP on purpose: the signed query contains credential-like parameter
+    // names, so the UWP fetch proxy's security policy (S-02) would refuse to
+    // downgrade it and route it over TLS, which stalls on the target AppContainer.
+    const requestUrl = `http://wbd.kuwo.cn/api/bd/bang/bang_info?${wbdCrypto.buildParam(requestBody)}`
     const request = httpFetch(requestUrl, { cache: 'default' }).promise
 
     return request.then(({ statusCode, body }) => {

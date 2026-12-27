@@ -2,12 +2,14 @@ import { useEffect, useRef } from 'react'
 
 import MusicList, { type MusicListType } from './MusicList'
 import PageContent from '@/components/PageContent'
+import SwipeGestureView from '@/components/common/SwipeGestureView'
 import StatusBar from '@/components/common/StatusBar'
 import { setComponentId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
 import { type ListInfoItem } from '@/store/songlist/state'
 import PlayerBar from '@/components/player/PlayerBar'
 import { ListInfoContext } from './state'
+import { pop } from '@/navigation'
 
 
 export default ({ componentId, info }: { componentId: string, info: ListInfoItem }) => {
@@ -30,13 +32,15 @@ export default ({ componentId, info }: { componentId: string, info: ListInfoItem
 
 
   return (
-    <PageContent componentId={componentId}>
-      <StatusBar />
-      <ListInfoContext.Provider value={info}>
-        <MusicList ref={musicListRef} componentId={componentId} />
-      </ListInfoContext.Provider>
-      <PlayerBar />
-    </PageContent>
+    <SwipeGestureView direction="right" onSwipe={() => { void pop(componentId) }}>
+      <PageContent componentId={componentId}>
+        <StatusBar />
+        <ListInfoContext.Provider value={info}>
+          <MusicList ref={musicListRef} componentId={componentId} />
+        </ListInfoContext.Provider>
+        <PlayerBar />
+      </PageContent>
+    </SwipeGestureView>
   )
 }
 

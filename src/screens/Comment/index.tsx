@@ -10,6 +10,8 @@ import { useI18n } from '@/lang'
 import { COMPONENT_IDS } from '@/config/constant'
 import { setComponentId } from '@/core/common'
 import PageContent from '@/components/PageContent'
+import SwipeGestureView from '@/components/common/SwipeGestureView'
+import { pop } from '@/navigation'
 import playerState from '@/store/player/state'
 
 type ActiveId = 'hot' | 'new'
@@ -70,7 +72,8 @@ export default memo(({ componentId }: { componentId: string }) => {
   }, [])
 
   return (
-    <PageContent componentId={componentId}>
+    <SwipeGestureView direction="right" onSwipe={() => { void pop(componentId) }}>
+      <PageContent componentId={componentId}>
       {musicInfo && <>
         <Header musicInfo={musicInfo} />
         {musicInfo.source === 'local'
@@ -104,7 +107,8 @@ export default memo(({ componentId }: { componentId: string }) => {
             </View>
           </View>}
       </>}
-    </PageContent>
+      </PageContent>
+    </SwipeGestureView>
   )
 })
 

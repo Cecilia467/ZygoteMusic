@@ -125,7 +125,8 @@ test('every secondary top bar uses the shared height and surface tokens', () => 
 
   const commentHeader = read('screens/Comment/components/Header.tsx')
   assert.match(commentHeader, /h-12/)
-  assert.match(commentHeader, /rawSize=\{20\}/)
+  assert.match(commentHeader, /comment_title/)
+  assert.doesNotMatch(commentHeader, /chevron-left|t\('back'\)/)
   assert.doesNotMatch(commentHeader, /HEADER_HEIGHT|scaleSizeH/)
 
   const homeHeader = read('screens/Home/Header.tsx')

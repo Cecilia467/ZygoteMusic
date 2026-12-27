@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { View } from 'react-native'
 import PageContent from '@/components/PageContent'
 import PlayerBar from '@/components/player/PlayerBar'
+import SwipeGestureView from '@/components/common/SwipeGestureView'
 import { setComponentId, setNavActiveId } from '@/core/common'
 import { COMPONENT_IDS } from '@/config/constant'
 import { useNavActiveId } from '@/store/common/hook'
@@ -34,7 +35,11 @@ interface Props {
 export default ({ componentId }: Props) => {
   const activeId = useNavActiveId()
   const isWide = useWideLayout()
+  const parent = getParentPage(activeId)
   useBackHandler(handleBack)
+  const handleSwipeBack = useCallback(() => {
+    if (parent) setNavActiveId(parent)
+  }, [parent])
 
   useEffect(() => {
     setComponentId(COMPONENT_IDS.home, componentId)
@@ -51,20 +56,25 @@ export default ({ componentId }: Props) => {
         {isWide ? (
           <View style={{ flex: 1, flexDirection: 'row', minHeight: 0 }}>
             <SideNav activeId={activeId} />
-            <View style={{ flex: 1, minWidth: 0 }}>
+            <SwipeGestureView
+              direction="right"
+              enabled={parent != null}
+              onSwipe={handleSwipeBack}
+              style={{ flex: 1, minWidth: 0 }}
+            >
               <Header activeId={activeId} />
               <View style={{ flex: 1, overflow: 'hidden' }}>
                 <HomePage activeId={activeId} />
               </View>
-            </View>
+            </SwipeGestureView>
           </View>
         ) : (
-          <>
+          <SwipeGestureView direction="right" enabled={parent != null} onSwipe={handleSwipeBack}>
             <Header activeId={activeId} />
             <View style={{ flex: 1, overflow: 'hidden' }}>
               <HomePage activeId={activeId} />
             </View>
-          </>
+          </SwipeGestureView>
         )}
         <PlayerBar isHome />
         {isWide ? null : <BottomNav activeId={activeId} />}

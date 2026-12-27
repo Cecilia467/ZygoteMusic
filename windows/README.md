@@ -418,3 +418,19 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **真实 UWP 验证**：源 init 106ms；榜单 29 首歌正常（wbd 200）；点歌 → 野花上游 404 → 回退 antiserver 200 → 队列 URL 为真实 `http://kw-bj.kuwo.cn/...mp3`；`files.download` 成功写入 `temp:/remote-audio/` 并进入 blob 解析。**限制**：验证窗口内桌面空闲挂起应用且本机无音频端点，未确认实际出声/position 增长；解析、下载与队列 URL 已验证。
 - 测试：根 **236/236**（`fallback-url.test.cjs` 5 项，覆盖 kw/wy/tx/kg 与 null 分支）、Windows **305/305**、E2E **88/88**、tsc/lint 通过；Android pack；UWP 1.0.0.9 全架构 + Debug 重建。
 - 建议：野花源 `97.64.37.235` 对 PC 当前出口仍返回 404；要让该源本身可用，请让 PC 走服务端接受的出口（手机热点/可用代理或 VPN），或换用更新版源。UWP 已对 kw/wy/tx/kg 自动回退公共解析，不再因该 404 卡死；Migu 仍需可用出口或更新版源。
+
+---
+
+## 19. 1.0.0.11：UWP 布局审计 50 项（溢出/间距/触控/宽屏/窄屏）
+
+完整逐项清单见 [`audit/round4/uwp-layout.md`](audit/round4/uwp-layout.md)，根目录 `AUDIT.md` 第十一节为摘要。
+
+- **EdgeHTML flex-wrap gap 行首缩进**：`polyfills-legacy.ts` 新增 `refreshGapWrapLines()`，按实际行首打 `zygote-gap-line-start(-reverse)`；`legacy/edgehtml-css.mjs` 回退块清零行首 `margin-left/right`。修复热门搜索（17 行）、搜索历史（3 行）、标签选择器 7 个分组、桌面歌词 9 个主题色、缓存按钮、歌曲详情编辑 5 行、自定义源 TIP 行的换行缩进 6/8px。
+- **自定义源管理 TIP 溢出**：长 TIP 从 `flex-wrap` 行拆为独立块级 Text；真实 UWP 复测 `clip=0 spill=0 hclip=0 wraps=[]`（原 1077px 单行溢出 432px 容器）。
+- **Badge 1px 裁切**：Badge Text 加 `leading-4`；真实 UWP 歌单详情 `h=16/scrollHeight=16`（原 13/14）。
+- **触控热区**：播放栏标题 20→32px、进度条 12→24px（布局高度不变）；复选框 23→36px（320px 宽度下 6 个设置页）；菜单/榜单分类行 37→44px、播放栏封面 39→44px；搜索历史清除 32→44px；输入清除 36→40px；帮助按钮 32→36px；Pact 按钮 34→44px。
+- **对齐**：帮助按钮 `ml-auto`，真实 UWP 基本设置两个帮助图标都对齐到 x=431（原 168/243 随标签漂移）。
+- **宽屏**：设置列表、9 个设置分组、关于页内容 `maxWidth:760` 居中；真实 UWP 1139 宽基本设置复选框 x=33→222，窄窗保持 100%。
+- **窄屏/中文**：320px 下隐藏播放栏时间文本，状态/歌词行不再被压到 68px；榜单左侧分类 `maxWidth` 180→200 且 `px-4→px-3`，「YouTube音乐排行榜」文本区 147→175px 完整显示。
+- 验证：真实 UWP EdgeHTML 18.19045（1.0.0.11 Debug x64）复测上述关键项；EdgeHTML 模拟 320×568/393×852 修复后全部页面 `overflow=0 clipped=0 spill=0 small=0 overlap=0`；`legacy-browser.mjs` 61/61、parity diff 0；根测试 236/236、Windows web 测试 306/306、tsc/lint/web:typecheck 通过。Android APK 与 UWP 1.0.0.11（x64/x86/ARM Release + appxbundle + x64 Debug）重建。
+- 局限：未在 Windows 10 Mobile 真机运行；320/360 宽度为 EdgeHTML 模拟；`MetadataEditModal` 5 个 flex-wrap 容器为代码级同模式修复。

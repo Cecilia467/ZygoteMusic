@@ -303,3 +303,26 @@
 - 野花源本身在本机出口仍会 404；需要它直接可用时，请让 PC 走服务端接受的出口（例如手机热点/可用的代理或 VPN），或换用更新版源。本轮未改 UWP 的直连策略（`useProxy:false`）；本地回环代理在 UWP AppContainer 下默认不可达，需要回环豁免或 TUN/局域网代理才能生效。
 - mg 暂未提供公共回退；在可用出口下仍可由自定义源解析。VIP/无版权歌曲任何匿名公共接口都无法解析，这是预期行为。
 - 之前“野花源上游 404 属服务端问题”的说法应精确为：**请求构造正确；404 由服务端按来源 IP 区别返回，手机与 PC 的网络出口不同**。
+
+---
+
+## 十一、1.0.0.11：UWP 布局审计（50 项）与 EdgeHTML 间距修复
+
+完整 50 项清单、每项证据与修复见 [`audit/round4/uwp-layout.md`](audit/round4/uwp-layout.md)。
+
+### 1. 根因归类
+
+- **EdgeHTML 没有 flex `gap`**：legacy CSS 用 `> * + * { margin-left }` 回退，但 `flex-wrap` 换行后新行首项仍带左边距，导致热门搜索、搜索历史、标签选择器 7 个分组、桌面歌词主题色、缓存按钮、歌曲详情编辑 5 行、自定义源 TIP 行整体逐行右移 6/8px。修复：`polyfills-legacy.ts` 增加 `refreshGapWrapLines()`，按实际行首打 `zygote-gap-line-start(-reverse)` 标记；`edgehtml-css.mjs` 回退块增加 `margin-left/right: 0 !important`。行首清零后可能让更多词条回到上一行，MutationObserver 会再次运行直至稳定。
+- **flex 子项 min-width 与长文本**：自定义源管理的 TIP 在 flex-wrap 行中按 max-content 排成 1077px 单行，溢出 432px 父容器并贴到屏幕右缘。修复：把 TIP 从 flex 行中拆出为独立块级 Text；FAQ 与说明行保持 flex-row。
+- **触控热区**：播放栏标题按钮 20px、进度条 12px、320px 宽度下复选框 23px、菜单/榜单分类行 37px、播放栏封面 39px、搜索历史清除 32px、Pact 按钮 34px。修复：最小高度/热区下限（标题 32、进度 24、复选框 36、菜单/分类/封面 44、Pact 44、历史清除 44、输入清除 40）。
+- **Badge 1px 垂直裁切**：EdgeHTML 10px 字体的 normal 行高 13px，`scrollHeight` 14px；加 `leading-4` 后 16/16 不再裁切。
+- **宽屏拉伸**：设置页/关于页内容横跨 1139px，标签与开关分居两端；内容容器 `maxWidth:760` 居中，窄窗仍 100%。
+- **窄屏压缩**：320px 下播放栏固定时间文本把歌词/状态行压到 68px；宽度 <360px 时隐藏播放栏时间文本（详情页仍显示）。
+- **中文分类截断**：榜单左侧栏 `maxWidth:180` + 分类按钮 `px-4` 让「YouTube音乐排行榜」只有 147px；改为 `maxWidth:200` + `px-3` 后文本区 175px，完整显示。
+
+### 2. 验证
+
+- 真实 UWP（EdgeHTML 18.19045，1.0.0.11 Debug x64）修复后：来源弹窗 TIP `clip=0 spill=0 hclip=0 wraps=[]`；桌面歌词主题换行首项 `Pink x=33 ml=0`；基本设置复选框高 36px、帮助按钮 x=431（右对齐）；宽屏设置内容 x=222（760px 居中）；播放栏标题按钮 886×32、进度条 886×24；歌单详情 Badge `h=16 / scrollHeight=16`。
+- EdgeHTML 模拟（320×568/393×852）：修复后所有页面 `overflow=0 clipped=0 spill=0 small=0 overlap=0`；热门/历史/标签/主题/缓存行首 `ml=0`。`legacy-browser.mjs` 61/61，modern/legacy/edgesim parity diff 0。
+- 根测试 **236/236**、Windows web 测试 **306/306**（新增 legacy CSS 行首规则断言）、`tsc`/`lint`/`web:typecheck` 通过。
+- 局限：未在 Windows 10 Mobile 真机运行；320/360 宽度为 EdgeHTML 模拟，真实 UWP 覆盖 1139×732 与 500×700；`MetadataEditModal` 的 5 个 flex-wrap 容器为代码级同模式修复（需本地媒体文件才能打开）。

@@ -196,6 +196,10 @@ const loadLyrics = (selection: typeof playerState.playMusicInfo) => {
       rlrc: lyricInfo.rlyric,
       rawlrc: lyricInfo.rawlrcInfo.lyric,
     })
+    // A failed lyric lookup sets the status line to "歌词获取失败". A later
+    // successful load (for example after falling back to another source) must
+    // clear that stale error instead of leaving it above the new lyrics.
+    if (playerState.statusText === global.i18n.t('lyric__load_error')) setStatusText('')
     global.app_event.lyricUpdated()
   }).catch((err) => {
     console.log(err)

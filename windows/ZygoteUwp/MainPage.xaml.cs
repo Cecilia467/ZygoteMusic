@@ -53,6 +53,7 @@ namespace ZygoteUwp
                 return;
             }
             _started = true;
+            CrashLog.WriteAlways("MainPage loaded; starting shell init");
             try
             {
 #if DEBUG
@@ -99,6 +100,7 @@ namespace ZygoteUwp
             }
             catch (Exception ex)
             {
+                CrashLog.WriteAlways("MainPage init failed: " + ex);
                 BridgeHost.AppendLog("shell: init failed: " + ex);
                 ShowError("Unable to initialise the app shell: " + ex.Message);
                 return;
@@ -168,6 +170,7 @@ namespace ZygoteUwp
             }
             catch (Exception ex)
             {
+                CrashLog.WriteAlways("NavigateToApp failed: " + ex);
                 BridgeHost.AppendLog("shell: Navigate failed: " + ex);
                 ShowError("Unable to start the web bundle: " + ex.Message);
             }
@@ -229,6 +232,7 @@ namespace ZygoteUwp
         {
             if (args.IsSuccess)
             {
+                CrashLog.WriteAlways("NavigationCompleted success");
                 ErrorOverlay.Visibility = Visibility.Collapsed;
                 AppWebView.Opacity = 1;
                 _pageReady = true;
@@ -238,6 +242,7 @@ namespace ZygoteUwp
             else
             {
                 string message = "WebView failed to load the app bundle (" + args.WebErrorStatus + ").";
+                CrashLog.WriteAlways("NavigationCompleted error " + args.WebErrorStatus + " uri=" + (args.Uri != null ? args.Uri.AbsoluteUri : "(null)"));
                 BridgeHost.AppendLog("shell: NavigationCompleted error " + args.WebErrorStatus + " uri=" + (args.Uri != null ? args.Uri.AbsoluteUri : "(null)"));
                 ShowError(message);
             }
@@ -1025,6 +1030,7 @@ namespace ZygoteUwp
 
         private void ShowError(string message)
         {
+            CrashLog.WriteAlways("ShowError: " + message);
             Debug.WriteLine("[ZygoteUwp] " + message);
             try
             {

@@ -515,3 +515,27 @@
   - 两个 zip 内的 `install.ps1` 哈希与仓库源文件一致，README 已包含 Dependencies 说明。
   - `windows/package/SHA256SUMS.txt` 共 11 行（5 个顶层包 + 6 个依赖）；最终包 SHA-256：x64 Release `7a3e393c…41b0`、x86 Release `bf08d724…c7b1`、ARM Release `7cecfba1…655d`、appxbundle `d6b879f6…401d`、x64 Debug `cce5b88a…b757`。
 - 回归：`npx tsc --noEmit`、`npm run lint`、根测试 **258/258**、`npm run pack` 通过；Android APK 未变（universal 79,648,436 字节，SHA-256 `543ec827…cbff9`）。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束；本机松散注册的 Release 1.0.0.15 启动响应正常，用户数据保留。
+
+---
+
+## 十九、“安装了打不开/没有反应”排查与修复
+
+### 已确认与已修复的问题
+
+- **安装到错误账户（桌面）**：旧 `install.cmd`/`install.ps1` 把整个脚本提权后执行，`Add-AppxPackage` 在管理员账户上下文安装。如果标准用户 UAC 输入的是另一个管理员账号，应用只装到管理员账户，当前用户找不到或点击无反应；脚本却仍打印 `Installed`。现在改为**只对证书信任提权**：
+  - 新增内部参数 `-TrustCertificateOnly`：提权子进程只把 `.cer` 写入 `LocalMachine\Root` 与 `LocalMachine\TrustedPeople` 后退出；
+  - 原（非提权）进程继续校验签名、安装框架依赖、`Add-AppxPackage` 安装应用，最后按 `-Launch` 启动；`install.cmd` 默认追加 `-Launch`，安装成功后自动打开应用；
+  - 已经是管理员运行脚本时行为不变（直接信任证书并安装）。
+- **Release 启动无日志**：之前 Release 设置 `DebugLoggingEnabled=false` 且 `CrashLog.WriteEarly` 只在 `#if DEBUG` 生效，启动失败完全静默。现在 Release 也写最小启动日志 `LocalState\zygote-startup.log`（上限 128 KB，启动时不清除；详细 `zygote.log`/`zygote-crash.log` 仍仅 Debug 写入并在 Release 启动时清理）：
+  - `App.OnLaunched` 记录 prelaunch/args、frame ready；`OnActivated`/`OnFileActivated`/`EnsureRootFrame` 失败、`OnNavigationFailed`、`OnUnhandledException` 记录异常；
+  - `MainPage` 记录 `MainPage loaded`、`NavigationCompleted success/error`、`MainPage init failed`、`NavigateToApp failed`、`ShowError`。
+- 本机无法复现“安装了打不开”：松散注册的 Release x64 1.0.0.15 可正常启动；没有管理员权限/真实 Windows 10 Mobile 设备，无法验证提权后签名安装与手机端真实启动。新增日志用于在用户设备上定位。
+
+### 验证
+
+- `npm run uwp:build:debug`、`npm run uwp:build` 编译成功（含新增 C# 启动日志）。
+- `install.ps1 -Loose -Launch`：成功注册并启动 Release x64，进程响应正常；`LocalState\zygote-startup.log` 记录：
+  `OnLaunched prelaunch=False args=` → `OnLaunched frame ready` → `MainPage loaded; starting shell init` → `NavigationCompleted success`。LocalState 中 13 个 kv 文件保留。
+- 重新生成并解压验证最终 zip：`ZygoteMusic_1.0.0.15_Release.zip` **78,904,541 字节**，SHA-256 `d9a063368df283906773b496166825fa5c9a8ed595967c44ef167010d840cd8c`（10 项内部校验全部通过）；`ZygoteMusic_1.0.0.15_Debug_x64.zip` **19,686,185 字节**，SHA-256 `7262720a260026de80c3bb4e1225862f953fae37b141ae2350f650bf1b90b2e6`（3 项全部通过）。两个 zip 内 `install.ps1`/`install.cmd` 与仓库源文件哈希一致。
+- 最终包 SHA-256：x64 Release 9,343,629 字节 `510f918c…40b2`；x86 Release 9,176,973 字节 `c5a5b57b…34de`；ARM Release 8,873,732 字节 `7c0434d2…af9c`；appxbundle 27,397,766 字节 `b76e9b3d…506c`；x64 Debug 9,364,536 字节 `0414dc67…0e3a`。
+- 回归：`npx tsc --noEmit`、`npm run lint`、根测试 **258/258**、`npm run pack` 通过；Android APK 未变。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束。

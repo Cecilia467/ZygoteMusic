@@ -151,12 +151,14 @@ The packages are signed with the self-signed dev certificate `CN=Zygote Music De
 Windows only installs a package whose signing root it trusts in the **Local Machine** stores:
 
 - **Recommended: `windows\package\install.cmd`** (or `powershell -ExecutionPolicy Bypass -File windows\package\install.ps1`).
-  It requests elevation (UAC), imports `ZygoteUwp_TemporaryKey.cer` into `LocalMachine\Root` and
-  `LocalMachine\TrustedPeople`, checks the certificate thumbprint against the package signature, verifies the
-  signature is `Valid`, installs any missing framework packages from `Dependencies\<arch>\`, and installs the newest
-  signed package with `Add-AppxPackage`. An older installed version is upgraded in place; the same version is first
-  removed with `-PreserveApplicationData` so the signed package replaces a loose-layout registration without losing
-  settings. Use `-Package` to pick a specific `.appx`, or `-Launch` to start the app afterwards.
+  It requests elevation (UAC) **only for the certificate-trust step**, imports `ZygoteUwp_TemporaryKey.cer` into
+  `LocalMachine\Root` and `LocalMachine\TrustedPeople`, then returns to the original (non-elevated) user context to
+  verify the package signature, install any missing framework packages from `Dependencies\<arch>\`, and install the
+  newest signed package with `Add-AppxPackage`. This avoids installing the app only for a different administrator
+  account when UAC asks for another account's credentials. An older installed version is upgraded in place; the same
+  version is first removed with `-PreserveApplicationData` so the signed package replaces a loose-layout registration
+  without losing settings. `install.cmd` passes `-Launch`, so the app starts automatically after installation; use
+  `-Package` to pick a specific `.appx`.
 - **Manual (Administrator PowerShell):**
 
   ```powershell
@@ -177,6 +179,13 @@ Windows only installs a package whose signing root it trusts in the **Local Mach
   `install.cmd`, which installs the matching architecture packages from `Dependencies\<arch>\` first. Double-clicking
   the `.appxbundle` directly may not pick up the `Dependencies` folder; install `Dependencies\<arch>\*.appx` manually
   (or run `install.ps1`) before the app.
+- **Installed but the app does not open / no reaction:** use the Release zip and run the new `install.cmd` again. Older
+  scripts ran the entire install elevated; if UAC used a different administrator account, the app was installed only
+  for that account. Release now writes minimal launch diagnostics to
+  `%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_mqjpkjh1qkpxa\LocalState\zygote-startup.log` (`OnLaunched`, `MainPage
+  loaded`, navigation completion, fatal activation/navigation errors); on Windows 10 Mobile retrieve the same file from
+  the package's `LocalState` via Device Portal/file access. Also check Task Manager for `ZygoteUwp` and Event Viewer →
+  Windows Logs → Application for `Application Error` / `AppModel` entries.
 - **Loose layout without certificate trust:** with Developer Mode enabled and a local build present, run
   `powershell -ExecutionPolicy Bypass -File windows\scripts\uwp\install.ps1 -Loose` (or `npm run uwp:run`). It
   registers `bin\x64\<config>\AppxManifest.xml`, installs any missing bundled framework packages, and does not touch
@@ -255,8 +264,10 @@ request before `NavigationCompleted`).
 `shell:`, `bridge: request …`, `bridge: <method> -> ok/error`, `page[…]` probes (`bootErrors`, `rootChildren`,
 `text` excerpt, marker/capabilities, `outbox` depth) and `selftest:` lines. Rotates at 512 KB to
 `zygote.prev.log`; `zygote-crash.log` holds unhandled XAML exceptions (Debug only). `log.read`/`log.write`
-bridge methods return empty/no-op in Release. **Release builds write no diagnostic log files at all** and
-delete `zygote.log`, `zygote.prev.log` and `zygote-crash.log` on startup. The web side no longer mirrors
+bridge methods return empty/no-op in Release. Release builds do not write the verbose `zygote.log`, but they do write
+a minimal `zygote-startup.log` (activation, `MainPage loaded`, navigation completion, fatal activation/navigation
+errors; capped at 128 KB). Release deletes `zygote.log`, `zygote.prev.log` and `zygote-crash.log` on startup, and
+keeps `zygote-startup.log` for diagnosing "installed but does not open". The web side no longer mirrors
 `console` into `__ZYGOTE_CONSOLE__`/`__ZYGOTE_HOST_LOGS__`; runtime errors after boot no longer show the red
 `#boot-error` overlay (it is reserved for boot failures before navigation mounts).
 

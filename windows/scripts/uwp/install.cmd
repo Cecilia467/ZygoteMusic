@@ -1,7 +1,7 @@
 @echo off
 setlocal
 rem Double-click this file to trust the dev certificate (UAC prompt) and install the newest signed UWP package.
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %* -Launch
 set "EXITCODE=%ERRORLEVEL%"
 echo.
 if not "%EXITCODE%"=="0" (

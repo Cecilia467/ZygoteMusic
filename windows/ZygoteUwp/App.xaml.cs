@@ -40,10 +40,12 @@ namespace ZygoteUwp
 
         protected override void OnLaunched(LaunchActivatedEventArgs e)
         {
+            CrashLog.WriteAlways("OnLaunched prelaunch=" + e.PrelaunchActivated + " args=" + (e.Arguments ?? ""));
             LaunchArguments = e.Arguments ?? string.Empty;
             if (e.PrelaunchActivated == false)
             {
                 EnsureRootFrame();
+                CrashLog.WriteAlways("OnLaunched frame ready");
             }
             if (!string.IsNullOrEmpty(e.Arguments))
             {
@@ -70,7 +72,7 @@ namespace ZygoteUwp
                 {
                     return;
                 }
-                CrashLog.WriteEarly("OnActivated kind=" + e.Kind);
+                CrashLog.WriteAlways("OnActivated kind=" + e.Kind);
                 var collected = new List<AppLaunchInfo>();
                 if (e.Kind == ActivationKind.Protocol)
                 {
@@ -115,9 +117,9 @@ namespace ZygoteUwp
                 }
 
                 // A protocol/file activation can start the app without OnLaunched ever running.
-                CrashLog.WriteEarly("OnActivated collected=" + collected.Count + "; creating root frame");
+                CrashLog.WriteAlways("OnActivated collected=" + collected.Count + "; creating root frame");
                 EnsureRootFrame();
-                CrashLog.WriteEarly("OnActivated root frame ready; enqueueing " + collected.Count);
+                CrashLog.WriteAlways("OnActivated root frame ready; enqueueing " + collected.Count);
                 for (int i = 0; i < collected.Count; i++)
                 {
                     EnqueueLaunch(collected[i]);
@@ -129,7 +131,7 @@ namespace ZygoteUwp
             }
             catch (Exception ex)
             {
-                CrashLog.WriteEarly("OnActivated failed: " + ex);
+                CrashLog.WriteAlways("OnActivated failed: " + ex);
                 CrashLog.Write("OnActivated failed: " + ex);
             }
         }
@@ -143,14 +145,14 @@ namespace ZygoteUwp
             base.OnFileActivated(e);
             try
             {
-                CrashLog.WriteEarly("OnFileActivated files=" + (e != null && e.Files != null ? e.Files.Count : -1));
+                CrashLog.WriteAlways("OnFileActivated files=" + (e != null && e.Files != null ? e.Files.Count : -1));
                 if (e == null)
                 {
                     return;
                 }
                 var collected = new List<AppLaunchInfo>();
                 CollectFileActivation(e, collected);
-                CrashLog.WriteEarly("OnFileActivated collected=" + collected.Count + "; creating root frame");
+                CrashLog.WriteAlways("OnFileActivated collected=" + collected.Count + "; creating root frame");
                 EnsureRootFrame();
                 for (int i = 0; i < collected.Count; i++)
                 {
@@ -163,7 +165,7 @@ namespace ZygoteUwp
             }
             catch (Exception ex)
             {
-                CrashLog.WriteEarly("OnFileActivated failed: " + ex);
+                CrashLog.WriteAlways("OnFileActivated failed: " + ex);
                 CrashLog.Write("OnFileActivated failed: " + ex);
             }
         }
@@ -298,24 +300,24 @@ namespace ZygoteUwp
                 }
                 catch (Exception ex)
                 {
-                    CrashLog.WriteEarly("EnsureRootFrame Activate failed: " + ex.Message);
+                    CrashLog.WriteAlways("EnsureRootFrame Activate failed: " + ex.Message);
                 }
             }
             catch (Exception ex)
             {
-                CrashLog.WriteEarly("EnsureRootFrame failed: " + ex);
+                CrashLog.WriteAlways("EnsureRootFrame failed: " + ex);
                 throw;
             }
         }
 
         private static void OnNavigationFailed(object sender, NavigationFailedEventArgs e)
         {
-            CrashLog.Write("NavigationFailed: " + e.SourcePageType.FullName + " " + e.Exception);
+            CrashLog.WriteAlways("NavigationFailed: " + e.SourcePageType.FullName + " " + e.Exception);
         }
 
         private void OnUnhandledException(object sender, Windows.UI.Xaml.UnhandledExceptionEventArgs e)
         {
-            CrashLog.Write("UnhandledException: " + e.Message + "\r\n" + e.Exception);
+            CrashLog.WriteAlways("UnhandledException: " + e.Message + "\r\n" + e.Exception);
             // Keep the default crash behaviour; the log helps diagnose launch problems on devices.
         }
 
@@ -360,27 +362,46 @@ namespace ZygoteUwp
     {
         private static readonly object Gate = new object();
 
+        private const string StartupLogFileName = "zygote-startup.log";
+        private const long MaxStartupLogBytes = 128 * 1024;
+
         /// <summary>
-        /// Debug-build-only early diagnostics for activation handlers, which run before MainPage has
-        /// enabled BridgeHost.DebugLoggingEnabled. Never writes anything in Release builds.
+        /// Minimal launch/activation diagnostics that are kept in Release too (LocalState\zygote-startup.log).
+        /// Verbose RPC/page logs stay Debug-only in zygote.log; this file only records activation and fatal errors
+        /// so "installed but does nothing" reports can be diagnosed on another PC or phone.
         /// </summary>
         public static void WriteEarly(string message)
         {
-#if DEBUG
+            WriteAlways(message);
+        }
+
+        public static void WriteAlways(string message)
+        {
             try
             {
                 System.Diagnostics.Debug.WriteLine("[ZygoteUwp] " + message);
                 lock (Gate)
                 {
-                    var folder = ApplicationData.Current.LocalFolder;
-                    var file = folder.CreateFileAsync("zygote-crash.log", CreationCollisionOption.OpenIfExists).AsTask().GetAwaiter().GetResult();
-                    FileIO.AppendTextAsync(file, DateTimeOffset.Now.ToString("o") + " EARLY " + message + "\r\n").AsTask().GetAwaiter().GetResult();
+                    StorageFolder folder = ApplicationData.Current.LocalFolder;
+                    StorageFile file = folder.CreateFileAsync(StartupLogFileName, CreationCollisionOption.OpenIfExists).AsTask().GetAwaiter().GetResult();
+                    try
+                    {
+                        if (file.GetBasicPropertiesAsync().AsTask().GetAwaiter().GetResult().Size > MaxStartupLogBytes)
+                        {
+                            file.DeleteAsync(StorageDeleteOption.PermanentDelete).AsTask().GetAwaiter().GetResult();
+                            file = folder.CreateFileAsync(StartupLogFileName, CreationCollisionOption.ReplaceExisting).AsTask().GetAwaiter().GetResult();
+                        }
+                    }
+                    catch
+                    {
+                    }
+                    FileIO.AppendTextAsync(file, DateTimeOffset.Now.ToString("o") + " " + message + "\r\n").AsTask().GetAwaiter().GetResult();
                 }
             }
             catch
             {
+                // Never let diagnostics take the app down.
             }
-#endif
         }
 
         public static void Write(string message)
@@ -389,20 +410,7 @@ namespace ZygoteUwp
             {
                 return;
             }
-            try
-            {
-                System.Diagnostics.Debug.WriteLine("[ZygoteUwp] " + message);
-                lock (Gate)
-                {
-                    var folder = ApplicationData.Current.LocalFolder;
-                    var file = folder.CreateFileAsync("zygote-crash.log", CreationCollisionOption.OpenIfExists).AsTask().GetAwaiter().GetResult();
-                    FileIO.AppendTextAsync(file, DateTimeOffset.Now.ToString("o") + " " + message + "\r\n").AsTask().GetAwaiter().GetResult();
-                }
-            }
-            catch
-            {
-                // Never let diagnostics take the app down.
-            }
+            WriteAlways(message);
         }
     }
 }

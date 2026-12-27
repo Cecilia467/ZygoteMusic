@@ -30,6 +30,7 @@ param(
     [switch]$Loose,
     [string]$LooseManifest = '',
     [switch]$NoElevate,
+    [switch]$TrustCertificateOnly,
     [switch]$Launch
 )
 
@@ -356,31 +357,61 @@ if ($Loose) {
     $Package = [System.IO.Path]::GetFullPath($Package)
     $Certificate = [System.IO.Path]::GetFullPath($Certificate)
 
-    if (-not (Test-Administrator)) {
+    $isAdministrator = Test-Administrator
+    if ($TrustCertificateOnly) {
+        if (-not $isAdministrator) {
+            if ($NoElevate) {
+                Fail "Administrator rights are required to trust the signing certificate in the Local Machine stores. Re-run from an Administrator PowerShell, or use -Loose with Developer Mode."
+            }
+            Write-Info 'Administrator rights are required once to trust the self-signed certificate in LocalMachine\Root and LocalMachine\TrustedPeople.'
+            Write-Info 'Requesting elevation for certificate trust only...'
+            $argList = @(
+                '-NoProfile',
+                '-ExecutionPolicy', 'Bypass',
+                '-File', ('"' + $PSCommandPath + '"'),
+                '-TrustCertificateOnly',
+                '-Package', ('"' + $Package + '"'),
+                '-Certificate', ('"' + $Certificate + '"')
+            )
+            try {
+                $elevated = Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argList -Wait -PassThru
+            } catch {
+                Fail "Elevation was cancelled or failed. Run install.cmd again and accept the UAC prompt."
+            }
+            exit $elevated.ExitCode
+        }
+        $cert = Assert-CertificateMatchesPackage $Certificate $Package
+        Write-Info "Certificate: $($cert.Subject) ($($cert.Thumbprint))"
+        Install-TrustedCertificate $Certificate
+        exit 0
+    }
+
+    if (-not $isAdministrator) {
         if ($NoElevate) {
             Fail "Administrator rights are required to trust the signing certificate in the Local Machine stores. Re-run from an Administrator PowerShell, or use -Loose with Developer Mode."
         }
         Write-Info 'Administrator rights are required once to trust the self-signed certificate in LocalMachine\Root and LocalMachine\TrustedPeople.'
-        Write-Info 'Requesting elevation; accept the Windows UAC prompt to continue...'
+        Write-Info 'Requesting elevation for certificate trust; the app will be installed for the current user.'
         $argList = @(
             '-NoProfile',
             '-ExecutionPolicy', 'Bypass',
             '-File', ('"' + $PSCommandPath + '"'),
+            '-TrustCertificateOnly',
             '-Package', ('"' + $Package + '"'),
             '-Certificate', ('"' + $Certificate + '"')
         )
-        if ($Launch) { $argList += '-Launch' }
         try {
             $elevated = Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argList -Wait -PassThru
         } catch {
             Fail "Elevation was cancelled or failed. Run install.cmd again and accept the UAC prompt, or open an Administrator PowerShell and run: powershell -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Package `"$Package`" -Certificate `"$Certificate`""
         }
-        exit $elevated.ExitCode
+        if ($elevated.ExitCode -ne 0) { exit $elevated.ExitCode }
+        Write-Info 'Certificate trust updated. Continuing installation as the current user...'
+    } else {
+        $cert = Assert-CertificateMatchesPackage $Certificate $Package
+        Write-Info "Certificate: $($cert.Subject) ($($cert.Thumbprint))"
+        Install-TrustedCertificate $Certificate
     }
-
-    $cert = Assert-CertificateMatchesPackage $Certificate $Package
-    Write-Info "Certificate: $($cert.Subject) ($($cert.Thumbprint))"
-    Install-TrustedCertificate $Certificate
 
     $signature = Get-AuthenticodeSignature -FilePath $Package -ErrorAction Stop
     if ($signature.Status -ne 'Valid') {

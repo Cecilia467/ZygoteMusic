@@ -112,14 +112,15 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
   # 或：powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/run.ps1
   ```
 
-  该脚本用 `Add-AppxPackage -Register` 注册 `bin\<arch>\<config>\AppxManifest.xml` 的松散布局，通过 `shell:AppsFolder` 启动。**Release 不写任何诊断日志文件**；Debug 构建才会把 `shell:`、`bridge:` RPC 与页面探针写入 `%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_*\LocalState\zygote.log`（`run.ps1` 仅在存在该文件时打印其尾部）。Release 启动时会清理旧版/Debug 留下的 `zygote.log`、`zygote.prev.log`、`zygote-crash.log`。
+  该脚本用 `Add-AppxPackage -Register` 注册 `bin\<arch>\<config>\AppxManifest.xml` 的松散布局，通过 `shell:AppsFolder` 启动。Release 不写详细诊断日志（`zygote.log` 等由 Debug 构建写入：`shell:`、`bridge:` RPC 与页面探针，`run.ps1` 仅在存在该文件时打印其尾部），但 Release 会写最小启动/致命错误日志 `LocalState\zygote-startup.log`（`OnLaunched`、`MainPage loaded`、导航完成、未处理异常/启动失败）。Release 启动时会清理旧版/Debug 留下的 `zygote.log`、`zygote.prev.log`、`zygote-crash.log`，不会删除 `zygote-startup.log`。
 
 - **安装签名包（桌面 Windows 推荐）**：`windows/package/` 同时提供 `install.cmd`、`install.ps1`、`ZygoteUwp_TemporaryKey.cer`。双击 `install.cmd`，在 UAC 提示中选“是”。`install.cmd`/`install.ps1` 依赖桌面 PowerShell、UAC 和 `LocalMachine` 证书存储，**不适用于 Windows 10 Mobile**（手机步骤见下方“Windows 10 Mobile”）。脚本会：
-  1. 把 `.cer` 加入本机 `LocalMachine\Root`（受信任的根证书颁发机构）与 `LocalMachine\TrustedPeople`（受信任的人）；
+  1. **只对证书信任步骤提权**：把 `.cer` 加入本机 `LocalMachine\Root`（受信任的根证书颁发机构）与 `LocalMachine\TrustedPeople`（受信任的人）；随后回到运行 `install.cmd` 的当前用户上下文继续安装（避免 UAC 使用另一个管理员账号时把应用只装到管理员账户）；
   2. 校验 `.cer` 指纹与包签名一致、且包签名已受信任；
   3. 自动安装 `Dependencies\<arch>\` 中缺失的微软框架依赖（已安装更高版本则跳过）；
   4. 默认安装最新的 `*_Release.appxbundle`（找不到时用 `*_x64_Release.appx`；也可用 `-Package` 指定）；
-  5. 同版本会先以 `-PreserveApplicationData` 替换，旧版本则原地升级并保留用户数据。
+  5. 同版本会先以 `-PreserveApplicationData` 替换，旧版本则原地升级并保留用户数据；
+  6. 安装完成后自动启动应用（`install.cmd` 会传 `-Launch`）。
 
   也可手动以管理员身份执行：
 
@@ -135,6 +136,11 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
 - **提示 `0x800B010A` / `0x800B0109`（无法验证发布者证书 / 根证书不受信任）**：原因是自签名证书的根不在本机“本地计算机”的受信任存储中。开发机的构建脚本只把证书放进了 `CurrentUser\TrustedPeople`，它只够本机构建/松散注册使用，不足以让 AppX 部署服务信任签名（实测只导入当前用户存储仍报 `0x800B0109`）。按上一条用管理员权限把随包 `.cer` 导入 `LocalMachine\Root` 与 `LocalMachine\TrustedPeople`，或直接运行 `install.cmd` 即可。没有管理员权限时，使用下面的开发者模式松散注册。
 
 - **提示“应用安装程序无法安装包相关项” / `0x80073CF3`**：目标电脑缺少包清单声明的框架依赖 `Microsoft.VCLibs.140.00`（Debug 为 `Microsoft.VCLibs.140.00.Debug`）和 `Microsoft.NET.CoreRuntime.1.1`。现在构建会把 MSBuild 解析出的依赖放进 `windows/package/Dependencies/<arch>/` 并随 zip 分发；`install.cmd`/`install.ps1` 会先自动安装对应架构的依赖，再安装应用。直接双击 `.appxbundle` 仍可能因为不加载依赖而报此错，请改用 `install.cmd`，或手动先安装 `Dependencies\<arch>\*.appx`。
+
+- **安装了但打不开/没有反应**：
+  - 先确认使用的是 **Release zip**；Debug zip 只有 x64，用于诊断，手机必须用 Release zip 的 ARM 包。
+  - 重新运行新的 `install.cmd`：它现在只对证书信任提权，应用与框架安装都在当前用户下完成，安装后自动启动。旧版 `install.cmd` 整个流程都在提权进程中执行；若 UAC 用了另一个管理员账号，应用会被装到管理员账户，当前用户点击自然没有反应。
+  - 若仍无反应，查看任务管理器里是否有 `ZygoteUwp` 进程，并检查 `%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_mqjpkjh1qkpxa\LocalState\zygote-startup.log`（Release 新写的最小启动日志，记录激活/导航/异常）；Windows 10 Mobile 可在 Device Portal/文件访问中取同一路径。再查看“事件查看器 → Windows 日志 → 应用程序”中 `Application Error` / `AppModel` 对 `ZygoteUwp` 的记录。
 
 - **开发者模式松散注册（不需要证书信任和管理员权限）**：先在“设置 → 更新和安全 → 开发者选项”开启“开发人员模式”，并已构建 `windows/ZygoteUwp/bin/x64/Release/AppxManifest.xml`（或 Debug）：
 
@@ -312,7 +318,7 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 | 用户音源真实浏览器探针 | `node windows/web/tests/user-api-browser.mjs` | 34/34（Worker/iframe 隔离、请求往返、token 校验） |
 | EdgeHTML 模拟测试 | `node windows/web/tests/legacy-browser.mjs` | 见 `windows/web/.artifacts/` 报告（modern / forced-legacy / edge-sim 三模式 computed-style 对比） |
 | UWP Mock 桥冒烟 | `node windows/web/tests/uwp-mock-smoke.mjs` | 通过（直接 notify 与 outbox 两种传输；存储、文件、HTTP 分块/二进制、媒体 URL 解析、退出） |
-| UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | Release 启动成功且**不产生日志文件**（旧的 `zygote.log` 被清理）；Debug 启动可见 Home + 许可协议渲染、桥 RPC 成功、设置/列表落盘、`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/evidence/`（含 `debug-ui-selftest.log`）、`windows/package/screenshots/` |
+| UWP 真实启动（桌面 x64，EdgeHTML 18） | `npm run uwp:run` | 当时 Release 启动成功且不产生日志文件（旧的 `zygote.log` 被清理；1.0.0.15 起 Release 另写最小 `zygote-startup.log`）；Debug 启动可见 Home + 许可协议渲染、桥 RPC 成功、设置/列表落盘、`bootErrors=[]`、`hostErrors=[]`。证据：`windows/package/evidence/`（含 `debug-ui-selftest.log`）、`windows/package/screenshots/` |
 
 最终打包产物（`windows/package/`，已 gitignore，版本 **1.0.0.9**，哈希见 `SHA256SUMS.txt`）：`ZygoteMusic_1.0.0.9_x64_Release.appx`（已实际启动验证，启动后工作集约 416 MB；QuickJS 野花源 init 成功、状态保持）、`ZygoteMusic_1.0.0.9_x86_Release.appx`、`ZygoteMusic_1.0.0.9_ARM_Release.appx`（Windows 10 Mobile 1703 目标）、`ZygoteMusic_1.0.0.9_Release.appxbundle`（三架构合一，可直接覆盖升级旧 1.0.0.8/1.0.0.7/1.0.0.6/1.0.0.5/1.0.0.4/1.0.0.3/1.0.0.2/1.0.0.1/1.0.0.0）、`ZygoteMusic_1.0.0.9_x64_Debug.appx`（仅诊断/性能分析用）。说明与安装步骤见 `windows/package/README.md`、`windows/ZygoteUwp/README.md`、`windows/ZygoteUwp/BRIDGE.md`。
 
@@ -535,4 +541,14 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **修复**：`build.ps1` 现在把各架构的框架依赖复制到 `windows/package/Dependencies/<arch>/`（Release 全架构 6 个，Debug x64 2 个），写入 `SHA256SUMS.txt`，并随 zip 分发、列入 zip 内校验和与 `BUILD-INFO.txt`；`install.ps1` 会按架构检测并安装缺失的微软签名框架（已装同版本或更高版本则跳过），再安装应用/松散注册。`install.cmd` 仍负责提权并信任开发证书。
 - **验证**：移除当前用户的 CoreRuntime 与 Debug VCLibs 后运行 `install.ps1 -Loose`，脚本自动补装两个框架并成功注册，13 个 kv 文件保留；再次运行会跳过已安装框架。安装依赖后以普通用户 `Add-AppxPackage -Path` 签名包，失败原因已从 `0x80073CF3` 变为仅剩证书信任 `0x800B0109`。Release zip **78,902,199 字节**、SHA-256 `e03ad1d0598f5d9fb86b3e03669a3076a8e28e1afc37719ca441efcd9a16447c`；Debug zip **19,685,526 字节**、SHA-256 `6f981a7e9e933e7a4a8843f15f1ca443c7a4c4636fd1319541d8f5a15f5f1679`；两个 zip 解压后内部校验和全部通过。
 - **Windows 10 Mobile**：Release zip 的 `Dependencies/ARM/` 含 `Microsoft.VCLibs.ARM.14.00.appx` 与 `Microsoft.NET.CoreRuntime.1.1.appx`；若手机缺框架，先安装这两个微软签名包，再安装 `ZygoteMusic_1.0.0.15_ARM_Release.appx`。`install.cmd` 仅桌面可用。
+- **回归**：`npx tsc --noEmit`、`npm run lint`、根测试 **258/258**、`npm run pack` 通过；Android APK 未变。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束。
+
+---
+
+## 27. 1.0.0.15：“安装了打不开/没有反应”排查修复（仅证书步骤提权 + 启动日志）
+
+- **安装账户修复**：旧版 `install.cmd` 整个流程都在 UAC 提权进程中运行；若 UAC 使用另一个管理员账号，应用只装到管理员账户，当前用户点击无反应。现在 `install.ps1` 新增内部 `-TrustCertificateOnly`：提权子进程只信任证书，父进程回到当前用户上下文安装框架依赖和应用；`install.cmd` 默认追加 `-Launch`，安装成功后自动启动应用。已是管理员时直接安装。
+- **Release 启动日志**：新增 `LocalState\zygote-startup.log`（上限 128 KB，Release 保留），记录 `OnLaunched`、frame ready、`MainPage loaded`、`NavigationCompleted success/error`、激活/导航/未处理异常；详细 `zygote.log`、`zygote-crash.log` 仍仅 Debug 使用并在 Release 启动时清理。用于定位“安装了打不开”是未激活、启动异常还是 WebView 导航失败。
+- **验证**：Debug/Release 构建成功；`install.ps1 -Loose -Launch` 启动 Release x64，进程响应正常，启动日志完整记录 4 个阶段，13 个 kv 文件保留。最终 Release zip **78,904,541 字节**、SHA-256 `d9a063368df283906773b496166825fa5c9a8ed595967c44ef167010d840cd8c`；Debug zip **19,686,185 字节**、SHA-256 `7262720a260026de80c3bb4e1225862f953fae37b141ae2350f650bf1b90b2e6`；两个 zip 内部校验和全部通过，安装脚本与源文件一致。
+- **限制**：本机松散注册的 Release 可正常启动，未能复现用户端“无反应”；无管理员权限/无 Windows 10 Mobile 真机，提权后签名安装与手机端真实启动仍未端到端验证。若新包仍无反应，请提供 `LocalState\zygote-startup.log` 及事件查看器中 `ZygoteUwp`/`AppModel` 错误。
 - **回归**：`npx tsc --noEmit`、`npm run lint`、根测试 **258/258**、`npm run pack` 通过；Android APK 未变。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束。

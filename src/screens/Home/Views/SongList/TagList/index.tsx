@@ -4,8 +4,13 @@ import { type Source } from '@/store/songlist/state'
 import List, { type ListProps, type ListType } from './List'
 
 
-export default () => {
-  const [visible, setVisible] = useState(false)
+export default ({ source, activeTagId, pinned = false }: {
+  source?: Source
+  activeTagId?: string
+  /** Wide layout: always visible in a fixed sidebar and driven by props. */
+  pinned?: boolean
+} = {}) => {
+  const [visible, setVisible] = useState(pinned)
   const listRef = useRef<ListType>(null)
   // const [info, setInfo] = useState({ souce: 'kw', activeId: '' })
 
@@ -31,6 +36,15 @@ export default () => {
       global.app_event.off('showSonglistTagList', handleShow)
     }
   }, [])
+
+  useEffect(() => {
+    if (!pinned || !source) return
+    setVisible(true)
+    const frame = requestAnimationFrame(() => {
+      listRef.current?.loadTag(source, activeTagId ?? '')
+    })
+    return () => { cancelAnimationFrame(frame) }
+  }, [pinned, source, activeTagId])
 
   const handleTagChange: ListProps['onTagChange'] = (name, id) => {
     global.app_event.hideSonglistTagList()

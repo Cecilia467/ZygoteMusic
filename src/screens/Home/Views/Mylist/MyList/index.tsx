@@ -9,13 +9,17 @@ import ListMusicSort, { type ListMusicSortType } from './ListMusicSort'
 import DuplicateMusic, { type DuplicateMusicType } from './DuplicateMusic'
 
 
-export default () => {
-  const [visible, setVisible] = useState(false)
+export default ({ pinned = false }: { pinned?: boolean } = {}) => {
+  const [visible, setVisible] = useState(pinned)
   const listMenuRef = useRef<ListMenuType>(null)
   const listNameEditRef = useRef<ListNameEditType>(null)
   const listMusicSortRef = useRef<ListMusicSortType>(null)
   const duplicateMusicRef = useRef<DuplicateMusicType>(null)
   const listImportExportRef = useRef<ListImportExportType>(null)
+
+  useEffect(() => {
+    if (pinned) setVisible(true)
+  }, [pinned])
 
   useEffect(() => {
     let isInited = false

@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native'
 import HeaderBar, { type HeaderBarProps, type HeaderBarType } from './HeaderBar'
 import songlistState, { type InitState, type SortInfo } from '@/store/songlist/state'
 import List, { type ListType } from './List'
+import useWideLayout from '@/utils/hooks/useWideLayout'
 
 
 interface SonglistInfo {
@@ -14,10 +15,14 @@ interface SonglistInfo {
   tagId: string
 }
 
-export default () => {
+export default ({ onInfoChange }: {
+  /** Wide layout: reports the active source/tag so the pinned tag sidebar can load them. */
+  onInfoChange?: (info: { source: SonglistInfo['source'], tagId: string }) => void
+} = {}) => {
   const headerBarRef = useRef<HeaderBarType>(null)
   const listRef = useRef<ListType>(null)
   const songlistInfo = useRef<SonglistInfo>({ source: 'kw', sortId: '5', tagId: '' })
+  const isWide = useWideLayout()
 
   useEffect(() => {
     void getSongListSetting().then(info => {
@@ -26,7 +31,9 @@ export default () => {
       songlistInfo.current.tagId = info.tagId
       headerBarRef.current?.setSource(info.source, info.sortId, info.tagName, info.tagId)
       listRef.current?.loadList(info.source, info.sortId, info.tagId)
+      onInfoChange?.({ source: info.source, tagId: info.tagId })
     })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const handleSortChange: HeaderBarProps['onSortChange'] = (id) => {
@@ -39,6 +46,7 @@ export default () => {
     songlistInfo.current.tagId = id
     void saveSongListSetting({ tagName: name, tagId: id })
     listRef.current?.loadList(songlistInfo.current.source, songlistInfo.current.sortId, id)
+    onInfoChange?.({ source: songlistInfo.current.source, tagId: id })
   }
 
   const handleSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
@@ -48,10 +56,11 @@ export default () => {
     void saveSongListSetting({ sortId: songlistInfo.current.sortId, source, tagId: '', tagName: '' })
     headerBarRef.current?.setSource(source, songlistInfo.current.sortId, '', songlistInfo.current.tagId)
     listRef.current?.loadList(source, songlistInfo.current.sortId, songlistInfo.current.tagId)
+    onInfoChange?.({ source, tagId: '' })
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, isWide && styles.containerWide]}>
       <HeaderBar
         ref={headerBarRef}
         onSortChange={handleSortChange}
@@ -68,5 +77,9 @@ const styles = StyleSheet.create({
     position: 'relative',
     flex: 1,
   },
+  containerWide: {
+    width: '100%',
+    maxWidth: 1000,
+    alignSelf: 'center',
+  },
 })
-

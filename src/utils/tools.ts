@@ -12,6 +12,7 @@ import { toOldMusicInfo } from './index'
 import { showAlert } from './alert'
 import { stringMd5 } from 'react-native-quick-md5'
 import { windowSizeTools } from '@/utils/windowSizeTools'
+import { isHorizontalMode } from './layoutMode'
 
 
 // https://stackoverflow.com/a/47349998
@@ -471,9 +472,7 @@ export const createStyle = <T extends Record<string, NativeStyle>>(styles: T): T
   return StyleSheet.create(newStyle) as T
 }
 
-export const isHorizontalMode = (width: number, height: number): boolean => {
-  return width / height > 1.2
-}
+export { isHorizontalMode, isWideLayout } from './layoutMode'
 
 
 export interface RowInfo {

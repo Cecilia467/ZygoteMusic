@@ -15,6 +15,7 @@ import MusicPositionModal, { type MusicPositionModalType } from './MusicPosition
 import MetadataEditModal, { type MetadataEditType, type MetadataEditProps } from '@/components/MetadataEditModal'
 import MusicToggleModal, { type MusicToggleModalType } from './MusicToggleModal'
 import DownloadQualityModal, { type DownloadQualityModalType } from '@/components/DownloadQualityModal'
+import useWideLayout from '@/utils/hooks/useWideLayout'
 
 
 export default () => {
@@ -34,6 +35,7 @@ export default () => {
   const isShowMultipleModeBar = useRef(false)
   const isShowSearchBarModeBar = useRef(false)
   const selectedInfoRef = useRef<SelectInfo>(undefined)
+  const isWide = useWideLayout()
   // console.log('render index list')
 
   const hancelMultiSelect = useCallback(() => {
@@ -109,7 +111,7 @@ export default () => {
 
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, isWide && styles.containerWide]}>
       <View style={{ zIndex: 2 }}>
         <ActiveList ref={activeListRef} onShowSearchBar={handleShowSearch} onScrollToTop={hancelScrollToTop} />
         <MultipleModeBar
@@ -175,5 +177,10 @@ const styles = createStyle({
   container: {
     flex: 1,
     flexDirection: 'column',
+  },
+  containerWide: {
+    width: '100%',
+    maxWidth: 1100,
+    alignSelf: 'center',
   },
 })

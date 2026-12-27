@@ -125,5 +125,8 @@ const styles = createStyle({
   container: {
     flex: 1,
     overflow: 'hidden',
+    width: '100%',
+    maxWidth: 1100,
+    alignSelf: 'center',
   },
 })

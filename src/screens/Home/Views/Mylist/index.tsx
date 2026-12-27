@@ -1,20 +1,26 @@
 import { useEffect, useRef } from 'react'
-import { useSettingValue } from '@/store/setting/hook'
+import { View } from 'react-native'
 import MusicList from './MusicList'
 import MyList from './MyList'
 import DrawerLayoutFixed, { type DrawerLayoutFixedType } from '@/components/common/DrawerLayoutFixed'
 import { COMPONENT_IDS } from '@/config/constant'
 import { scaleSizeW } from '@/utils/pixelRatio'
 import type { InitState as CommonState } from '@/store/common/state'
+import { useSettingValue } from '@/store/setting/hook'
+import { useTheme } from '@/store/theme/hook'
+import useWideLayout from '@/utils/hooks/useWideLayout'
 
 const MAX_WIDTH = scaleSizeW(400)
+const SIDEBAR_WIDTH = 260
 
 export default () => {
   const drawer = useRef<DrawerLayoutFixedType>(null)
   const drawerLayoutPosition = useSettingValue('common.drawerLayoutPosition')
-  // const [width, setWidth] = useState(0)
+  const isWide = useWideLayout()
+  const theme = useTheme()
 
   useEffect(() => {
+    if (isWide) return
     const handleFixDrawer = (id: CommonState['navActiveId']) => {
       if (id == 'nav_love') drawer.current?.fixWidth()
     }
@@ -28,34 +34,36 @@ export default () => {
       }
     }
 
-    // setWidth(getWindowSise().width * 0.82)
-
     global.state_event.on('navActiveIdUpdated', handleFixDrawer)
     global.app_event.on('changeLoveListVisible', changeVisible)
-
-    // 就放旋转屏幕后的宽度没有更新的问题
-    // const changeEvent = onDimensionChange(({ window }) => {
-    //   setWidth(window.width * 0.82)
-    //   drawer.current?.setNativeProps({
-    //     width: window.width,
-    //   })
-    // })
 
     return () => {
       global.state_event.off('navActiveIdUpdated', handleFixDrawer)
       global.app_event.off('changeLoveListVisible', changeVisible)
-    // changeEvent.remove()
     }
-  }, [])
+  }, [isWide])
+
+  // Tablet / desktop: keep the playlist library permanently visible on the
+  // left instead of hiding it behind the "试听列表" header button.
+  if (isWide) {
+    return (
+      <View style={{ flex: 1, flexDirection: 'row', minHeight: 0 }}>
+        <View style={{ width: SIDEBAR_WIDTH, flexShrink: 0, borderRightWidth: 1, borderRightColor: theme['c-border-background'], overflow: 'hidden' }}>
+          <MyList pinned />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <MusicList />
+        </View>
+      </View>
+    )
+  }
 
   const navigationView = () => <MyList />
-  // console.log('render drawer content')
 
   return (
     <DrawerLayoutFixed
       ref={drawer}
       visibleNavNames={[COMPONENT_IDS.home]}
-      // drawerWidth={width}
       widthPercentage={0.82}
       widthPercentageMax={MAX_WIDTH}
       drawerPosition={drawerLayoutPosition}

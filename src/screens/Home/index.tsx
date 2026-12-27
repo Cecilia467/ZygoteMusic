@@ -9,11 +9,13 @@ import commonState from '@/store/common/state'
 import { useBackHandler } from '@/utils/hooks/useBackHandler'
 import Header from './Header'
 import BottomNav from './BottomNav'
+import SideNav from './SideNav'
 import HomePage from './HomePage'
 import { getParentPage } from './getParentPage'
 import GlobalAlert from '@/components/common/GlobalAlert'
 import { navigations } from '@/navigation'
 import settingState from '@/store/setting/state'
+import useWideLayout from '@/utils/hooks/useWideLayout'
 
 
 const handleBack = () => {
@@ -31,6 +33,7 @@ interface Props {
 
 export default ({ componentId }: Props) => {
   const activeId = useNavActiveId()
+  const isWide = useWideLayout()
   useBackHandler(handleBack)
 
   useEffect(() => {
@@ -46,12 +49,26 @@ export default ({ componentId }: Props) => {
   return (
     <>
       <PageContent componentId={componentId}>
-        <Header activeId={activeId} />
-        <View style={{ flex: 1, overflow: 'hidden' }}>
-          <HomePage activeId={activeId} />
-        </View>
+        {isWide ? (
+          <View style={{ flex: 1, flexDirection: 'row', minHeight: 0 }}>
+            <SideNav activeId={activeId} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Header activeId={activeId} />
+              <View style={{ flex: 1, overflow: 'hidden' }}>
+                <HomePage activeId={activeId} />
+              </View>
+            </View>
+          </View>
+        ) : (
+          <>
+            <Header activeId={activeId} />
+            <View style={{ flex: 1, overflow: 'hidden' }}>
+              <HomePage activeId={activeId} />
+            </View>
+          </>
+        )}
         <PlayerBar isHome />
-        <BottomNav activeId={activeId} />
+        {isWide ? null : <BottomNav activeId={activeId} />}
       </PageContent>
       <GlobalAlert />
     </>

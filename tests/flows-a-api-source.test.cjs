@@ -38,6 +38,7 @@ function loadTools(musicSdk, lx) {
     'react-native-background-timer': esmDefault({ setTimeout: () => 1, clearTimeout() {} }),
     './pixelRatio': { scaleSizeH: value => value, scaleSizeW: value => value, setSpText: value => value },
     './index': { toOldMusicInfo: info => info },
+    './layoutMode': { isHorizontalMode: (width, height) => width / height > 1.2, isWideLayout: () => false },
     './alert': { showAlert: async() => 'confirm' },
     'react-native-quick-md5': { stringMd5: value => value },
     '@/utils/windowSizeTools': { windowSizeTools: { getSize: () => ({ width: 400, height: 800 }) } },

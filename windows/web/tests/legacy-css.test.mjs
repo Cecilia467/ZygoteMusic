@@ -150,6 +150,16 @@ test('flex gap: gap is kept for modern engines and fallback margins are emitted'
   assert.match(block, /\.zygote-rnw-gap-col-reverse\.zygote-rnw-gap-col-reverse > \* \+ \* \{ margin-top: 0; margin-bottom: var\(--zygote-parent-gap\); \}/)
 })
 
+test('flex gap fallback also has a class-scoped copy for EdgeHTML 15 @supports quirks', () => {
+  // polyfills-legacy.ts adds `zygote-edgehtml` to <html> only in legacy mode.
+  // Modern Chromium never gets the class, so native flex gap cannot double up.
+  assert.match(distCss, /html\.zygote-edgehtml \.gap-2 > \* \+ \* \{ margin-top: \.5rem; \}/)
+  assert.match(distCss, /html\.zygote-edgehtml \.flex-row\.gap-2 > \* \+ \* \{ margin-top: 0; margin-left: \.5rem; \}/)
+  assert.match(distCss, /html\.zygote-edgehtml \.zygote-gap-row\.gap-2 > \* \+ \* \{ margin-top: 0; margin-left: \.5rem; \}/)
+  assert.match(distCss, /html\.zygote-edgehtml \.zygote-rnw-gap-row\.zygote-rnw-gap-row > \* \+ \* \{ margin-top: 0; margin-left: var\(--zygote-parent-gap\); \}/)
+  assert.match(distCss, /html\.zygote-edgehtml \.zygote-gap-line-start \{ margin-left: 0 !important; \}/)
+})
+
 test('color-mix tints become rgba fallbacks + runtime-derived variables', () => {
   // The base rule (`var(--c-font)`) stays as the fallback for engines without
   // the derived tint var; the converted color-mix override follows it.

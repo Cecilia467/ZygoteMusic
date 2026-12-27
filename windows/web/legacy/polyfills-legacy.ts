@@ -230,7 +230,33 @@ if (typeof (String.prototype as any).trimStart !== 'function') {
 // Legacy DOM compatibility layer: theme scope, derived tints, gap row tags.
 // ---------------------------------------------------------------------------
 
-const LEGACY_MODE = typeof w.CSSLayerBlockRule === 'undefined' || w.__ZYGOTE_FORCE_LEGACY__ === true
+const UWP_MOBILE_HOST = !!(w.__ZYGOTE_UWP__ && w.__ZYGOTE_UWP__.platform === 'uwp' && w.__ZYGOTE_UWP__.isMobile)
+const LEGACY_MODE = typeof w.CSSLayerBlockRule === 'undefined' || w.__ZYGOTE_FORCE_LEGACY__ === true || UWP_MOBILE_HOST
+w.__ZYGOTE_LEGACY_MODE__ = LEGACY_MODE
+
+// Real flex-gap feature test. CSS.supports('gap', ...) is true on EdgeHTML
+// because grid gap exists, while flex gap is ignored; measure a tiny flex row
+// instead. Chromium (even forced-legacy test mode) keeps native gap and must
+// NOT receive the class-based margin fallback, or gaps would double up.
+function supportsFlexGap(): boolean {
+  try {
+    if (!document.body) return false
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:absolute;left:-9999px;top:-9999px;visibility:hidden;display:flex;flex-direction:row;gap:4px;'
+    const first = document.createElement('div')
+    const second = document.createElement('div')
+    first.style.cssText = 'width:4px;height:1px;flex:0 0 auto;'
+    second.style.cssText = 'width:4px;height:1px;flex:0 0 auto;'
+    probe.appendChild(first)
+    probe.appendChild(second)
+    document.body.appendChild(probe)
+    const distance = second.getBoundingClientRect().left - first.getBoundingClientRect().left
+    document.body.removeChild(probe)
+    return distance >= 7.5
+  } catch (e) {
+    return false
+  }
+}
 
 // color-mix(in oklab, var(--c-x) N%, transparent) == var(--c-x) at N% alpha.
 // Keep in sync with TINT_DEFAULTS / TINT_PERCENTS in edgehtml-css.mjs.
@@ -538,6 +564,12 @@ function scheduleRefresh(): void {
 }
 
 function installLegacyDomShims(): void {
+  // The class-based gap fallbacks in style.css are a safety net for EdgeHTML 15
+  // (whose @supports gate may be unreliable). Add the class only when the
+  // engine genuinely ignores flex gap, so Chromium's native gap never doubles.
+  if (LEGACY_MODE && !supportsFlexGap()) {
+    try { document.documentElement.classList.add('zygote-edgehtml') } catch (e) {}
+  }
   refreshLegacyDom()
   if (typeof MutationObserver !== 'undefined' && document.documentElement) {
     try {

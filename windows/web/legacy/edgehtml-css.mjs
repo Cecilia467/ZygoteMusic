@@ -618,19 +618,19 @@ export function transformCssForEdgeHtml(css, options = {}) {
     gapClasses.push({ selector, token, value })
   }
   {
-    let block = '@supports not (color: color-mix(in lab, red, red)) {\n'
+    const fallbackRules = []
     // 1. Tailwind `.gap-N` utilities (className): RNW Views default to column.
     for (const g of gapClasses) {
-      block += `  ${g.selector} > * + * { margin-top: ${g.value}; }\n`
+      fallbackRules.push(`${g.selector} > * + * { margin-top: ${g.value}; }`)
     }
     for (const g of gapClasses) {
-      block += `  .flex-row${g.selector} > * + * { margin-top: 0; margin-left: ${g.value}; }\n`
+      fallbackRules.push(`.flex-row${g.selector} > * + * { margin-top: 0; margin-left: ${g.value}; }`)
     }
     for (const g of gapClasses) {
-      block += `  .zygote-gap-row${g.selector} > * + * { margin-top: 0; margin-left: ${g.value}; }\n`
+      fallbackRules.push(`.zygote-gap-row${g.selector} > * + * { margin-top: 0; margin-left: ${g.value}; }`)
     }
     for (const g of gapClasses) {
-      block += `  .zygote-gap-row-reverse${g.selector} > * + * { margin-top: 0; margin-left: 0; margin-right: ${g.value}; }\n`
+      fallbackRules.push(`.zygote-gap-row-reverse${g.selector} > * + * { margin-top: 0; margin-left: 0; margin-right: ${g.value}; }`)
     }
     // 2. RNW atomic `gap` / `row-gap` / `column-gap` from RN style props
     //    (`style={{ gap: 8 }}`, e.g. dialog footer button rows). The legacy RNW
@@ -639,17 +639,24 @@ export function transformCssForEdgeHtml(css, options = {}) {
     //    the classes below and sets --zygote-parent-gap on its children.
     //    Doubled class = specificity (0,2,0) so an explicit style gap wins over
     //    a `.gap-N` className fallback, matching RNW's unlayered atomic priority.
-    block += '  .zygote-rnw-gap-row.zygote-rnw-gap-row > * + * { margin-top: 0; margin-left: var(--zygote-parent-gap); }\n'
-    block += '  .zygote-rnw-gap-col.zygote-rnw-gap-col > * + * { margin-top: var(--zygote-parent-gap); }\n'
-    block += '  .zygote-rnw-gap-row-reverse.zygote-rnw-gap-row-reverse > * + * { margin-top: 0; margin-left: 0; margin-right: var(--zygote-parent-gap); }\n'
-    block += '  .zygote-rnw-gap-col-reverse.zygote-rnw-gap-col-reverse > * + * { margin-top: 0; margin-bottom: var(--zygote-parent-gap); }\n'
+    fallbackRules.push('.zygote-rnw-gap-row.zygote-rnw-gap-row > * + * { margin-top: 0; margin-left: var(--zygote-parent-gap); }')
+    fallbackRules.push('.zygote-rnw-gap-col.zygote-rnw-gap-col > * + * { margin-top: var(--zygote-parent-gap); }')
+    fallbackRules.push('.zygote-rnw-gap-row-reverse.zygote-rnw-gap-row-reverse > * + * { margin-top: 0; margin-left: 0; margin-right: var(--zygote-parent-gap); }')
+    fallbackRules.push('.zygote-rnw-gap-col-reverse.zygote-rnw-gap-col-reverse > * + * { margin-top: 0; margin-bottom: var(--zygote-parent-gap); }')
     // 3. Wrapped flex rows: the first item of every wrapped line must not keep
     //    the inter-item left margin. polyfills-legacy.ts tags those line starts
     //    (after layout) so the fallback margin does not indent rows 2..N.
-    block += '  .zygote-gap-line-start { margin-left: 0 !important; }\n'
-    block += '  .zygote-gap-line-start-reverse { margin-right: 0 !important; }\n'
-    block += '}\n'
+    fallbackRules.push('.zygote-gap-line-start { margin-left: 0 !important; }')
+    fallbackRules.push('.zygote-gap-line-start-reverse { margin-right: 0 !important; }')
+    const block = '@supports not (color: color-mix(in lab, red, red)) {\n' +
+      fallbackRules.map(rule => '  ' + rule).join('\n') + '\n}\n'
     out.push(postcss.parse(block))
+    // EdgeHTML 15 may not evaluate the @supports gate above reliably. Emit the
+    // same fallbacks scoped to the class that polyfills-legacy.ts adds only in
+    // legacy/EdgeHTML mode. Modern Chromium never gets the class, so native
+    // flex `gap` and these margins cannot double up there.
+    const scopedFallbacks = fallbackRules.map(rule => 'html.zygote-edgehtml ' + rule).join('\n') + '\n'
+    out.push(postcss.parse(scopedFallbacks))
   }
 
   // Serialize. postcss keeps a blank line between top-level nodes; collapse the

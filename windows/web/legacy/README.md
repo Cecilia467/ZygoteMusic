@@ -393,3 +393,16 @@ Screenshots: `windows/web/.artifacts/legacy/legacy-{modern,legacy,edgesim}-{lice
   `windows/web/shims`.
 * **Do not ship `windows/web/.artifacts/**`** (test screenshots, baseline
   snapshots, edge-sim stylesheet); only `dist/` is staged into the UWP package.
+
+### Windows 10 Mobile 1709 hardening (1.0.0.15 rebuild)
+
+* `edgehtml-css.mjs` now emits a second copy of the flex-gap fallback rules scoped to
+  `html.zygote-edgehtml`, in addition to the original `@supports not (color: color-mix(...))` gate.
+  This removes the dependency on EdgeHTML 15 evaluating the gate correctly.
+* `polyfills-legacy.ts` adds the `zygote-edgehtml` class only when a real flex-row measurement shows
+  that flex `gap` is ignored. (Do not use `CSS.supports('gap', ...)` alone: EdgeHTML reports true
+  because grid gap is supported.) Chromium's forced-legacy and edge-sim modes keep native gap /
+  parity without doubled margins.
+* UWP Mobile forces legacy mode and `__ZYGOTE_LEGACY_MODE__`; the RNW ordered stylesheet bridge
+  (`createOrderedCSSStyleSheet.ts`) therefore takes the unlayered branch even if a WebView exposes
+  `CSSLayerBlockRule` without usable `@layer` support.

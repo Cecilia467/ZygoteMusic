@@ -35,7 +35,10 @@
 import originalCreateOrderedCSSStyleSheet from 'react-native-web/dist/exports/StyleSheet/dom/createOrderedCSSStyleSheet.js'
 
 function hasCascadeLayers(): boolean {
-  return typeof (globalThis as any).CSSLayerBlockRule !== 'undefined'
+  const g = globalThis as any
+  if (g.__ZYGOTE_LEGACY_MODE__ === true) return false
+  if (g.__ZYGOTE_UWP__ && g.__ZYGOTE_UWP__.isMobile) return false
+  return typeof g.CSSLayerBlockRule !== 'undefined'
 }
 
 interface RnwGapInfo {

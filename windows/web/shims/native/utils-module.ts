@@ -5,6 +5,15 @@
 import { DeviceEventEmitter } from 'react-native'
 import { bridge } from '@web/bridge'
 
+const isUwpHost = (): boolean => {
+  try {
+    const host = (globalThis as any).__ZYGOTE_UWP__
+    return !!(host && host.platform === 'uwp')
+  } catch {
+    return false
+  }
+}
+
 const getPhysicalWindowSize = () => {
   const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1
   return {
@@ -63,6 +72,10 @@ const bindWindowResize = () => {
   if (windowResizeBound.value || typeof window === 'undefined') return
   windowResizeBound.value = true
   window.addEventListener('resize', () => {
+    // On UWP Mobile the DOM viewport/devicePixelRatio can disagree with the
+    // native window bounds. Use the native `window.resized` event instead
+    // (wired by shims/native/index.ts) so layout never sees the wrong size.
+    if (isUwpMobileHost()) return
     DeviceEventEmitter.emit('screen-size-changed', getPhysicalWindowSize())
   })
 }
@@ -327,6 +340,19 @@ export function installUtilsModule(NativeModules: Record<string, any>): void {
       }
     },
     async getWindowSize(): Promise<{ width: number, height: number }> {
+      if (bridge.available && isUwpHost()) {
+        try {
+          const info: any = await bridge.window.getInfo()
+          const width = Number(info && info.width) || 0
+          const height = Number(info && info.height) || 0
+          const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1
+          if (width > 0 && height > 0) {
+            // windowSizeTools divides by Dimensions.scale (devicePixelRatio), so
+            // return native DIPs in the same physical-pixel contract as Android.
+            return { width: Math.round(width * dpr), height: Math.round(height * dpr) }
+          }
+        } catch {}
+      }
       return getPhysicalWindowSize()
     },
     listenWindowSizeChanged() {

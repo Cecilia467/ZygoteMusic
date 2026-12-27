@@ -545,6 +545,16 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 
 ---
 
+## 28. Windows 10 Mobile 1709 布局错乱/逻辑丢失修复
+
+- **强制手机紧凑布局**：`useWideLayout` 检测 `__ZYGOTE_UWP__.platform === 'uwp' && isMobile` 时直接返回 `false`；即使 EdgeHTML WebView 上报 720×1280 之类的物理像素视口，手机也不会误用平板/桌面侧边导航与固定侧栏。
+- **原生窗口尺寸为准**：`UtilsModule.getWindowSize` 在 UWP 主机上改用桥 `window.getInfo` 的原生 `Window.Current.Bounds`（DIPs），再按既有物理像素契约返回；UWP Mobile 跳过 `SizeView` 的 DOM onLayout 覆盖与 DOM `resize`，改由原生 `window.resized` → `screen-size-changed` 更新；`windowSizeTools` 监听并换算回 DIPs。避免 EdgeHTML 15 的 `innerWidth`/`devicePixelRatio` 不一致导致字号、布局缩放失真。
+- **EdgeHTML 15 flex gap 兜底**：`edgehtml-css.mjs` 额外输出 `html.zygote-edgehtml` 作用域的 gap 边距规则，不再只依赖 `@supports not (color-mix)` 门控；`polyfills-legacy.ts` 通过真实 flex 行测量判断引擎是否支持 flex gap，仅在确实不支持时添加类，防止 Chromium 原生 gap 与兜底边距叠加；UWP Mobile 强制 legacy 模式，RNW 样式表桥强制 unlayered 分支。
+- **验证**：`legacy-browser` 61/61、`legacy-css` 19/19、根测试 **261/261**、Windows web **315/315**、E2E 89/89、`tsc`/`lint`/`web:typecheck` 通过；UWP Release x64 松散启动正常；Windows 10 Mobile 15063 模拟器已启动并成功部署 x86 包与框架依赖，但模拟器前端配置网络需要管理员权限，未能完成手机界面自动化截图/点开应用验证；真机布局仍需验收。最终 Release zip **78,902,076 字节**、SHA-256 `c2d2bb28d7b3b80ead7fff37bb567e68cc149bbd20dfa59da493f3e1bfe4206d`；Debug zip **19,685,970 字节**、SHA-256 `2b4e80d9c6f3eea09caf93b4038752df01938be832e817cd7fce3bbe4af0d3d3`。
+- **回归**：`npm run pack` 通过；Android APK 已重建（universal 79,649,748 字节，SHA-256 `03dd6858…5e36`）。构建进程均已结束。
+
+---
+
 ## 27. 1.0.0.15：“安装了打不开/没有反应”排查修复（仅证书步骤提权 + 启动日志）
 
 - **安装账户修复**：旧版 `install.cmd` 整个流程都在 UAC 提权进程中运行；若 UAC 使用另一个管理员账号，应用只装到管理员账户，当前用户点击无反应。现在 `install.ps1` 新增内部 `-TrustCertificateOnly`：提权子进程只信任证书，父进程回到当前用户上下文安装框架依赖和应用；`install.cmd` 默认追加 `-Launch`，安装成功后自动启动应用。已是管理员时直接安装。

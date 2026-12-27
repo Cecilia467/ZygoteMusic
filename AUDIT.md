@@ -539,3 +539,21 @@
 - 重新生成并解压验证最终 zip：`ZygoteMusic_1.0.0.15_Release.zip` **78,904,541 字节**，SHA-256 `d9a063368df283906773b496166825fa5c9a8ed595967c44ef167010d840cd8c`（10 项内部校验全部通过）；`ZygoteMusic_1.0.0.15_Debug_x64.zip` **19,686,185 字节**，SHA-256 `7262720a260026de80c3bb4e1225862f953fae37b141ae2350f650bf1b90b2e6`（3 项全部通过）。两个 zip 内 `install.ps1`/`install.cmd` 与仓库源文件哈希一致。
 - 最终包 SHA-256：x64 Release 9,343,629 字节 `510f918c…40b2`；x86 Release 9,176,973 字节 `c5a5b57b…34de`；ARM Release 8,873,732 字节 `7c0434d2…af9c`；appxbundle 27,397,766 字节 `b76e9b3d…506c`；x64 Debug 9,364,536 字节 `0414dc67…0e3a`。
 - 回归：`npx tsc --noEmit`、`npm run lint`、根测试 **258/258**、`npm run pack` 通过；Android APK 未变。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束。
+
+---
+
+## 二十、Windows 10 Mobile 1709 布局错乱/逻辑丢失排查修复
+
+### 根因与修复
+
+- **手机被误判为宽屏/平板布局**：`useWideLayout` 只依据窗口宽高；若 Windows 10 Mobile 的 EdgeHTML WebView 上报物理像素视口（如 720×1280），会被判为竖屏平板，显示侧边导航/固定侧栏，底部 Tab 与抽屉逻辑缺失。现在 `useWideLayout` 检测 `__ZYGOTE_UWP__.platform === 'uwp' && isMobile`，手机一律使用紧凑布局；平板/桌面不受影响。
+- **WebView 窗口尺寸/DPR 与原生不一致**：旧 `UtilsModule.getWindowSize` 使用 `window.innerWidth * devicePixelRatio`，再除以 RNW `Dimensions.scale`；EdgeHTML 15 上两者可能不一致，导致 `setSpText`/`scaleSizeW/H` 计算的字体与布局比例失真。现在 UWP 主机优先通过桥 `window.getInfo` 读取 `Window.Current.Bounds`（DIPs），按 `devicePixelRatio` 换算成既有“物理像素”契约，再由 `windowSizeTools` 除回 DIPs；UWP Mobile 跳过 `SizeView` 的 DOM onLayout 覆盖和 DOM `resize` 事件，改用原生 `window.resized` 更新尺寸。`windowSizeTools` 在 UWP Mobile 监听 `screen-size-changed` 并除以 `Dimensions.scale`。
+- **EdgeHTML 15 flex gap 兜底依赖 `@supports` 门控**：`@supports not (color: color-mix(...))` 在 EdgeHTML 15 上是否稳定无法在本机验证；若门控误判，所有 flex gap 边距缺失，按钮/列表/弹窗间距错乱。现在 `edgehtml-css.mjs` 在保留原 `@supports` 规则的同时，额外输出 `html.zygote-edgehtml ...` 作用域的同一套 gap 规则；`polyfills-legacy.ts` 在 legacy 模式下用真实 flex 行测量做特性检测（不是仅看 `CSS.supports('gap')`，EdgeHTML 因 grid gap 会误报 true），仅当引擎确实忽略 flex gap 时给 `<html>` 加 `zygote-edgehtml`，避免 Chromium 原生 gap 与兜底边距叠加。UWP Mobile 强制 `LEGACY_MODE` 并设置 `__ZYGOTE_LEGACY_MODE__`，RNW 样式表桥 `hasCascadeLayers()` 也强制走 unlayered 分支，避免 `CSSLayerBlockRule` 存在但 `@layer` 不可用时的错乱。
+
+### 验证
+
+- `npm run web:build` 成功；`legacy-browser.mjs` **61/61**（modern/legacy/edgesim parity diffs 0）；`legacy-css.test.mjs` **19/19**（新增 class-scoped fallback 断言）；根测试 **261/261**（新增 `tests/uwp-mobile-layout.test.cjs` 3 项）；Windows web **315/315**；E2E **89/89**；`tsc`/`lint`/`web:typecheck` 通过。
+- UWP Debug/Release 重建成功；Release x64 松散注册启动响应正常，`zygote-startup.log` 记录 `OnLaunched`→`frame ready`→`MainPage loaded`→`NavigationCompleted success`。
+- 本机找到 Windows 10 Mobile 10.0.15063 模拟器镜像并用 XDE 启动；`WinAppDeployCmd` 成功向模拟器（x86 镜像）安装 `ZygoteMusic_1.0.0.15_x86_Release.appx` 及 `Dependencies/x86` 的 VCLibs/CoreRuntime，`WinAppDeployCmd list` 可见应用与两个框架包。模拟器前端二次启动需要管理员权限配置 Hyper-V 网络（非管理员会话无法完成），因此未能继续用 XDE 自动化点开应用/截图验证 EdgeHTML 15 手机界面；真机/模拟器实际布局仍需在可交互环境验收。
+- 最终包（重建后）：`ZygoteMusic_1.0.0.15_Release.zip` **78,902,076 字节**，SHA-256 `c2d2bb28d7b3b80ead7fff37bb567e68cc149bbd20dfa59da493f3e1bfe4206d`；`ZygoteMusic_1.0.0.15_Debug_x64.zip` **19,685,970 字节**，SHA-256 `2b4e80d9c6f3eea09caf93b4038752df01938be832e817cd7fce3bbe4af0d3d3`；两个 zip 内部校验和全部通过。ARM appx 内已确认包含 `html.zygote-edgehtml` gap 规则。最终 ARM Release 8,873,406 字节 `42625b06…231e`，x64 Release 9,343,299 字节 `b2820b6f…6e55`，x86 Release 9,176,642 字节 `99118669…c317`，appxbundle 27,396,774 字节 `f12cfcfd…6ccc`，x64 Debug 9,364,204 字节 `1418bbd9…c093`。
+- 回归：`npm run pack` 通过；Android APK 已随本次布局修复重建（universal 79,649,748 字节，SHA-256 `03dd6858…5e36`）。构建进程均已结束。

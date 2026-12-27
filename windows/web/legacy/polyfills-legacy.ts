@@ -1,3 +1,5 @@
+import { computeWrapLineStarts } from './wrap-lines.mjs'
+
 // EdgeHTML 15/18 runtime compatibility shims for the Zygote web bundle.
 //
 // Imported from windows/web/main.tsx immediately after `./polyfills` and
@@ -431,6 +433,9 @@ function refreshGapWrapLines(): void {
   for (let i = 0; i < containers.length; i++) {
     const el = containers[i]
     let dir = ''
+    let contentWidth = 0
+    let paddingLeft = 0
+    let paddingRight = 0
     try {
       const cls = el.className
       if (typeof cls !== 'string') continue
@@ -442,24 +447,54 @@ function refreshGapWrapLines(): void {
       const cs = getComputedStyle(el)
       if ((cs.display || '').indexOf('flex') < 0) continue
       dir = cs.flexDirection || ''
+      paddingLeft = parseFloat(cs.paddingLeft) || 0
+      paddingRight = parseFloat(cs.paddingRight) || 0
+      contentWidth = el.clientWidth - paddingLeft - paddingRight
     } catch (e) { continue }
     const isReverse = dir === 'row-reverse'
     if (dir !== 'row' && !isReverse) continue
     const activeClass = isReverse ? 'zygote-gap-line-start-reverse' : 'zygote-gap-line-start'
     const inactiveClass = isReverse ? 'zygote-gap-line-start' : 'zygote-gap-line-start-reverse'
     const kids = el.children || []
-    let prevTop = NaN
+    if (!kids.length || !(contentWidth > 0)) continue
+    // Determine the fallback gap from a child that is not currently a line
+    // start (line-start children have their margin cleared). The gap is a
+    // constant of the container, so measuring it once is enough.
+    let gap = 0
+    for (let j = 1; j < kids.length; j++) {
+      const kid = kids[j]
+      if (!kid || kid.nodeType !== 1) continue
+      try {
+        if (kid.classList.contains(activeClass)) continue
+        const kcs = getComputedStyle(kid)
+        const margin = parseFloat(isReverse ? kcs.marginRight : kcs.marginLeft) || 0
+        if (margin > 0) { gap = margin; break }
+      } catch (e) {}
+    }
+    // Compute the final wrapped layout deterministically from item widths and
+    // gap instead of re-reading the layout we are about to change. Removing the
+    // margin from a line-start item can make it fit on the previous line; a
+    // position-based pass then un-tags it, it wraps again, and the two states
+    // alternate forever (the hot-search keywords visibly flicker).
+    const widths: number[] = []
+    for (let j = 0; j < kids.length; j++) {
+      const kid = kids[j]
+      if (!kid || kid.nodeType !== 1) { widths.push(0); continue }
+      try {
+        const kr = kid.getBoundingClientRect()
+        widths.push(kr.width > 0 && kr.height > 0 ? kr.width : 0)
+      } catch (e) { widths.push(0) }
+    }
+    const starts = computeWrapLineStarts(widths, gap, contentWidth)
     for (let j = 0; j < kids.length; j++) {
       const kid = kids[j]
       if (!kid || kid.nodeType !== 1) continue
-      const kr = kid.getBoundingClientRect()
-      if (kr.width <= 0 || kr.height <= 0) {
+      if (!(widths[j] > 0)) {
         try { if (kid.classList.contains(activeClass)) kid.classList.remove(activeClass) } catch (e) {}
+        try { if (kid.classList.contains(inactiveClass)) kid.classList.remove(inactiveClass) } catch (e) {}
         continue
       }
-      // First child overall already has no margin; every later child whose top
-      // differs from the previous child starts a new visual line.
-      const isLineStart = j > 0 && Number.isFinite(prevTop) && Math.abs(kr.top - prevTop) > 1.5
+      const isLineStart = !!starts[j]
       try {
         if (isLineStart) {
           if (!kid.classList.contains(activeClass)) kid.classList.add(activeClass)
@@ -469,7 +504,6 @@ function refreshGapWrapLines(): void {
           if (kid.classList.contains(inactiveClass)) kid.classList.remove(inactiveClass)
         }
       } catch (e) {}
-      prevTop = kr.top
     }
   }
 }

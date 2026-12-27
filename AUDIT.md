@@ -432,3 +432,32 @@
 - 真实 Edge 浏览器（`--disable-web-security` 模拟 UWP 桥接绕过 CORS）：歌单页显示 30 个网易云歌单；真实鼠标点击进入详情显示 24 首歌曲；控制台 0 错误。
 - 根测试 **255/255**（新增 5 项）；Windows web 测试 314/314；E2E 89/89；`tsc`/`lint`/`web:typecheck` 通过。
 - UWP 1.0.0.15 Release 全架构 + Debug x64、Android Release APK 重新打包（见 `windows/package/README.md`）。
+
+---
+
+## 十六、1.0.0.15：版本号同步、UWP 证书安装与旧构建清理
+
+### 版本同步
+
+- 统一规则：版本名 **1.0.0**、版本号 **15**；UWP 四段包版本为 **1.0.0.15**（`版本名.版本号`）。
+- `package.json`：`versionName` `202612` → `1.0.0`，`versionCode` `1` → `15`（`version` 保持 semver `1.0.0`）。
+- Android 通过 `android/app/build.gradle` 读取 `package.json`，APK 实际清单为 `versionName=1.0.0`、`versionCode=15`（aapt2 验证）。
+- iOS：`MARKETING_VERSION` `202612.0.0` → `1.0.0`，`CURRENT_PROJECT_VERSION` `1.0.0` → `15`（Debug/Release 两处）；测试 target `Info.plist` 同步为 `1.0.0` / `15`。
+- UWP：`Package.appxmanifest`、`AssemblyInfo.cs` 保持 `1.0.0.15`。
+- `scripts/generate-about-metadata.js` 重新生成 `src/config/about.generated.json`（gitignored）：`packageVersion=1.0.0`、`appVersion=1.0.0`、`appVersionCode=15`；关于页 Android/iOS 显示 `1.0.0 (15)`，UWP 由壳的 `app.info` 显示 `1.0.0.15`。
+- 新增 `tests/version-sync.test.cjs` 3 项，校验 package.json、Android Gradle 读取、iOS 工程/测试 plist、UWP 清单/程序集版本以及 About 元数据一致，并防止 `versionCode * 1000 + abi` 溢出。
+
+### UWP 证书问题（0x800B010A / 0x800B0109）
+
+- 原因：包使用自签名开发证书 `CN=Zygote Music Dev`（thumbprint `515C0CC2F68E5517FAA1E295D3C5D76E1DD82F67`），构建机只把它放进 `CurrentUser\TrustedPeople`。AppX 部署服务只检查 **Local Machine** 存储，且自签名证书必须作为受信任根；实测仅导入 `CurrentUser\Root` 后 `Get-AuthenticodeSignature` 为 `Valid`，但 `Add-AppxPackage -Path` 仍报 `0x800B0109`（根证书不受信任）。
+- 新增 `windows/scripts/uwp/install.ps1` 与 `install.cmd`：默认模式通过 UAC 提权，把随包 `.cer` 导入 `LocalMachine\Root` 与 `LocalMachine\TrustedPeople`，校验证书指纹与包签名一致且签名状态为 `Valid`，再安装最新签名包；同版本先 `-PreserveApplicationData` 替换，旧版本原地升级。`-Loose` 模式走开发者模式松散注册，不需要管理员/证书；支持 `-Package`、`-Certificate`、`-LooseManifest`、`-Launch`、`-NoElevate`。
+- `build.ps1` 构建后自动把 `install.ps1`、`install.cmd` 与 `ZygoteUwp_TemporaryKey.cer` 复制到 `windows/package/`；`windows/package/README.md`、`windows/README.md`、`windows/ZygoteUwp/README.md`、根 `README.md` 补充安装步骤、错误原因与版本约定。
+- 实测：`install.ps1 -Loose` 注册成功并保留 LocalState 中 13 个 kv 文件；Release x64 启动响应正常；`-NoElevate` 与缺失 manifest 的错误分支返回码正确；重新构建后的全部 appx/appxbundle `Get-AuthenticodeSignature` 为 `Valid`。管理员提权 + `Add-AppxPackage -Path` 路径在本会话无管理员权限、无法确认 UAC，未做端到端实测；脚本逻辑已按上述实测结果编写。
+
+### 清理与构建
+
+- `windows/package/` 删除 1.0.0.9～1.0.0.14 共 30 个旧包，只保留 1.0.0.15 的 x64/x86/ARM Release、appxbundle、x64 Debug，以及 `install.ps1`、`install.cmd`、`ZygoteUwp_TemporaryKey.cer`、README 与重新生成的 `SHA256SUMS.txt`（5 行）。
+- `windows/ZygoteUwp/AppPackages/` 删除 1.0.0.0～1.0.0.14 的旧版本目录，只保留 1.0.0.15 的 ARM/x64/x86 Release 与 x64 Debug 输出；`bin`/`obj` 未发现旧版本文件；删除 `%TEMP%\zygote-bundle-final` 临时打包目录（约 47.5 MB）。
+- 重新构建：`npm run web:build`、`npm run pack`（Android `zygote-v1.0.0-universal.apk` 79,648,436 字节，SHA-256 `543ec827b0aaca479cc88a6c7bcda9fc6b0aeb2e6ab20a36c651abcd3d2cbff9`；arm64 28,346,402 字节，SHA-256 `c97c0898872e0b8aaf5452ccd3710501fe0f81478f327c015f8ed4fc7dc17a12`）、`npm run uwp:build`、`npm run uwp:build:debug`。
+- 最终 UWP 产物（SHA-256 见 `windows/package/SHA256SUMS.txt`）：x64 Release 9,343,325 字节 `e4c5d328…dcad`；x86 Release 9,176,657 字节 `4b4564ee…6735`；ARM Release 8,873,405 字节 `9f0d6706…271a`；appxbundle 27,396,814 字节 `2d0ab1e6…4c12`；x64 Debug 9,364,374 字节 `4387e74a…a70a`。
+- 验证：`npx tsc --noEmit`、`npm run lint`、`npm run web:typecheck` 通过；根测试 **258/258**（新增版本同步 3 项）、Windows web 测试 **314/314**、`legacy-browser.mjs` **61/61**、E2E **89/89** 全部通过。Gradle/MSBuild/VBCSCompiler/ZygoteUwp 进程均已结束，本机用户 LocalState 保留 13 个 kv 文件。

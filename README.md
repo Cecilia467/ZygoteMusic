@@ -63,6 +63,16 @@ npm run dev        # 安装并运行到已连接设备
 
 > 从分包切到 universal 包安装时，因两者 versionCode 不同需先卸载旧包。
 
+### 版本号同步
+
+所有端共用同一套版本（`tests/version-sync.test.cjs` 会校验一致性）：
+
+- **版本名**：`1.0.0`，对应 `package.json` 的 `versionName`、Android `versionName`、iOS `MARKETING_VERSION`。
+- **版本号**：`15`，对应 `package.json` 的 `versionCode`、Android `versionCode`、iOS `CURRENT_PROJECT_VERSION`。
+- **UWP 四段版本**：`1.0.0.15`（`版本名.版本号`），对应 `Package.appxmanifest` 的 `Identity Version` 与 `AssemblyInfo.cs` 的 `AssemblyVersion`/`AssemblyFileVersion`。
+
+`package.json` 的 `versionName`/`versionCode` 同时驱动 Android 构建与关于页元数据（`scripts/generate-about-metadata.js` 生成 `src/config/about.generated.json`）。发布新版本时请同时更新以上位置。
+
 ## 技术栈
 
 | 层 | 选型 |
@@ -88,7 +98,7 @@ npm run uwp:build:debug # 构建 x64 Debug UWP 包
 npm run uwp:run         # 注册并启动本机 UWP 应用（开发模式）
 ```
 
-产物位于 `windows/package/`（`.appx` / `.appxbundle`）。
+产物位于 `windows/package/`（`.appx` / `.appxbundle`），同目录还会附带签名证书 `ZygoteUwp_TemporaryKey.cer` 以及安装脚本 `install.cmd` / `install.ps1`。在另一台电脑上双击 `install.cmd`，接受管理员 UAC 提示后即可信任开发证书并安装，详见 [windows/README.md](./windows/README.md)。
 
 ## 说明
 

@@ -62,7 +62,7 @@ windows/
 - Windows 10/11 x64 开发机
 - Visual Studio 2017（含 C# UWP 工作负载）或等效 MSBuild；Windows SDK **10.0.15063.0**（XAML 编译器与 UWP 参考）+ 10.0.19041.0（构建工具）
 - 本机 Edge（`msedge.exe`，用于 `web:e2e` / 浏览器测试）
-- 打包签名会在 `windows/scripts/uwp/.signing/` 生成本地自签名证书；不需要管理员权限
+- 打包签名会在 `windows/scripts/uwp/.signing/` 生成本地自签名证书；构建本身不需要管理员权限，但**在任意电脑上安装已签名包**需要管理员权限把证书加入“本地计算机”的受信任存储（见下文“安装 / 运行”）
 - 本机未安装 .NET Native 工具链，因此 Release 也以 IL 方式构建（`UseDotNetNativeToolchain=false`）；如需上架商店，请安装对应工具链后打开
 
 ### 安装依赖
@@ -98,7 +98,8 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
 1. 把 `windows/web/dist` 暂存到 `windows/ZygoteUwp/Assets/www`（缺失时可用 `-UsePlaceholder` 使用桥接自检页）；
 2. 注入 `zygote-uwp-host.js`（宿主标记 + 兼容脚本）；
 3. 调用 VS2017 MSBuild 编译（`TargetPlatformVersion=10.0.15063.0`，`TargetPlatformMinVersion=10.0.15063.0`）；
-4. 用本地自签名证书签名并打包到 `windows/package/`；三架构齐全时生成 `.appxbundle`。
+4. 用本地自签名证书签名并打包到 `windows/package/`；三架构齐全时生成 `.appxbundle`；
+5. 把 `install.ps1`、`install.cmd` 与公钥证书 `ZygoteUwp_TemporaryKey.cer` 复制到 `windows/package/`，让产物目录可直接拷到别的电脑安装。
 
 ### 安装 / 运行
 
@@ -111,9 +112,34 @@ powershell -ExecutionPolicy Bypass -File windows/scripts/uwp/build.ps1 -Configur
 
   该脚本用 `Add-AppxPackage -Register` 注册 `bin\<arch>\<config>\AppxManifest.xml` 的松散布局，通过 `shell:AppsFolder` 启动。**Release 不写任何诊断日志文件**；Debug 构建才会把 `shell:`、`bridge:` RPC 与页面探针写入 `%LOCALAPPDATA%\Packages\ZygoteMusic.UWP_*\LocalState\zygote.log`（`run.ps1` 仅在存在该文件时打印其尾部）。Release 启动时会清理旧版/Debug 留下的 `zygote.log`、`zygote.prev.log`、`zygote-crash.log`。
 
-- **安装签名包**：把 `windows/scripts/uwp/.signing/ZygoteUwp_TemporaryKey.cer` 导入「受信任的根证书颁发机构 / 受信任的人」，再 `Add-AppxPackage windows\package\ZygoteMusic_*.appx`。自签名证书需要用户确认信任；本机自动化环境无法完成该交互提示，因此自动化验证使用松散注册。
+- **安装签名包（推荐）**：`windows/package/` 同时提供 `install.cmd`、`install.ps1`、`ZygoteUwp_TemporaryKey.cer`。双击 `install.cmd`，在 UAC 提示中选“是”。脚本会：
+  1. 把 `.cer` 加入本机 `LocalMachine\Root`（受信任的根证书颁发机构）与 `LocalMachine\TrustedPeople`（受信任的人）；
+  2. 校验 `.cer` 指纹与包签名一致、且包签名已受信任；
+  3. 默认安装最新的 `*_Release.appxbundle`（找不到时用 `*_x64_Release.appx`；也可用 `-Package` 指定）；
+  4. 同版本会先以 `-PreserveApplicationData` 替换，旧版本则原地升级并保留用户数据。
 
-- **真机（Windows 10 Mobile 1703）**：在手机开启开发者模式，将 ARM 包与证书拷贝到手机后使用 `Add-AppxPackage` 或设备门户安装；需要先信任证书。若使用应用商店/企业分发，请替换为正式证书并更新清单身份。
+  也可手动以管理员身份执行：
+
+  ```powershell
+  Import-Certificate -FilePath .\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\Root
+  Import-Certificate -FilePath .\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+  Add-AppxPackage -Path .\ZygoteMusic_1.0.0.15_Release.appxbundle
+  ```
+
+  或双击 `.cer` → 安装证书 → 选择“本地计算机” → 将所有的证书都放入下列存储 → “受信任的根证书颁发机构” → 完成；为稳妥起见可在“受信任的人”中再导入一次。
+
+- **提示 `0x800B010A` / `0x800B0109`（无法验证发布者证书 / 根证书不受信任）**：原因是自签名证书的根不在本机“本地计算机”的受信任存储中。开发机的构建脚本只把证书放进了 `CurrentUser\TrustedPeople`，它只够本机构建/松散注册使用，不足以让 AppX 部署服务信任签名（实测只导入当前用户存储仍报 `0x800B0109`）。按上一条用管理员权限把随包 `.cer` 导入 `LocalMachine\Root` 与 `LocalMachine\TrustedPeople`，或直接运行 `install.cmd` 即可。没有管理员权限时，使用下面的开发者模式松散注册。
+
+- **开发者模式松散注册（不需要证书信任和管理员权限）**：先在“设置 → 更新和安全 → 开发者选项”开启“开发人员模式”，并已构建 `windows/ZygoteUwp/bin/x64/Release/AppxManifest.xml`（或 Debug）：
+
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File windows\scripts\uwp\install.ps1 -Loose
+  # 也可指定：-LooseManifest windows\ZygoteUwp\bin\x64\Release\AppxManifest.xml
+  ```
+
+  或直接运行 `npm run uwp:run`。
+
+- **真机（Windows 10 Mobile 1703）**：在手机开启开发者模式，将 ARM 包与证书拷贝到手机后使用 `Add-AppxPackage` 或设备门户安装；需要先在手机上信任证书（手机端无桌面 PowerShell 时，用文件资源管理器/邮件打开 `.cer` 手动安装）。若使用应用商店/企业分发，请替换为正式证书并更新清单身份。
 
 ---
 
@@ -467,3 +493,12 @@ Windows 10 Mobile 1703 的 WebView 是 EdgeHTML 15（15063）；桌面 Windows 1
 - **根因**：网易云 `weapi/playlist/list`、`catalogue`、`hottags`、`weapi/v3/song/detail` 及 `linuxapi` 转发当前返回 HTTP 200 空响应体，歌单列表/标签/详情和歌曲详情全部拿不到数据，重试后显示“加载失败”。
 - **修复**：`wy/songList.js` 切换到公开 `GET /api/playlist/list`、`/api/playlist/catalogue`、`/api/playlist/hottags`、`/api/v6/playlist/detail`；`wy/musicDetail.js` 与 `wy/musicInfo.js` 改用 `POST /api/v3/song/detail`；`wy/leaderboard.js` 改用 `/api/toplist` 与 `/api/v6/playlist/detail`。歌单详情在 `trackIds` 多于 `privileges` 时继续用 `musicDetailApi` 批量补全曲目。新增 `tests/wy-songlist-api.test.cjs` 5 项。
 - **验证**：真实模块链路标签 5 组 + 热门 10、列表 30 条（total 676）、详情 24 首；真实浏览器歌单页 30 条并可点击进入详情 24 首、0 控制台错误；根测试 255/255、Windows web 314/314、E2E 89/89、tsc/lint/web:typecheck 通过。
+
+---
+
+## 24. 1.0.0.15：版本同步、UWP 证书安装脚本与旧构建清理
+
+- **版本统一**：版本名 `1.0.0`、版本号 `15`，UWP 四段版本 `1.0.0.15`。`package.json` 的 `versionName`/`versionCode`、Android、iOS `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION`（含测试 target）、UWP 清单/程序集版本、关于页生成元数据全部对齐；新增 `tests/version-sync.test.cjs` 3 项防回归。Android APK 现输出 `zygote-v1.0.0-universal.apk`，实测清单 `versionName=1.0.0`、`versionCode=15`。
+- **证书安装**：新增 `windows/scripts/uwp/install.ps1` 与 `install.cmd`，随包提供 `ZygoteUwp_TemporaryKey.cer`。双击 `install.cmd` 后接受 UAC，脚本将证书导入 `LocalMachine\Root` 与 `LocalMachine\TrustedPeople`、校验包签名并安装最新签名包；同版本先保留应用数据再替换，旧版本原地升级。`0x800B010A`/`0x800B0109` 的根因、手动导入步骤及无管理员权限时的开发者模式松散注册方案已写入根 README、本文件、`ZygoteUwp/README.md` 与 `windows/package/README.md`。
+- **旧构建清理**：`windows/package/` 只保留 1.0.0.15 最新五个包，删除 1.0.0.9～1.0.0.14 的 30 个旧包；`windows/ZygoteUwp/AppPackages/` 只保留 1.0.0.15 的四个输出目录；清理旧临时打包目录。`SHA256SUMS.txt` 重新生成，仅含最新 5 个包。
+- **验证**：`install.ps1 -Loose` 在本机注册成功并保留 13 个 kv 文件，Release x64 启动响应正常；重新构建后的 appx/appxbundle 的 `Get-AuthenticodeSignature` 均为 `Valid`。根测试 **258/258**、Windows web 测试 **314/314**、`legacy-browser.mjs` **61/61**、E2E **89/89**、`tsc`/`lint`/`web:typecheck` 全部通过。管理员提权后的 `Add-AppxPackage -Path` 流程因本会话无管理员权限且无法确认 UAC，未做端到端实测。

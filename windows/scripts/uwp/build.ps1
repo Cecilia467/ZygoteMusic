@@ -374,6 +374,18 @@ if ($checksumLines.Count -gt 0) {
     [System.IO.File]::WriteAllLines((Join-Path $packageDir 'SHA256SUMS.txt'), $checksumLines, (New-Object System.Text.UTF8Encoding($false)))
 }
 
+# Keep the package folder self-contained: ship the public signing certificate and the
+# install helper next to the artifacts so another PC can trust and sideload the app.
+foreach ($helper in @('install.ps1', 'install.cmd')) {
+    $helperSource = Join-Path $scriptDir $helper
+    if (Test-Path -LiteralPath $helperSource) {
+        Copy-Item -LiteralPath $helperSource -Destination (Join-Path $packageDir $helper) -Force
+    }
+}
+if (-not $NoSign -and (Test-Path -LiteralPath $cerPath)) {
+    Copy-Item -LiteralPath $cerPath -Destination (Join-Path $packageDir 'ZygoteUwp_TemporaryKey.cer') -Force
+}
+
 Write-Step "Build summary"
 Write-Host "  configuration: $Configuration"
 Write-Host "  web bundle:    $(if ($UsePlaceholder -or -not (Test-Path $distIndex)) { 'placeholder self-test page' } else { 'windows\web\dist' })"

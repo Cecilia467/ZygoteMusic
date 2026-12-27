@@ -61,9 +61,11 @@ Prerequisites (all present on this machine):
   The SDK is found through `HKLM\SOFTWARE\Microsoft\Windows Kits\Installed Roots\KitsRoot10` (`D:\Windows Kits\10\`).
 - Internet access **once** for the first NuGet restore (`Microsoft.NETCore.UniversalWindowsPlatform 6.2.14`; already in
   `%USERPROFILE%\.nuget\packages` on this machine). No other packages are needed.
-- No administrator rights are required: the dev signing certificate is created in `Cert:\CurrentUser\My`,
+- No administrator rights are required to build: the dev signing certificate is created in `Cert:\CurrentUser\My`,
   exported passwordless to `windows\scripts\uwp\.signing\ZygoteUwp_TemporaryKey.pfx` and its public part trusted in
-  `Cert:\CurrentUser\TrustedPeople`.
+  `Cert:\CurrentUser\TrustedPeople` (enough for building and loose registration only). Installing the signed package on
+  any PC needs the certificate in the Local Machine stores, which requires administrator rights once; use
+  `windows\package\install.cmd`.
 
 ```powershell
 # Full release build: stages windows\web\dist, builds x64 + x86 + ARM, signs, bundles, checksums
@@ -137,21 +139,32 @@ Under the hood: `Add-AppxPackage -Register windows\ZygoteUwp\bin\x64\Debug\AppxM
 
 The packages are signed with the self-signed dev certificate `CN=Zygote Music Dev`
 (thumbprint `515C0CC2F68E5517FAA1E295D3C5D76E1DD82F67`, `windows\scripts\uwp\.signing\ZygoteUwp_TemporaryKey.cer`).
-Windows only installs a package whose signing root it trusts:
+Windows only installs a package whose signing root it trusts in the **Local Machine** stores:
 
-- **This machine / current non-admin session:** `Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.9_x64_Debug.appx`
-  fails with `0x800B0109` ("root certificate … not trusted"), because trusting a self-signed root in
-  `CurrentUser\Root` needs an interactive consent prompt or admin rights, and `CurrentUser\TrustedPeople` alone was
-  not sufficient for `Add-AppxPackage` on this Windows 10 19045 build. This is a signing-trust limitation, not a
-  package problem. Use loose registration (`run.ps1`), or as administrator run once:
+- **Recommended: `windows\package\install.cmd`** (or `powershell -ExecutionPolicy Bypass -File windows\package\install.ps1`).
+  It requests elevation (UAC), imports `ZygoteUwp_TemporaryKey.cer` into `LocalMachine\Root` and
+  `LocalMachine\TrustedPeople`, checks the certificate thumbprint against the package signature, verifies the
+  signature is `Valid`, and installs the newest signed package with `Add-AppxPackage`. An older installed version is
+  upgraded in place; the same version is first removed with `-PreserveApplicationData` so the signed package replaces a
+  loose-layout registration without losing settings. Use `-Package` to pick a specific `.appx`, or `-Launch` to start
+  the app afterwards.
+- **Manual (Administrator PowerShell):**
 
   ```powershell
-  Import-Certificate -FilePath windows\scripts\uwp\.signing\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
-  # (Trusted Root is also accepted; TrustedPeople is the least-privilege choice for sideloading)
-Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.9_x64_Release.appx
+  Import-Certificate -FilePath windows\package\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\Root
+  Import-Certificate -FilePath windows\package\ZygoteUwp_TemporaryKey.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+  Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.15_Release.appxbundle
   ```
 
-  or double-click the `.cer` → Install Certificate → Local Machine → **Trusted People** (or Trusted Root) → Finish.
+  Or double-click the `.cer` → Install Certificate → **Local Machine** → **Trusted Root Certification Authorities**
+  → Finish, then repeat for **Trusted People**. Importing into `CurrentUser\TrustedPeople` alone is **not** enough for
+  AppX deployment; `CurrentUser\Root` is also ignored by the deployment service (tested on Windows 10 19045: still
+  `0x800B0109`).
+- **Errors `0x800B010A` / `0x800B0109`** ("certificate chain … not trusted"): the signing root is not trusted on that
+  PC. Run `install.cmd` as above, or use loose registration if you cannot obtain administrator rights.
+- **Loose layout without certificate trust:** with Developer Mode enabled and a local build present, run
+  `powershell -ExecutionPolicy Bypass -File windows\scripts\uwp\install.ps1 -Loose` (or `npm run uwp:run`). It
+  registers `bin\x64\<config>\AppxManifest.xml` and does not touch certificate stores.
 - **Windows 10 Mobile 1703 device:** copy the ARM `.appx` (or the `.appxbundle`) and the `.cer` to the phone, install
   the certificate (Settings → Security → Certificates, or via email/File Explorer), then tap the package. Or use the
   Device Portal / `Add-AppxPackage` via Windows Device Recovery/Developer tools with Developer Mode enabled. The
@@ -160,8 +173,9 @@ Add-AppxPackage -Path windows\package\ZygoteMusic_1.0.0.9_x64_Release.appx
   `PackageCertificateKeyFile`/thumbprint accordingly, update `Publisher` in `Package.appxmanifest`), rebuild, and
   ideally install the .NET Native toolchain so Release is AOT-compiled. Do not distribute the `.signing` dev key.
 
-The signed packages were built and signed successfully (`signtool` reports success; `signtool verify /pa` fails only
-because the dev root is not in a trusted root store, as expected). The `.appx` payload was inspected and contains
+The signed packages are built and signed successfully. `Get-AuthenticodeSignature` reports `Valid` once the root is
+trusted; `Add-AppxPackage -Path` additionally requires the Local Machine stores described above. The `.appx` payload
+contains
 `Assets/www/index.html` + `assets/app.js` + `assets/style.css` + `zygote-uwp-host.js`, the tile/splash PNGs, the XBFs,
 and the runtime DLLs.
 

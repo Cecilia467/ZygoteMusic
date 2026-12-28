@@ -12,6 +12,8 @@ import settingState from '@/store/setting/state'
 import { requestMsg } from '@/utils/message'
 import BackgroundTimer from 'react-native-background-timer'
 import { apis } from '@/utils/musicSdk/api-source'
+import { checkUrl } from '@/utils/request'
+import { BILI_REQUEST_HEADERS } from '@/utils/musicSdk/bili/headers'
 
 
 const getOtherSourcePromises = new Map()
@@ -209,6 +211,25 @@ export const getPlayQuality = (highQuality: LX.Quality, musicInfo: LX.Music.Musi
   return type
 }
 
+/**
+ * Bilibili returns several CDN mirrors for a DASH audio track. The player/download
+ * layer only consumes a single URL, so pick the first reachable mirror here
+ * (primary first, then `backupUrls`) instead of failing playback/download when
+ * the primary CDN answers 403.
+ */
+const pickReachableBiliUrl = async(primary: string, backups?: string[]): Promise<string> => {
+  const mirrors = (Array.isArray(backups) ? backups : []).filter((url, index, list) => Boolean(url) && url !== primary && list.indexOf(url) === index)
+  if (!mirrors.length) return primary
+  try {
+    await checkUrl(primary, { headers: { ...BILI_REQUEST_HEADERS }, timeout: 2500 })
+    return primary
+  } catch {
+    // The primary mirror refused the probe (403/expired); hand the first backup
+    // mirror to the player/downloader instead of failing on the dead URL.
+    return mirrors[0]
+  }
+}
+
 export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggleSource, isRefresh, retryedSource = [] }: {
   musicInfos: LX.Music.MusicInfoOnline[]
   quality?: LX.Quality
@@ -250,8 +271,9 @@ export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggl
   }
   // retryedSource.includes(musicInfo.source)
   // eslint-disable-next-line @typescript-eslint/promise-function-async
-  return reqPromise.then(({ url, type }: { url: string, type: LX.Quality }) => {
-    return { musicInfo, url, quality: type, isFromCache: false }
+  return reqPromise.then(async({ url, type, backupUrls }: { url: string, type: LX.Quality, backupUrls?: string[] }) => {
+    const targetUrl = musicInfo.source === 'bili' && backupUrls?.length ? await pickReachableBiliUrl(url, backupUrls) : url
+    return { musicInfo, url: targetUrl, quality: type, isFromCache: false }
     // eslint-disable-next-line @typescript-eslint/promise-function-async
   }).catch(async(err: any) => {
     if (err.message == requestMsg.tooManyRequests) throw err
@@ -290,8 +312,9 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
   } catch (err: any) {
     reqPromise = Promise.reject(err)
   }
-  return reqPromise.then(({ url, type }: { url: string, type: LX.Quality }) => {
-    return { musicInfo, url, quality: type, isFromCache: false }
+  return reqPromise.then(async({ url, type, backupUrls }: { url: string, type: LX.Quality, backupUrls?: string[] }) => {
+    const targetUrl = musicInfo.source === 'bili' && backupUrls?.length ? await pickReachableBiliUrl(url, backupUrls) : url
+    return { musicInfo, url: targetUrl, quality: type, isFromCache: false }
   }).catch(async(err: any) => {
     console.log(err)
     // Bilibili videos are self-contained: switching to a different music source
@@ -478,11 +501,30 @@ export const handleGetOnlineLyricInfo = async({ musicInfo, onToggleSource, isRef
     reqPromise = Promise.reject(err)
   }
   return reqPromise.then(async(lyricInfo: LX.Music.LyricInfo) => {
-    return existTimeExp.test(lyricInfo.lyric) ? {
-      musicInfo,
-      lyricInfo,
-      isFromCache: false,
-    } : Promise.reject(new Error('failed'))
+    if (existTimeExp.test(lyricInfo.lyric)) {
+      return {
+        musicInfo,
+        lyricInfo,
+        isFromCache: false,
+      }
+    }
+    // Bilibili videos without human CC subtitles legitimately have no lyrics.
+    // Resolve an empty lyric instead of rejecting so the player does not show
+    // the "lyric load failed" status for every subtitle-less Bilibili track.
+    if (musicInfo.source === 'bili') {
+      const emptyLyric: LX.Player.LyricInfo = {
+        lyric: '',
+        tlyric: '',
+        rlyric: '',
+        rawlrcInfo: { lyric: '', tlyric: '', rlyric: '' },
+      }
+      return {
+        musicInfo,
+        lyricInfo: emptyLyric,
+        isFromCache: false,
+      }
+    }
+    return Promise.reject(new Error('failed'))
   }).catch(async(err: any) => {
     console.log(err)
     if (musicInfo.source === 'bili') throw err

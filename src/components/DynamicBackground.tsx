@@ -2,7 +2,7 @@ import { createElement, memo, useEffect, useMemo, useRef, useState } from 'react
 import { Animated, Easing, Platform, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { useBgPic } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
-import { defaultHeaders, useImageUri } from '@/components/common/Image'
+import { getImageHeaders, useImageUri } from '@/components/common/Image'
 import usePlayerMotion from './player/usePlayerMotion'
 import { useForegroundScreen, useMotionOverlayActive } from '@/utils/motionVisibility'
 
@@ -23,8 +23,8 @@ const NativeArtworkLight = memo(({ pic, active }: { pic: string, active: boolean
   const [ready, setReady] = useState(false)
   const phase = useRef(new Animated.Value(0)).current
   const source = useMemo(() => ({
-    uri: pic.startsWith('/') ? `file://${pic}` : pic,
-    headers: defaultHeaders,
+    uri: pic.startsWith('//') ? `https:${pic}` : pic.startsWith('/') ? `file://${pic}` : pic,
+    headers: getImageHeaders(pic),
     cache: 'force-cache' as const,
   }), [pic])
   const scale = Math.hypot(width, height) * 1.22 / EDGE
@@ -136,6 +136,12 @@ const boxBlur = (data: Uint8ClampedArray, width: number, height: number, radius:
 const createBlurredArtwork = async(sourceUrl: string): Promise<string> => new Promise((resolve, reject) => {
   const doc = (globalThis as any).document
   const img = new (globalThis as any).Image()
+  // Ask for CORS so the blurred canvas is not tainted by remote covers that
+  // send `Access-Control-Allow-Origin`. Without this every cross-origin cover
+  // makes `getImageData` throw and the background silently falls back to an
+  // unblurred image. Covers without CORS fail `onerror` and use the CSS-blur
+  // fallback below instead of a sharp wallpaper.
+  img.crossOrigin = 'anonymous'
   img.onload = () => {
     try {
       const SW = BACKGROUND_BLUR.webSampleSize
@@ -200,6 +206,10 @@ const WebArtworkLight = memo(({ pic, active }: { pic: string, active: boolean })
   const background = blurredUri
     ? `url("${blurredUri}")`
     : failed ? `url("${pic}")` : undefined
+  // `blurredUri` is already pre-blurred; when the canvas path fails (remote
+  // cover without CORS) blur the raw image with CSS so the fallback still looks
+  // like a background instead of a sharp cover.
+  const fallbackBlur = failed ? { filter: 'blur(24px)' } : undefined
 
   return (
     <View style={styles.canvas} pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
@@ -214,6 +224,7 @@ const WebArtworkLight = memo(({ pic, active }: { pic: string, active: boolean })
               backgroundPosition: 'center',
               animation: animate ? 'zygote-bg-spin 64s linear infinite' : 'none',
               willChange: 'transform',
+              ...fallbackBlur,
             } as any,
           }),
         )

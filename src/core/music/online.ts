@@ -76,9 +76,13 @@ export const getPicUrl = async({ musicInfo, listId, isRefresh, allowToggleSource
   allowToggleSource?: boolean
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<string> => {
-  if (musicInfo.meta.picUrl && !isRefresh) return musicInfo.meta.picUrl
-  return handleGetOnlinePicUrl({ musicInfo, onToggleSource, isRefresh, allowToggleSource }).then(({ url, musicInfo: targetMusicInfo, isFromCache }) => {
+  // Protocol-relative artwork URLs (Bilibili) must be upgraded to https before
+  // they reach Image/ColorModule, otherwise `//host/...` is mistaken for a local
+  // file path and neither the cover nor the dynamic-color seed can load.
+  if (musicInfo.meta.picUrl && !isRefresh) return musicInfo.meta.picUrl.startsWith('//') ? `https:${musicInfo.meta.picUrl}` : musicInfo.meta.picUrl
+  return handleGetOnlinePicUrl({ musicInfo, onToggleSource, isRefresh, allowToggleSource }).then(({ url: rawUrl, musicInfo: targetMusicInfo, isFromCache }) => {
     // picRequest = null
+    const url = rawUrl.startsWith('//') ? `https:${rawUrl}` : rawUrl
     if (listId) {
       musicInfo.meta.picUrl = url
       void updateListMusics([{ id: listId, musicInfo }])

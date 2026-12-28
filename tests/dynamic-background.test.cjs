@@ -45,7 +45,7 @@ function load(file, imports, events) {
   return loadFile(file)
 }
 
-test('dynamic background defaults off, survives settings updates and follows the current artwork only', async () => {
+test('dynamic background defaults off, survives settings updates and follows the current artwork only', async() => {
   const events = new EventEmitter()
   const common = { bgPic: null }
   const player = { musicInfo: { id: 'one', pic: '/one.jpg' } }
@@ -228,7 +228,7 @@ test('wallpaper pauses on covered pages and open overlays, then resumes the paus
     },
     '@/store/common/hook': { useBgPic: () => pic },
     '@/store/setting/hook': { useSettingValue: () => themeStyle },
-    '@/components/common/Image': { defaultHeaders: {}, useImageUri: url => url },
+    '@/components/common/Image': { defaultHeaders: {}, getImageHeaders: () => ({}), useImageUri: url => url },
     './player/usePlayerMotion': () => motion,
   })
   const render = () => Background({ componentId: 'page' })

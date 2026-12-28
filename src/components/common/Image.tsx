@@ -4,6 +4,7 @@ import { type ComponentProps, memo, useCallback, useEffect, useMemo, useState } 
 import { View, type ViewProps, StyleSheet, Image as FastImage } from 'react-native'
 import { Icon } from '@/components/ui/icon'
 import { useLayout } from '@/utils/hooks'
+import { BILI_REQUEST_HEADERS } from '@/utils/musicSdk/bili/headers'
 
 export interface ImageProps extends ViewProps {
   style: ComponentProps<typeof FastImage>['style']
@@ -19,13 +20,30 @@ export const defaultHeaders = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
 }
 
-/** Resolve an image URL, converting local `/path` values to `file://` URIs. */
+const biliImageHostRxp = /(?:^|[/.])(?:hdslb\.com|bilivideo\.com|biliimg\.com)(?:[:/]|$)/i
+
+/**
+ * Bilibili's image CDN rejects requests without the desktop UA/Referer pair on
+ * some mirrors. Use the same headers as playback/download for Bilibili covers,
+ * and the shared default headers for every other source.
+ */
+export const getImageHeaders = (url?: string | null) => {
+  const value = String(url ?? '')
+  return biliImageHostRxp.test(value) ? { ...defaultHeaders, ...BILI_REQUEST_HEADERS } : defaultHeaders
+}
+
+/** Resolve an image URL, upgrading protocol-relative URLs and converting local `/path` values to `file://` URIs. */
+export const resolveImageUri = (url?: string | number | null): string | undefined => {
+  if (typeof url == 'number') return FastImage.resolveAssetSource(url)?.uri
+  if (!url) return undefined
+  // Protocol-relative artwork URLs (Bilibili returns `//i0.hdslb.com/...`)
+  // must be upgraded to https instead of being treated as local file paths.
+  if (url.startsWith('//')) return `https:${url}`
+  return url.startsWith('/') ? 'file://' + url : url
+}
+
 export const useImageUri = (url?: string | number | null): string | undefined => {
-  return useMemo(() => {
-    if (typeof url == 'number') return FastImage.resolveAssetSource(url)?.uri
-    if (!url) return undefined
-    return url.startsWith('/') ? 'file://' + url : url
-  }, [url])
+  return useMemo(() => resolveImageUri(url), [url])
 }
 
 const EmptyPic = memo(({ style, nativeID, thumbnailSize }: Pick<ImageProps, 'style' | 'nativeID' | 'thumbnailSize'>) => {
@@ -58,7 +76,7 @@ const Image = memo(({ url, cache, resizeMode = 'cover', thumbnailSize, style, on
             style={style}
             source={{
               uri: uri!,
-              headers: defaultHeaders,
+              headers: getImageHeaders(uri),
               cache: cache === false ? 'reload' : 'force-cache',
             }}
             onError={handleError}

@@ -10,6 +10,7 @@ import { createStyle } from '@/utils/tools'
 import TipList, { type TipListType } from './TipList'
 import List, { type ListType } from './List'
 import { addHistoryWord, setTempSource } from '@/core/search/search'
+import { clearListInfo } from '@/core/search/music'
 import { useSettingValue } from '@/store/setting/hook'
 import musicSdk from '@/utils/musicSdk'
 import { type UpItem } from '@/store/search/up/state'
@@ -48,6 +49,13 @@ const normalizeSelection = (type: SearchType, source: LX.OnlineSource, biliEnabl
   // Bilibili has no playlist search; its second tab is UP主 search instead.
   if (source === 'bili' && type === 'songlist') return { source: 'bili', searchType: 'music' }
   return { source: getAvailableSource(type, source, biliEnabled), searchType: type }
+}
+
+const clearPinnedUp = () => {
+  // A pinned UP session keeps its own upload list in the shared Bilibili search
+  // cache. Leaving that scope must drop the cache too; otherwise a manual search
+  // for the same keyword hits the UP-only list as if it were a normal result.
+  if (musicSdk.bili.musicSearch.clearPinnedUp?.()) clearListInfo('bili')
 }
 
 export default () => {
@@ -89,6 +97,7 @@ export default () => {
 
     const handleTypeChange = (type: SearchType) => {
       settingLoadSeqRef.current += 1
+      clearPinnedUp()
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current)
         timeoutRef.current = null
@@ -126,6 +135,7 @@ export default () => {
     const changed = type !== searchInfo.current.searchType || source !== searchInfo.current.source
     if (changed) {
       settingLoadSeqRef.current += 1
+      clearPinnedUp()
       searchInfo.current = selection
       setSearchType(type)
       setSearchSource(source)
@@ -144,6 +154,7 @@ export default () => {
 
   const handleSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
     settingLoadSeqRef.current += 1
+    clearPinnedUp()
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current)
       timeoutRef.current = null
@@ -161,7 +172,8 @@ export default () => {
   }
   const handleOpenUp = (up: UpItem) => {
     // Pin the chosen mid so duplicate UP names still open the selected account.
-    musicSdk.bili.musicSearch.setPinnedUp?.(up.mid, up.name)
+    clearListInfo('bili')
+    musicSdk.bili.musicSearch.setPinnedUp?.(up.mid, up.name, { exclusive: true, videos: up.videos })
     queryTextRef.current = up.name
     headerBarRef.current?.setText(up.name)
     searchTipListRef.current?.reset()
@@ -190,6 +202,7 @@ export default () => {
   }
   const handleSearch: HeaderBarProps['onSearch'] = (text) => {
     const keyword = text.trim()
+    clearPinnedUp()
     queryTextRef.current = keyword
     handleHideTipList()
     // 只同步关键词，不在提交后重新请求/展开提示层。

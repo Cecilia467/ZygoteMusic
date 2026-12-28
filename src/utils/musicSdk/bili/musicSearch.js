@@ -39,7 +39,7 @@ export const rankSearchResults = (list, keyword) => {
 
 const UP_SESSION_LIMIT = 6
 const upSessions = new Map()
-const PINNED_UP_TTL = 5 * 60 * 1000
+const PINNED_UP_TTL = 2 * 60 * 60 * 1000
 let pinnedUp = null
 const getUpSessionKey = (keyword, size) => `${normalizeKey(keyword)}__${size}`
 const rememberUpSession = (key, session) => {
@@ -54,7 +54,13 @@ const findExactUp = (rawList, keyword) => {
   const key = normalizeKey(keyword)
   if (!key) return null
   if (pinnedUp && pinnedUp.nameKey === key && Date.now() - pinnedUp.time < PINNED_UP_TTL) {
-    return { mid: pinnedUp.mid, author: pinnedUp.name, count: 1 }
+    return {
+      mid: pinnedUp.mid,
+      author: pinnedUp.name,
+      count: 1,
+      exclusive: pinnedUp.exclusive,
+      videos: pinnedUp.videos,
+    }
   }
   const counts = new Map()
   for (const item of rawList) {
@@ -69,6 +75,12 @@ const findExactUp = (rawList, keyword) => {
   }
   if (!counts.size) return null
   return [...counts.values()].sort((a, b) => b.count - a.count)[0]
+}
+
+const isExactUpItem = (item, exactUp, keyword) => {
+  const mid = String(item?.mid ?? '').trim()
+  if (exactUp?.mid && mid) return mid === String(exactUp.mid)
+  return normalizeKey(item?.view?.owner?.name || item?.author) === normalizeKey(keyword)
 }
 
 const toUpMusicList = items => items.map(item => toMusicInfo(item)).filter(Boolean)
@@ -199,19 +211,34 @@ const fetchSearchBody = async(keyword, pageNum, size, retryNum = 0, order = '') 
 export default {
   limit: 30,
   rankSearchResults,
-  setPinnedUp(mid, name) {
+  setPinnedUp(mid, name, options = {}) {
     const id = String(mid ?? '').trim()
     const nameKey = normalizeKey(name)
-    pinnedUp = id && nameKey ? { mid: id, name: normalizeText(name), nameKey, time: Date.now() } : null
+    pinnedUp = id && nameKey
+      ? {
+          mid: id,
+          name: normalizeText(name),
+          nameKey,
+          time: Date.now(),
+          exclusive: options?.exclusive === true,
+          videos: Math.max(0, Number(options?.videos) || 0),
+        }
+      : null
   },
   clearPinnedUp() {
+    const hadPinnedUp = pinnedUp != null
     pinnedUp = null
+    upSessions.clear()
+    return hadPinnedUp
   },
   async search(str, page = 1, limit = 30, retryNum = 0) {
     const keyword = String(str ?? '').trim()
     if (!keyword) return { list: [], allPage: 0, limit, total: 0, source: 'bili' }
     const size = Math.max(1, Math.min(50, Number(limit) || 30))
     const sessionKey = getUpSessionKey(keyword, size)
+    // Page 1 always starts a fresh pagination scope; an old exact-UP session
+    // must not be reused by a later manual search for the same keyword.
+    if (page <= 1) upSessions.delete(sessionKey)
     const upSession = page > 1 ? upSessions.get(sessionKey) : null
 
     if (upSession) {
@@ -221,12 +248,11 @@ export default {
             const body = await fetchSearchBody(keyword, page, size, retryNum, 'pubdate')
             const rawList = Array.isArray(body.data.result) ? body.data.result : []
             const enriched = await enrichWithViews(rawList)
-            const exactKey = normalizeKey(keyword)
             const list = rankSearchResults(
               enriched
+                .filter(item => isExactUpItem(item, { mid: upSession.mid }, keyword))
                 .map(item => toMusicInfo(item, item.view))
-                .filter(Boolean)
-                .filter(item => normalizeKey(item.singer) === exactKey),
+                .filter(Boolean),
               keyword,
             )
             if (list.length) {
@@ -238,7 +264,17 @@ export default {
                 source: 'bili',
               }
             }
-          } catch {}
+            if (upSession.exclusive) {
+              return { list: [], allPage: Math.min(page, upSession.totalPages), limit: size, total: upSession.total, source: 'bili' }
+            }
+          } catch (err) {
+            if (upSession.exclusive) throw err
+          }
+        } else if (upSession.exclusive) {
+          return { list: [], allPage: upSession.totalPages, limit: size, total: upSession.total, source: 'bili' }
+        }
+        if (upSession.exclusive) {
+          return { list: [], allPage: Math.min(page, upSession.totalPages), limit: size, total: upSession.total, source: 'bili' }
         }
         // The pubdate search no longer returns this UP's uploads (or failed):
         // fall through to the normal search for this page.
@@ -256,21 +292,27 @@ export default {
               source: 'bili',
             }
           }
-        } catch {}
+          if (upSession.exclusive) {
+            return { list: [], allPage: Math.min(page, upSession.totalPages), limit: size, total: upSession.total, source: 'bili' }
+          }
+        } catch (err) {
+          if (upSession.exclusive) throw err
+        }
         // Space API failed or ran out early: drop the exact-UP session so the
         // rest of the pages fall back to normal search instead of hanging.
         upSessions.delete(sessionKey)
+      } else if (upSession.exclusive) {
+        return { list: [], allPage: upSession.totalPages, limit: size, total: upSession.total, source: 'bili' }
       } else {
         const searchPage = page - upSession.totalPages
         const body = await fetchSearchBody(keyword, searchPage, size, retryNum)
         const rawList = Array.isArray(body.data.result) ? body.data.result : []
         const enriched = await enrichWithViews(rawList)
-        const exactKey = normalizeKey(keyword)
         const list = rankSearchResults(
           enriched
+            .filter(item => !isExactUpItem(item, { mid: upSession.mid }, keyword))
             .map(item => toMusicInfo(item, item.view))
-            .filter(Boolean)
-            .filter(item => normalizeKey(item.singer) !== exactKey),
+            .filter(Boolean),
           keyword,
         )
         return {
@@ -293,17 +335,19 @@ export default {
     if (page === 1) {
       const exactUp = findExactUp(rawList, keyword)
       if (exactUp) {
-        let handledBySpace = false
+        const exclusive = exactUp.exclusive === true
+        let upError = null
         try {
           const up = await fetchUpUploads(exactUp.mid, 1, size)
           const list = toUpMusicList(up.items)
           if (list.length) {
-            const upTotal = up.total > 0 ? up.total : list.length
+            const upTotal = up.total > 0 ? up.total : (exclusive && exactUp.videos > 0 ? exactUp.videos : list.length)
             const totalPages = Math.max(1, Math.ceil(upTotal / size))
-            const searchTotal = Number(body.data.numResults) || rawList.length
-            const searchPages = searchTotal > 0 ? Math.ceil(searchTotal / size) : (Number(body.data.numPages) || 0)
+            const searchTotal = exclusive ? 0 : (Number(body.data.numResults) || rawList.length)
+            const searchPages = exclusive ? 0 : (searchTotal > 0 ? Math.ceil(searchTotal / size) : (Number(body.data.numPages) || 0))
             rememberUpSession(sessionKey, {
               mode: 'space',
+              exclusive,
               mid: exactUp.mid,
               total: upTotal,
               totalPages,
@@ -318,47 +362,64 @@ export default {
               source: 'bili',
             }
           }
-        } catch {
-          // Space API unavailable/rate-limited: keep the normal ranked search
-          // result rather than failing the whole search.
-        }
-        if (!handledBySpace) {
-          // Space API is often risk-controlled. Bilibili's normal search with
-          // `order=pubdate` puts the UP's own uploads at the top for an exact
-          // UP-name query, so use that as a reliable fallback before giving up
-          // on exact-UP mode.
-          try {
-            const pubBody = await fetchSearchBody(keyword, 1, size, 0, 'pubdate')
-            const pubRaw = Array.isArray(pubBody.data.result) ? pubBody.data.result : []
-            const enrichedPub = await enrichWithViews(pubRaw)
-            const exactKey = normalizeKey(keyword)
-            const list = rankSearchResults(
-              enrichedPub
-                .map(item => toMusicInfo(item, item.view))
-                .filter(Boolean)
-                .filter(item => normalizeKey(item.singer) === exactKey),
-              keyword,
-            )
-            if (list.length) {
-              const total = Number(pubBody.data.numResults) || list.length
-              const totalPages = total > 0 ? Math.ceil(total / size) : 1
-              rememberUpSession(sessionKey, {
-                mode: 'pubdate',
-                mid: exactUp.mid,
-                total,
-                totalPages,
-                searchTotal: 0,
-                searchPages: 0,
-              })
-              return {
-                list,
-                allPage: totalPages,
-                limit: size,
-                total,
-                source: 'bili',
-              }
+          if (exclusive) {
+            // The upload endpoint answered successfully with no videos: the
+            // creator genuinely has no uploads to show. End the list instead of
+            // falling back to a keyword search that could contain other UPs.
+            return {
+              list: [],
+              allPage: 1,
+              limit: size,
+              total: exactUp.videos > 0 ? exactUp.videos : 0,
+              source: 'bili',
             }
-          } catch {}
+          }
+        } catch (err) {
+          upError = err
+        }
+        // Space API is often risk-controlled. Bilibili's normal search with
+        // `order=pubdate` puts the UP's own uploads at the top for an exact
+        // UP-name query, so use that as a reliable fallback before giving up
+        // on exact-UP mode.
+        try {
+          const pubBody = await fetchSearchBody(keyword, 1, size, 0, 'pubdate')
+          const pubRaw = Array.isArray(pubBody.data.result) ? pubBody.data.result : []
+          const enrichedPub = await enrichWithViews(pubRaw)
+          const list = rankSearchResults(
+            enrichedPub
+              .filter(item => isExactUpItem(item, exactUp, keyword))
+              .map(item => toMusicInfo(item, item.view))
+              .filter(Boolean),
+            keyword,
+          )
+          if (list.length) {
+            let total = Number(pubBody.data.numResults) || list.length
+            if (exclusive) total = exactUp.videos > 0 ? exactUp.videos : list.length
+            const totalPages = total > 0 ? Math.ceil(total / size) : 1
+            rememberUpSession(sessionKey, {
+              mode: 'pubdate',
+              exclusive,
+              mid: exactUp.mid,
+              total,
+              totalPages,
+              searchTotal: 0,
+              searchPages: 0,
+            })
+            return {
+              list,
+              allPage: totalPages,
+              limit: size,
+              total,
+              source: 'bili',
+            }
+          }
+        } catch (err) {
+          if (!upError) upError = err
+        }
+        if (exclusive) {
+          // Entering from the UP主 page is an exclusive scope: never fall back
+          // to mixed keyword-search results from other uploaders.
+          throw upError ?? new Error('bilibili up uploads unavailable')
         }
       }
     }

@@ -7,6 +7,32 @@ import { useTheme } from '@/store/theme/hook'
 
 const MAX_IMAGE_HEIGHT = scaleSizeH(260)
 
+/**
+ * Fit an image into the comment column while preserving its aspect ratio.
+ * Exported for the regression tests.
+ */
+export const getCommentImageSize = (
+  realWidth: number,
+  realHeight: number,
+  maxWidth: number,
+  maxHeight: number = MAX_IMAGE_HEIGHT,
+) => {
+  if (!(realWidth > 0) || !(realHeight > 0)) return { width: 0, height: 0 }
+  let width = realWidth
+  let height = realHeight
+  if (maxWidth > 0 && realWidth > maxWidth) {
+    width = maxWidth
+    height = realHeight * (width / realWidth)
+    if (maxHeight > 0 && height > maxHeight) {
+      height = maxHeight
+      width = realWidth * (height / realHeight)
+    }
+  } else if (maxHeight > 0 && realHeight > maxHeight) {
+    height = maxHeight
+    width = realWidth * (height / realHeight)
+  }
+  return { width, height }
+}
 
 export default ({ url, maxWidth }: { url: string, maxWidth: number }) => {
   const [show, setShow] = useState(false)
@@ -14,30 +40,23 @@ export default ({ url, maxWidth }: { url: string, maxWidth: number }) => {
   const theme = useTheme()
 
   useEffect(() => {
-    getSize(url, (realWidth, realHeight) => {
-      let w = 0
-      let h = 0
-
-      if (w && !h) {
-        h = realHeight * (w / realWidth)
-      } else if (!w && h) {
-        w = realWidth * (h / realHeight)
-      } else {
-        if (maxWidth && realWidth > maxWidth) {
-          w = maxWidth
-          h = realHeight * (w / realWidth)
-
-          if (MAX_IMAGE_HEIGHT && h > MAX_IMAGE_HEIGHT) {
-            w = realWidth * (MAX_IMAGE_HEIGHT / realHeight)
-            h = MAX_IMAGE_HEIGHT
-          }
-        } else if (MAX_IMAGE_HEIGHT && realHeight > MAX_IMAGE_HEIGHT) {
-          w = realWidth * (h / realHeight)
-          h = MAX_IMAGE_HEIGHT
-        }
-      }
-      setWH({ width: w || realWidth, height: h || realHeight })
-    })
+    let cancelled = false
+    const fallback = { width: maxWidth > 0 ? Math.min(maxWidth, 240) : 160, height: 160 }
+    const applySize = (size: { width: number, height: number }) => {
+      if (cancelled) return
+      setWH(size.width > 0 && size.height > 0 ? size : fallback)
+    }
+    getSize(
+      url,
+      (realWidth, realHeight) => {
+        applySize(getCommentImageSize(realWidth, realHeight, maxWidth, MAX_IMAGE_HEIGHT))
+      },
+      // A failed metadata request must not leave a permanent blank comment
+      // image. Show a sized "show image" button; the Image component itself
+      // falls back to the album placeholder if the actual load also fails.
+      () => { applySize(fallback) },
+    )
+    return () => { cancelled = true }
   }, [maxWidth, url])
 
   return (

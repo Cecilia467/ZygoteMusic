@@ -31,7 +31,12 @@ const handleTouchStart = (e: GestureResponderEvent) => {
   return false
 }
 
-function WrappedComponent(Component: any) {
+interface WrappedOptions {
+  isHome?: boolean
+  canPop?: boolean
+}
+
+function WrappedComponent(Component: any, { isHome = false, canPop = false }: WrappedOptions = {}) {
   // Keep one component identity for the lifetime of a registered screen.
   // Creating the wrapper inside `inject` would make React unmount and remount
   // the whole screen subtree whenever RNN re-renders the screen host (for
@@ -39,7 +44,7 @@ function WrappedComponent(Component: any) {
   // list state, that breaks the "covered screens stay mounted" contract.
   const EnhancedComponent = (props: Record<string, any>) => (
     <Provider>
-      <ErrorBoundary>
+      <ErrorBoundary componentId={props.componentId} isHome={isHome} canPop={canPop}>
         <View style={{ flex: 1 }} onStartShouldSetResponderCapture={handleTouchStart}>
           <Component
             {...props}
@@ -55,10 +60,10 @@ function WrappedComponent(Component: any) {
 }
 
 export default () => {
-  Navigation.registerComponent(HOME_SCREEN, () => WrappedComponent(Home))
-  Navigation.registerComponent(PLAY_DETAIL_SCREEN, () => WrappedComponent(PlayDetail))
-  Navigation.registerComponent(SONGLIST_DETAIL_SCREEN, () => WrappedComponent(SonglistDetail))
-  Navigation.registerComponent(COMMENT_SCREEN, () => WrappedComponent(Comment))
+  Navigation.registerComponent(HOME_SCREEN, () => WrappedComponent(Home, { isHome: true }))
+  Navigation.registerComponent(PLAY_DETAIL_SCREEN, () => WrappedComponent(PlayDetail, { canPop: true }))
+  Navigation.registerComponent(SONGLIST_DETAIL_SCREEN, () => WrappedComponent(SonglistDetail, { canPop: true }))
+  Navigation.registerComponent(COMMENT_SCREEN, () => WrappedComponent(Comment, { canPop: true }))
   Navigation.registerComponent(PACT_MODAL, () => WrappedComponent(PactModal))
   Navigation.registerComponent(ALERT_DIALOG, () => WrappedComponent(AlertDialog))
 

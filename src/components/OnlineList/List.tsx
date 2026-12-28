@@ -12,6 +12,7 @@ import ArtworkVisibility, { useArtworkVisibility } from '@/components/OnlineList
 import { ListStatusFooter, useListRefresh } from '@/components/OnlineList/ListPresentation'
 import { handlePlay } from './listAction'
 import { useSettingValue } from '@/store/setting/hook'
+import { useWindowSize } from '@/utils/hooks'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfoOnline>
 
@@ -74,7 +75,14 @@ const List = forwardRef<ListType, ListProps>(({
   // status 的同步副本，用于在 onEndReached 连续触发时立即阻止重复加载
   // （setState 是异步的，仅用 status 闭包值可能会重复请求同一页）
   const statusRef = useRef<Status>('idle')
-  const rowInfo = useRef(getRowInfo(rowType))
+  const windowSize = useWindowSize()
+  // Row count/width depends on the live window aspect ratio. Computing this
+  // only once in a ref left lists in the old column layout after rotation or
+  // a window resize.
+  const rowInfo = useMemo(
+    () => getRowInfo(rowType),
+    [rowType, windowSize.width, windowSize.height],
+  )
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
 
@@ -197,7 +205,7 @@ const List = forwardRef<ListType, ListProps>(({
       onLongPress={handleLongPress}
       onShowMenu={onShowMenu}
       selectedItems={selectedItems}
-      rowInfo={rowInfo.current}
+      rowInfo={rowInfo}
       isShowAlbumName={isShowAlbumName}
       isShowInterval={isShowInterval}
     />
@@ -219,7 +227,7 @@ const List = forwardRef<ListType, ListProps>(({
       <FlatList
         className="flex-1"
         data={currentList}
-        numColumns={rowInfo.current.rowNum ?? 1}
+        numColumns={rowInfo.rowNum ?? 1}
         horizontal={false}
         disableVirtualization={webFullRender}
         maxToRenderPerBatch={webFullRender ? currentList.length : 6}

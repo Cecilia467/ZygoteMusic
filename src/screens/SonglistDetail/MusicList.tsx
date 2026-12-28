@@ -1,6 +1,4 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
-import { ListEmpty } from '@/components/OnlineList/ListPresentation'
-import { useI18n } from '@/lang'
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
 import { clearListDetail, getListDetail, setListDetail, setListDetailInfo } from '@/core/songlist'
 import songlistState from '@/store/songlist/state'
@@ -16,58 +14,60 @@ export interface MusicListType {
 }
 
 export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) => {
-  const t = useI18n()
   const listRef = useRef<OnlineListType>(null)
   const headerRef = useRef<HeaderType>(null)
   const isUnmountedRef = useRef(false)
+  const requestSeqRef = useRef(0)
   const info = useListInfo()
+  const isLatest = (seq: number) => !isUnmountedRef.current && seq === requestSeqRef.current
+
+  const updateHeader = () => {
+    const detailInfo = songlistState.listDetailInfo.info
+    headerRef.current?.setInfo({
+      name: (info.name || detailInfo.name) ?? '',
+      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+      desc: detailInfo.desc || info.desc || '',
+      playCount: (info.play_count ?? detailInfo.play_count) ?? '',
+      imgUrl: info.img ?? detailInfo.img,
+    })
+  }
 
   useImperativeHandle(ref, () => ({
     async loadList(source, id) {
-      clearListDetail()
+      const seq = ++requestSeqRef.current
       const listDetailInfo = songlistState.listDetailInfo
       listRef.current?.setList([])
+      // Check the cache BEFORE clearing it; the previous implementation cleared
+      // first and then checked the same (now empty) object, so this branch was
+      // dead and every open refetched/cleared shared detail state.
       if (listDetailInfo.id == id && listDetailInfo.source == source && listDetailInfo.list.length) {
         requestAnimationFrame(() => {
+          if (!isLatest(seq)) return
           listRef.current?.setList(listDetailInfo.list)
-          headerRef.current?.setInfo({
-            name: (info.name || listDetailInfo.info.name) ?? '',
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-            desc: listDetailInfo.info.desc || info.desc || '',
-            playCount: (info.play_count ?? listDetailInfo.info.play_count) ?? '',
-            imgUrl: info.img ?? listDetailInfo.info.img,
-          })
+          listRef.current?.setStatus(listDetailInfo.maxPage <= 1 ? 'end' : 'idle')
+          updateHeader()
         })
-      } else {
-        listRef.current?.setStatus('loading')
-        const page = 1
-        setListDetailInfo(info.source, info.id)
-        headerRef.current?.setInfo({
-          name: (info.name || listDetailInfo.info.name) ?? '',
-          // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-          desc: listDetailInfo.info.desc || info.desc || '',
-          playCount: (info.play_count ?? listDetailInfo.info.play_count) ?? '',
-          imgUrl: info.img ?? listDetailInfo.info.img,
-        })
-        return getListDetail(id, source, page).then((listDetail) => {
-          const result = setListDetail(listDetail, id, page)
-          if (isUnmountedRef.current) return
-          requestAnimationFrame(() => {
-            headerRef.current?.setInfo({
-              name: (info.name || listDetailInfo.info.name) ?? '',
-              // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-              desc: listDetailInfo.info.desc || info.desc || '',
-              playCount: (info.play_count ?? listDetailInfo.info.play_count) ?? '',
-              imgUrl: info.img ?? listDetailInfo.info.img,
-            })
-            listRef.current?.setList(result.list)
-            listRef.current?.setStatus(songlistState.listDetailInfo.maxPage <= page ? 'end' : 'idle')
-          })
-        }).catch(() => {
-          if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
-          listRef.current?.setStatus('error')
-        })
+        return
       }
+      listRef.current?.setStatus('loading')
+      const page = 1
+      setListDetailInfo(info.source, info.id)
+      updateHeader()
+      return getListDetail(id, source, page).then((listDetail) => {
+        if (!isLatest(seq)) return
+        if (!listDetail || !Array.isArray(listDetail.list)) throw new Error('Invalid songlist detail')
+        requestAnimationFrame(() => {
+          if (!isLatest(seq)) return
+          const result = setListDetail(listDetail, id, page)
+          updateHeader()
+          listRef.current?.setList(result.list)
+          listRef.current?.setStatus(songlistState.listDetailInfo.maxPage <= page ? 'end' : 'idle')
+        })
+      }).catch(() => {
+        if (!isLatest(seq)) return
+        if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
+        listRef.current?.setStatus('error')
+      })
     },
   }))
 
@@ -81,26 +81,34 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) 
 
   const handleRefresh: OnlineListProps['onRefresh'] = () => {
     const page = 1
+    const seq = ++requestSeqRef.current
     listRef.current?.setStatus('refreshing')
     getListDetail(songlistState.listDetailInfo.id, songlistState.listDetailInfo.source, page, true).then((listDetail) => {
+      if (!isLatest(seq)) return
+      if (!listDetail || !Array.isArray(listDetail.list)) throw new Error('Invalid songlist detail')
       const result = setListDetail(listDetail, songlistState.listDetailInfo.id, page)
-      if (isUnmountedRef.current) return
+      if (!isLatest(seq)) return
       listRef.current?.setList(result.list)
       listRef.current?.setStatus(songlistState.listDetailInfo.maxPage <= page ? 'end' : 'idle')
     }).catch(() => {
+      if (!isLatest(seq)) return
       if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
       listRef.current?.setStatus('error')
     })
   }
   const handleLoadMore: OnlineListProps['onLoadMore'] = () => {
+    const seq = ++requestSeqRef.current
     listRef.current?.setStatus('loading')
     const page = songlistState.listDetailInfo.list.length ? songlistState.listDetailInfo.page + 1 : 1
     getListDetail(songlistState.listDetailInfo.id, songlistState.listDetailInfo.source, page).then((listDetail) => {
+      if (!isLatest(seq)) return
+      if (!listDetail || !Array.isArray(listDetail.list)) throw new Error('Invalid songlist detail')
       const result = setListDetail(listDetail, songlistState.listDetailInfo.id, page)
-      if (isUnmountedRef.current) return
+      if (!isLatest(seq)) return
       listRef.current?.setList(result.list, true)
       listRef.current?.setStatus(songlistState.listDetailInfo.maxPage <= page ? 'end' : 'idle')
     }).catch(() => {
+      if (!isLatest(seq)) return
       if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
       listRef.current?.setStatus('error')
     })
@@ -115,7 +123,9 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) 
     onRefresh={handleRefresh}
     onLoadMore={handleLoadMore}
     ListHeaderComponent={header}
-    ListEmptyComponent={<ListEmpty label={t('no_item')} />}
+    // Empty/loading/error states are owned by the list footer. Passing an
+    // unconditional ListEmptyComponent showed "no item" alongside loading and
+    // error states (and duplicated it when the list actually ended empty).
     // progressViewOffset={}
    />
 })

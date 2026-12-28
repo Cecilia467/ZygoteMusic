@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef } from 'react'
 import {
   Animated,
   BackHandler,
@@ -40,6 +40,18 @@ export interface DrawerLayoutFixedType {
 const DRAWER_DURATION = 220
 const EDGE_SIZE = 24
 
+/** Absolute pageX is compared against the container origin, not screen x=0. */
+export const isDrawerEdgeStart = (
+  drawerPosition: 'left' | 'right',
+  touchPageX: number,
+  containerPageX: number,
+  containerWidth: number,
+  edgeSize: number = EDGE_SIZE,
+) => {
+  if (drawerPosition === 'left') return touchPageX <= containerPageX + edgeSize
+  return touchPageX >= containerPageX + containerWidth - edgeSize
+}
+
 const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
   widthPercentage,
   widthPercentageMax,
@@ -54,6 +66,11 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
   const [containerWidth, setContainerWidth] = useState(0)
   const [isOpen, setIsOpen] = useState(false)
   const animatedValue = useRef(new Animated.Value(0)).current
+  const containerRef = useRef<ComponentRef<typeof View>>(null)
+  // PageContent may inset the whole drawer container (cutout/safe area).
+  // Edge gestures compare against absolute pageX, so keep the container's
+  // on-screen origin and add it to the width thresholds below.
+  const containerPageXRef = useRef(0)
   const prevPositionRef = useRef(drawerPosition)
   // PanResponder 的 gestureState.x0 只会在 onResponderGrant 时赋值，
   // 在 onMoveShouldSetPanResponder 阶段恒为 0，无法用来判断触摸起点是否位于屏幕边缘，
@@ -128,6 +145,9 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
   const handleLayout = useCallback((e: LayoutChangeEvent) => {
     const width = e.nativeEvent.layout.width
     setContainerWidth(prev => prev == width ? prev : width)
+    containerRef.current?.measureInWindow((x) => {
+      containerPageXRef.current = x
+    })
   }, [])
 
   const edgePan = useMemo(() => PanResponder.create({
@@ -141,8 +161,14 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
       if (isOpen || !drawerWidth) return false
       if (Math.abs(gesture.dx) < 12 || Math.abs(gesture.dx) < Math.abs(gesture.dy)) return false
       const screenWidth = containerWidth || Dimensions.get('window').width
-      if (drawerPosition == 'left') return touchStartXRef.current <= EDGE_SIZE && gesture.dx > 0
-      return touchStartXRef.current >= screenWidth - EDGE_SIZE && gesture.dx < 0
+      const isEdgeStart = isDrawerEdgeStart(
+        drawerPosition,
+        touchStartXRef.current,
+        containerPageXRef.current,
+        screenWidth,
+      )
+      if (drawerPosition == 'left') return isEdgeStart && gesture.dx > 0
+      return isEdgeStart && gesture.dx < 0
     },
     onPanResponderGrant: () => {
       animatedValue.stopAnimation()
@@ -189,7 +215,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
 
   if (pinned) {
     return (
-      <View style={styles.container} onLayout={handleLayout}>
+      <View ref={containerRef} style={styles.container} onLayout={handleLayout}>
         <View style={styles.pinnedRow}>
           <View style={[styles.pinnedNav, { width: pinnedWidth, borderRightColor: theme['c-border-background'] }]}>
             {navigationView}
@@ -201,7 +227,7 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
   }
 
   return (
-    <View style={styles.container} onLayout={handleLayout}>
+    <View ref={containerRef} style={styles.container} onLayout={handleLayout}>
       <View style={styles.content} {...edgePan.panHandlers}>
         {children}
       </View>

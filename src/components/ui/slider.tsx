@@ -93,8 +93,20 @@ export const Slider = memo(({
   const thumbWidth = theme['s-slider-thumb-w']
   const thumbHeight = theme['s-slider-thumb-h']
   const height = theme['s-slider-height']
-  const increment = () => { update(current + (step && step > 0 ? step : (maximumValue - minimumValue) / 20)) }
-  const decrement = () => { update(current - (step && step > 0 ? step : (maximumValue - minimumValue) / 20)) }
+  // Accessibility increment/decrement is a complete interaction, not a drag
+  // frame: consumers persist/apply values in onSlidingComplete, so fire the
+  // same lifecycle as a touch drag and leave no lingering drag state.
+  const commitAccessibilityStep = (delta: number) => {
+    const base = dragValue ?? value
+    const next = round(base + delta)
+    currentRef.current = next
+    dragRef.current.active = false
+    propsRef.current.onSlidingStart?.(base)
+    propsRef.current.onValueChange?.(next)
+    propsRef.current.onSlidingComplete?.(next)
+    setDragValue(null)
+  }
+  const accessibilityStep = step && step > 0 ? step : (maximumValue - minimumValue) / 20
 
   return (
     <View
@@ -106,8 +118,8 @@ export const Slider = memo(({
       accessibilityValue={{ min: minimumValue, max: maximumValue, now: current }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={({ nativeEvent }) => {
-        if (nativeEvent.actionName === 'increment') increment()
-        else if (nativeEvent.actionName === 'decrement') decrement()
+        if (nativeEvent.actionName === 'increment') commitAccessibilityStep(accessibilityStep)
+        else if (nativeEvent.actionName === 'decrement') commitAccessibilityStep(-accessibilityStep)
       }}
       {...panResponder.panHandlers}
     >

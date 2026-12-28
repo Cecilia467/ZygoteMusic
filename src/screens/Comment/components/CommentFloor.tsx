@@ -1,4 +1,4 @@
-import { memo, useState, useMemo, useCallback } from 'react'
+import { memo, useState, useMemo, useCallback, useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Icon } from '@/components/ui/icon'
 import { createStyle } from '@/utils/tools'
@@ -22,6 +22,9 @@ function CommentAvatar({ avatar }: Pick<Comment, 'avatar'>) {
   const handleAvatarError = useCallback(() => {
     setIsAvatarError(true)
   }, [])
+  useEffect(() => {
+    setIsAvatarError(false)
+  }, [avatar])
   return (
     <Image
       url={avatar && !isAvatarError ? avatar : defaultUser}
@@ -79,7 +82,7 @@ const CommentFloor = memo(({ comment, isReply = false }: { comment: Comment, isR
               ? (
                   <View style={styles.images} onLayout={onLayout}>
                     {
-                      comment.images.map((url, index) => <CommentImage key={String(index)} url={url} maxWidth={width} />)
+                      comment.images.map((url, index) => <CommentImage key={`${index}_${url}`} url={url} maxWidth={width} />)
                     }
                   </View>
                 )
@@ -124,6 +127,8 @@ const styles = createStyle({
     paddingTop: 5,
     width: '100%',
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
   },
 })
 

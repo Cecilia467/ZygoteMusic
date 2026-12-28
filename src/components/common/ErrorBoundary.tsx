@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactElement, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
+import { Navigation } from 'react-native-navigation'
 import { Text } from '@/components/ui/text'
 import { Button } from '@/components/ui/button'
 
@@ -8,6 +9,12 @@ import { setNavActiveId } from '@/core/common'
 
 interface Props {
   children: ReactNode
+  /** Current RNN component id; required to pop a failed stack screen. */
+  componentId?: string
+  /** Root Home can switch to Settings; stack pages must pop instead. */
+  isHome?: boolean
+  /** Only stack pages can be popped. Overlays (licence/alert) just retry. */
+  canPop?: boolean
 }
 
 interface State {
@@ -45,19 +52,36 @@ export default class ErrorBoundary extends Component<Props, State> {
     this.setState({ error: null })
   }
 
+  handleGoBack = () => {
+    const { componentId, canPop } = this.props
+    if (!componentId || !canPop) return
+    // Keep the error boundary mounted while the native pop animation runs;
+    // clearing the error first would immediately re-render the failed page.
+    void Navigation.pop(componentId).catch(() => {})
+  }
+
   render(): ReactElement {
     const { error } = this.state
     if (error == null) return <>{this.props.children}</>
+    const { isHome, canPop, componentId } = this.props
+    const isStackPage = canPop === true && Boolean(componentId)
 
     return (
       <View className="flex-1 bg-background">
         <ScrollView overScrollMode="never" bounces={false} contentContainerStyle={styles.content}>
           <Text className="text-lg font-semibold">页面渲染出错</Text>
-          <Text variant="muted">该页面遇到未处理的错误，你可以重试或返回上一页。错误详情已写入应用日志。</Text>
+          <Text variant="muted">
+            {isStackPage
+              ? '该页面遇到未处理的错误，你可以重试或返回上一页。错误详情已写入应用日志。'
+              : isHome
+                ? '页面遇到未处理的错误，你可以重试或打开设置。错误详情已写入应用日志。'
+                : '该页面遇到未处理的错误，请重试。错误详情已写入应用日志。'}
+          </Text>
           <Text selectable className="border border-border p-3 text-xs text-muted-foreground">{error.stack ?? error.message}</Text>
           <View style={styles.actions}>
             <Button onPress={this.handleRetry}>重试</Button>
-            <Button variant="outline" onPress={this.handleOpenSettings}>打开菜单</Button>
+            {isHome ? <Button variant="outline" onPress={this.handleOpenSettings}>打开菜单</Button> : null}
+            {isStackPage ? <Button variant="outline" onPress={this.handleGoBack}>返回上一页</Button> : null}
           </View>
         </ScrollView>
       </View>

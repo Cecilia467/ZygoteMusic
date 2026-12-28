@@ -35,7 +35,11 @@ export function Button({ variant = 'default', size = variant === 'plain' ? null 
   const disabled = props.disabled === true
   const stringLabel = typeof children === 'string' || typeof children === 'number'
   const usesStateLayer = theme['c-state-press'] !== 'transparent'
-  const useDisabledOpacity = theme['o-button-disabled'] < 1 || (plain && disabled)
+  // Material themes express disabled states through dedicated colours, so
+  // `o-button-disabled` is 1 there. Plain buttons do not use those colours
+  // (their content is arbitrary), so they still need a visible opacity.
+  const disabledOpacity = theme['o-button-disabled'] < 1 ? theme['o-button-disabled'] : 0.45
+  const useDisabledOpacity = disabled && (plain || theme['o-button-disabled'] < 1)
 
   const colors = (() => {
     if (variant === 'default') {
@@ -108,7 +112,7 @@ export function Button({ variant = 'default', size = variant === 'plain' ? null 
               borderRadius: plain ? undefined : variant === 'play' ? theme['r-play'] : theme['r-control'],
             },
             typeof style === 'function' ? style(state) : style,
-            disabled && useDisabledOpacity ? { opacity: theme['o-button-disabled'] } : {},
+            disabled && useDisabledOpacity ? { opacity: disabledOpacity } : {},
             !disabled && state.pressed && !usesStateLayer ? { opacity: 0.72 } : {},
             !disabled && state.pressed && usesStateLayer && theme['o-press-scale'] !== 1
               ? { transform: [{ scale: theme['o-press-scale'] }] }

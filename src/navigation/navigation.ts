@@ -7,7 +7,7 @@ import {
   COMMENT_SCREEN,
 } from './screenNames'
 
-import { getThemePageColor } from '@/theme'
+import { getThemePageColor, resolveThemeStyle } from '@/theme'
 import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
@@ -16,7 +16,9 @@ import commonState from '@/store/common/state'
 
 const getComponentBackgroundColor = () => {
   const setting = settingState.setting
-  return getThemePageColor(setting['theme.style'], setting['theme.dynamicColor'] ? commonState.themeSeed : null, setting['theme.dynamicColorSource'])
+  const themeSwitching = setting['theme.switch'] ?? true
+  const style = resolveThemeStyle(setting['theme.style'], themeSwitching)
+  return getThemePageColor(style, themeSwitching && setting['theme.dynamicColor'] ? commonState.themeSeed : null, setting['theme.dynamicColorSource'])
 }
 
 // 防止快速连点/同一帧多次触发 push 出重复页面。RNN 的 push 是异步命令，

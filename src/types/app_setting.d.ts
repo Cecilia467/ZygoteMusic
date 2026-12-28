@@ -117,6 +117,12 @@ declare global {
       'theme.dynamicColorSource': 'cover' | 'system'
 
       /**
+       * 主题切换开关（实验室）。关闭后隐藏主题菜单与动态取色设置，
+       * 所有页面回落到默认主题；已保存的主题风格保留，重新开启后恢复。
+       */
+      'theme.switch': boolean
+
+      /**
        * 主题风格：通透（默认）/ Material Design 3 Expressive / MIUIx
        */
       'theme.style': 'translucent' | 'md3' | 'md3e' | 'miuix'

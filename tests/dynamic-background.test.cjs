@@ -59,6 +59,7 @@ test('dynamic background defaults off, survives settings updates and follows the
     '@/store/player/state': player,
     '@/store/common/state': common,
     '@/core/common': { setBgPic(pic) { common.bgPic = pic; changes.push(pic) } },
+    '@/theme/switch': { resolveThemeStyle: (style, enabled) => enabled ? style : 'translucent' },
   }
   const { updateSetting } = load('config/setting.ts', imports)
   const update = patch => {
@@ -123,6 +124,7 @@ test('artwork removes control fills, keeps outline-only panels and dims the artw
 test('theme provider switches native and Uniwind colors together without remounting children', () => {
   let pic = null
   let style = 'translucent'
+  let themeSwitching = true
   let seed = null
   let dynamicColor = false
   let dynamicColorSource = 'cover'
@@ -135,7 +137,7 @@ test('theme provider switches native and Uniwind colors together without remount
     '../theme/state': { ThemeContext: { Provider: 'ThemeContext' } },
     '../common/hook': { useBgPic: () => pic, useThemeSeed: () => seed },
     '../setting/hook': {
-      useSettingValue: key => key === 'theme.style' ? style : key === 'theme.dynamicColor' ? dynamicColor : dynamicColorSource,
+      useSettingValue: key => key === 'theme.style' ? style : key === 'theme.switch' ? themeSwitching : key === 'theme.dynamicColor' ? dynamicColor : dynamicColorSource,
     },
   })
   const children = {}
@@ -147,8 +149,9 @@ test('theme provider switches native and Uniwind colors together without remount
     const scope = root.props.children
     assert.equal(scope.props.children, children)
     assert.equal(scope.key, null)
-    const activeSeed = dynamicColor && (style === 'md3' || style === 'md3e') ? seed : null
-    const expected = palette.getThemePalette(style, Boolean(pic), activeSeed, dynamicColorSource)
+    const effectiveStyle = palette.resolveThemeStyle(style, themeSwitching)
+    const activeSeed = dynamicColor && (effectiveStyle === 'md3' || effectiveStyle === 'md3e') ? seed : null
+    const expected = palette.getThemePalette(effectiveStyle, Boolean(pic), activeSeed, dynamicColorSource)
     assert.equal(root.props.value, expected)
     assert.deepEqual(scope.props.variables, palette.cssVariables(expected))
     return { variables: scope.props.variables, paperTheme: paperRoot.props.theme }
@@ -184,6 +187,14 @@ test('theme provider switches native and Uniwind colors together without remount
   assert.equal(miuixArtwork['--c-primary'], '#277AF7')
   style = 'translucent'
   assert.equal(render().variables, artwork)
+  // Turning theme switching off falls back to the default palette even while a
+  // Material style remains stored; turning it back on restores that style.
+  style = 'md3'
+  themeSwitching = false
+  assert.equal(render().variables, artwork, 'disabling theme switching falls back to the default theme, keeping the default dynamic background')
+  themeSwitching = true
+  assert.equal(render().variables['--c-primary'], palette.getThemePalette('md3', true)['c-primary'])
+  style = 'translucent'
   pic = null
   assert.equal(render().variables, fallback)
 })
@@ -227,7 +238,8 @@ test('wallpaper pauses on covered pages and open overlays, then resumes the paus
       useMotionOverlayActive: () => overlayActive,
     },
     '@/store/common/hook': { useBgPic: () => pic },
-    '@/store/setting/hook': { useSettingValue: () => themeStyle },
+    '@/store/setting/hook': { useSettingValue: key => key === 'theme.style' ? themeStyle : true },
+    '@/theme/switch': { resolveThemeStyle: (style, enabled) => enabled ? style : 'translucent' },
     '@/components/common/Image': { defaultHeaders: {}, getImageHeaders: () => ({}), useImageUri: url => url },
     './player/usePlayerMotion': () => motion,
   })

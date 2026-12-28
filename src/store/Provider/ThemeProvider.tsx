@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { ScopedVariables } from 'uniwind'
-import { cssVariables, getThemePalette } from '@/theme'
+import { cssVariables, getThemePalette, resolveThemeStyle } from '@/theme'
 import { getPaperTheme, PaperProvider } from '../../theme/paper'
 import { useBgPic, useThemeSeed } from '../common/hook'
 import { useSettingValue } from '../setting/hook'
@@ -10,13 +10,15 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   const artwork = useBgPic()
   const themeSeed = useThemeSeed()
   const style = useSettingValue('theme.style')
+  const themeSwitching = useSettingValue('theme.switch')
   const dynamicColor = useSettingValue('theme.dynamicColor')
   const dynamicColorSource = useSettingValue('theme.dynamicColorSource')
-  const isMaterial = style === 'md3' || style === 'md3e'
+  const effectiveStyle = resolveThemeStyle(style, themeSwitching)
+  const isMaterial = effectiveStyle === 'md3' || effectiveStyle === 'md3e'
   const activeSeed = dynamicColor && isMaterial ? themeSeed : null
-  const palette = getThemePalette(style, style === 'translucent' && Boolean(artwork), activeSeed, dynamicColorSource)
+  const palette = getThemePalette(effectiveStyle, effectiveStyle === 'translucent' && Boolean(artwork), activeSeed, dynamicColorSource)
   const variables = cssVariables(palette)
-  const paperTheme = getPaperTheme(style, palette, Boolean(activeSeed))
+  const paperTheme = getPaperTheme(effectiveStyle, palette, Boolean(activeSeed))
   // Portalled UI (react-native-web Modal → Dialog / Alert / Menu / Popup) is
   // appended to <body>, outside the per-screen ScopedVariables wrapper. Without
   // a document-level copy of the palette those dialogs resolve `var(--c-popover)`

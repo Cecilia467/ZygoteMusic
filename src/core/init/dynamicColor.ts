@@ -3,6 +3,7 @@ import { setThemeSeed } from '@/core/common'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
 import { extractColorSeed, getSystemColorSeed } from '@/utils/nativeModules/color'
+import { resolveThemeStyle } from '@/theme/switch'
 
 let requestSeq = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
@@ -40,7 +41,8 @@ const toUri = (pic: string) => {
 const sync = async() => {
   const setting = settingState.setting
   const style = setting['theme.style']
-  const enabled = Platform.OS === 'android' && setting['theme.dynamicColor'] && (style === 'md3' || style === 'md3e')
+  const effectiveStyle = resolveThemeStyle(style, setting['theme.switch'] ?? true)
+  const enabled = Platform.OS === 'android' && setting['theme.dynamicColor'] && (effectiveStyle === 'md3' || effectiveStyle === 'md3e')
   if (!enabled) {
     clearRetry()
     requestSeq++
@@ -103,7 +105,7 @@ export default async() => {
   void sync()
   global.state_event.on('playerMusicInfoChanged', () => { void sync() })
   global.state_event.on('configUpdated', keys => {
-    if (keys.includes('theme.dynamicColor') || keys.includes('theme.dynamicColorSource') || keys.includes('theme.style')) {
+    if (keys.includes('theme.dynamicColor') || keys.includes('theme.dynamicColorSource') || keys.includes('theme.style') || keys.includes('theme.switch')) {
       void sync()
     }
   })

@@ -90,6 +90,7 @@ const defaultSetting: LX.AppSetting = {
   'theme.dynamicBg': false,
   'theme.dynamicColor': true,
   'theme.dynamicColorSource': 'cover',
+  'theme.switch': true,
   'theme.style': 'translucent',
   'theme.fontShadow': false,
   'theme.fontFamily': 'system',

@@ -3,6 +3,9 @@ import { createMd3eRoles, MD3E_ROLES, MD3E_SHAPE } from './md3e'
 import { materialRolesFromScheme, type MaterialRoles } from './material'
 import { MD3DarkTheme, PAPER_SHAPE } from './paper'
 import { darkColors as miuixDark, radius as miuixRadius } from './vendor/miuix/tokens'
+import { DEFAULT_THEME_STYLE, resolveThemeStyle } from './switch'
+
+export { DEFAULT_THEME_STYLE, resolveThemeStyle }
 
 // One palette for both Uniwind and native-only props (SVG, sliders, animations).
 const page = '#141414'
@@ -12,7 +15,6 @@ const scrim = 'rgba(0, 0, 0, 0.82)'
 
 export const THEME_STYLES = ['translucent', 'md3', 'md3e', 'miuix'] as const
 export type ThemeStyle = typeof THEME_STYLES[number]
-export const DEFAULT_THEME_STYLE: ThemeStyle = 'translucent'
 
 const rgba = (color: string, alpha: number) => {
   let red = 0

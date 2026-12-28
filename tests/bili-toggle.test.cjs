@@ -23,10 +23,14 @@ test('Bilibili is disabled by default and the experimental switch is localized',
 })
 
 test('Bilibili cookie setting is only rendered after enabling the experimental switch', () => {
-  const page = read('src/screens/Home/Views/Setting/settings/Source/index.tsx')
-  assert.match(page, /useSettingValue\('bili\.enable'\)/)
-  assert.match(page, /updateSetting\(\{ 'bili\.enable': enabled \}\)/)
-  assert.match(page, /\{biliEnabled \? <BiliCookie \/> : null\}/)
+  const lab = read('src/screens/Home/Views/Setting/settings/Lab/index.tsx')
+  assert.match(lab, /useSettingValue\('bili\.enable'\)/)
+  assert.match(lab, /updateSetting\(\{ 'bili\.enable': enabled \}\)/)
+
+  const source = read('src/screens/Home/Views/Setting/settings/Source/index.tsx')
+  assert.match(source, /useSettingValue\('bili\.enable'\)/)
+  assert.match(source, /\{biliEnabled \? <BiliCookie \/> : null\}/)
+  assert.doesNotMatch(source, /updateSetting\(\{ 'bili\.enable'/)
 })
 
 test('search sources and hot searches hide Bilibili until the switch is enabled', () => {

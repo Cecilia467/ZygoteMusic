@@ -15,17 +15,16 @@ import IsAutoHidePlayBar from './IsAutoHidePlayBar'
 import IsAllowProgressBarSeek from './IsAllowProgressBarSeek'
 import IsAlwaysKeepStatusbarHeight from './IsAlwaysKeepStatusbarHeight'
 import SafeArea from './SafeArea'
-import ThemeStyle from './ThemeStyle'
-import DynamicColor from './DynamicColor'
+import { resolveThemeStyle } from '@/theme/switch'
 
 export default memo(() => {
   const t = useI18n()
   const dynamicBg = useSettingValue('theme.dynamicBg')
   const themeStyle = useSettingValue('theme.style')
-  const supportsDynamicBg = themeStyle === 'translucent'
+  const themeSwitching = useSettingValue('theme.switch')
+  const supportsDynamicBg = resolveThemeStyle(themeStyle, themeSwitching) === 'translucent'
   return (
     <Section>
-      <ThemeStyle />
       <CheckBoxItem
         check={supportsDynamicBg && dynamicBg}
         disabled={!supportsDynamicBg}
@@ -33,7 +32,6 @@ export default memo(() => {
         helpDesc={t('setting_basic_theme_dynamic_bg_tip')}
         onChange={enabled => { updateSetting({ 'theme.dynamicBg': enabled }) }}
       />
-      <DynamicColor />
       <IsStartupAutoPlay />
       <IsStartupPushPlayDetailScreen />
       <IsAutoHidePlayBar />

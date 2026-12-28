@@ -2,7 +2,7 @@ import { Alert } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 
 import { ALERT_DIALOG } from '@/navigation/screenNames'
-import { getThemePageColor } from '@/theme'
+import { getThemePageColor, resolveThemeStyle } from '@/theme'
 import settingState from '@/store/setting/state'
 import commonState from '@/store/common/state'
 import { getTopModalLayer, isModalLayerActive, subscribeModalLayer } from '@/utils/modalLayer'
@@ -168,8 +168,8 @@ const showOverlayAlert = async(token: string, options: AlertOptions) => new Prom
         },
         navigationBar: {
           backgroundColor: getThemePageColor(
-            settingState.setting['theme.style'],
-            settingState.setting['theme.dynamicColor'] ? commonState.themeSeed : null,
+            resolveThemeStyle(settingState.setting['theme.style'], settingState.setting['theme.switch'] ?? true),
+            (settingState.setting['theme.switch'] ?? true) && settingState.setting['theme.dynamicColor'] ? commonState.themeSeed : null,
             settingState.setting['theme.dynamicColorSource'],
           ),
         },

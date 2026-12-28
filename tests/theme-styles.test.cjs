@@ -365,9 +365,9 @@ test('theme switcher renders the default 默认 / MD3 / MD3E / MIUI options and 
   assert.deepEqual(buttons.map(button => button.props.variant), ['outline', 'outline', 'outline', 'default'])
   assert.equal(buttons[3].props.accessibilityState.selected, true)
 
-  const basic = fs.readFileSync(path.join(root, 'src/screens/Home/Views/Setting/settings/Basic/index.tsx'), 'utf8')
-  assert.match(basic, /import ThemeStyle from '\.\/ThemeStyle'/)
-  assert.match(basic, /<ThemeStyle \/>/)
+  const lab = fs.readFileSync(path.join(root, 'src/screens/Home/Views/Setting/settings/Lab/index.tsx'), 'utf8')
+  assert.match(lab, /import ThemeStyle from '\.\.\/Basic\/ThemeStyle'/)
+  assert.match(lab, /<ThemeStyle \/>/)
 })
 
 test('theme switcher strings exist in every supported language', () => {

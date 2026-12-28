@@ -101,6 +101,7 @@ export const SETTING_PAGES = [
   'setting_source',
   'setting_backup',
   'setting_other',
+  'setting_lab',
 ] as const
 
 export type SettingPageId = typeof SETTING_PAGES[number]

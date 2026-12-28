@@ -30,6 +30,7 @@ function loadDynamicColor({ extract, timers } = {}) {
     '@/core/common': { setThemeSeed(seed) { seeds.push(seed) } },
     '@/store/player/state': player,
     '@/store/setting/state': store,
+    '@/theme/switch': { resolveThemeStyle: (style, enabled) => enabled ? style : 'translucent' },
     '@/utils/nativeModules/color': {
       extractColorSeed: async(url) => {
         calls.push(url)

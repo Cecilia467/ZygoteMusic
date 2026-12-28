@@ -9,6 +9,7 @@ import Download from './settings/Download'
 import Source from './settings/Source'
 import Backup from './settings/Backup'
 import Other from './settings/Other'
+import Lab from './settings/Lab'
 
 const sections = {
   setting_basic: Basic,
@@ -20,6 +21,7 @@ const sections = {
   setting_source: Source,
   setting_backup: Backup,
   setting_other: Other,
+  setting_lab: Lab,
 } satisfies Record<SettingPageId, React.ComponentType>
 
 export default function SettingPage({ id }: { id: SettingPageId }) {

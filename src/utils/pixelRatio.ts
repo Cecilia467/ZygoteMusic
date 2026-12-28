@@ -33,7 +33,12 @@ const getWindowSize = () => {
 const getMetrics = (): Metrics => {
   const size = getWindowSize()
   let screenW = size.width
-  let screenH = size.height
+  // Keyboard opening shrinks the Android window height. Typography and layout
+  // scale must follow the physical display, not the keyboard-resized window,
+  // otherwise every TextInput/Text shrinks and the page reflows on focus.
+  const display = Dimensions.get('screen')
+  const displayHeight = display && Number.isFinite(display.height) ? display.height : 0
+  let screenH = Math.max(size.height, displayHeight)
   if (screenW > screenH) {
     const temp = screenW
     screenW = screenH

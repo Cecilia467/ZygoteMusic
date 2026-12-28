@@ -153,6 +153,23 @@ test('window metrics are read live and uninitialized windows cannot collapse tex
   assert.ok(Math.abs(api.scaleSizeH(44) - 35.2) < 1e-9)
 })
 
+test('opening the keyboard does not shrink typography or layout metrics', () => {
+  const { api, state } = loadPixelRatio({ width: 400, height: 800 })
+  const textSize = api.getTextSize(14)
+  const width = api.scaleSizeW(100)
+  const height = api.scaleSizeH(44)
+  assert.equal(textSize, 14)
+  // Android adjustResize reports a shorter window while the IME is visible.
+  state.height = 480
+  assert.equal(api.getTextSize(14), textSize, 'keyboard must not change text size')
+  assert.equal(api.scaleSizeW(100), width, 'keyboard must not change horizontal metrics')
+  assert.equal(api.scaleSizeH(44), height, 'keyboard must not change vertical metrics')
+  // A real orientation/window change still updates the metrics.
+  state.width = 320
+  state.height = 640
+  assert.equal(api.getTextSize(14), 11)
+})
+
 test('Text and Input opt out of native font scaling while explicit sizes still honor the app factor', () => {
   const { Text } = loadText()
   const sized = Text({ size: 14, children: 'sized' })

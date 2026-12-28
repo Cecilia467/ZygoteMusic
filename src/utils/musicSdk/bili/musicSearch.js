@@ -3,6 +3,38 @@ import { getView } from './musicInfo'
 import { stripHtml, normalizeImageUrl, parseDuration, formatDuration } from './util'
 
 const normalizeText = (value) => stripHtml(value).replace(/\s+/g, ' ').trim()
+const normalizeKey = (value) => normalizeText(value).toLowerCase().replace(/[\s\-_.·•,，。!！?？'"“”‘’()（）【】]/g, '')
+
+const matchScore = (value, keyword, weights) => {
+  const text = normalizeKey(value)
+  if (!text || !keyword) return 0
+  if (text === keyword) return weights.exact
+  if (text.startsWith(keyword)) return weights.prefix
+  if (text.includes(keyword)) return weights.includes
+  return 0
+}
+
+/**
+ * Bilibili's relevance order mixes title matches between videos from a matching
+ * UP. Promote UP-name matches first, then title matches, then description/tag
+ * matches; the API order remains the tie-breaker.
+ */
+export const rankSearchResults = (list, keyword) => {
+  const key = normalizeKey(keyword)
+  if (!key) return list
+  return list
+    .map((item, index) => ({
+      item,
+      index,
+      score: Math.max(
+        matchScore(item.singer, key, { exact: 5000, prefix: 3000, includes: 1800 }),
+        matchScore(item.name, key, { exact: 2500, prefix: 1500, includes: 800 }),
+        matchScore(item.desc, key, { exact: 500, prefix: 300, includes: 100 }),
+      ),
+    }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(entry => entry.item)
+}
 
 const toMusicInfo = (item, view) => {
   const bvid = String(item?.bvid ?? view?.bvid ?? '').trim()
@@ -62,6 +94,7 @@ const enrichWithViews = async(items) => {
 
 export default {
   limit: 30,
+  rankSearchResults,
   async search(str, page = 1, limit = 30, retryNum = 0) {
     const keyword = String(str ?? '').trim()
     if (!keyword) return { list: [], allPage: 0, limit, total: 0, source: 'bili' }
@@ -77,7 +110,7 @@ export default {
       if (body?.code !== 0 || !body.data) throw new Error(body?.message || 'bilibili search failed')
       const rawList = Array.isArray(body.data.result) ? body.data.result : []
       const enriched = await enrichWithViews(rawList)
-      const list = enriched.map(item => toMusicInfo(item, item.view)).filter(Boolean)
+      const list = rankSearchResults(enriched.map(item => toMusicInfo(item, item.view)).filter(Boolean), keyword)
       const total = Number(body.data.numResults) || list.length
       const allPage = Number(body.data.numPages) || Math.ceil(total / size) || 0
       return {

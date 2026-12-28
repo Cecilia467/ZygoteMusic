@@ -236,3 +236,38 @@ test('bilibili lyric loader uses the human CC track and never falls back to AI s
   const aiOnly = await loadAiOnly.getLyric({ bvid: 'BV1test' })
   assert.equal(aiOnly.lyric, '')
 })
+
+test('bilibili search prioritizes exact and prefix UP-name matches over title-only matches', async() => {
+  const realUtil = util()
+  const views = {
+    BV1title: { bvid: 'BV1title', title: 'M3R8L3RUN tutorial', owner: { name: 'Other Uploader' } },
+    BV2exact: { bvid: 'BV2exact', title: 'random video', owner: { name: 'M3R8L3RUN' } },
+    BV3prefix: { bvid: 'BV3prefix', title: 'another video', owner: { name: 'M3R8L3RUN Fan' } },
+    BV4none: { bvid: 'BV4none', title: 'unrelated', owner: { name: 'Nobody' } },
+  }
+  const musicSearch = loadTs('src/utils/musicSdk/bili/musicSearch.js', {
+    './request': {
+      fetchJson: async() => ({
+        code: 0,
+        data: {
+          numResults: 4,
+          numPages: 1,
+          pagesize: 30,
+          result: [
+            { bvid: 'BV1title', title: 'M3R8L3RUN tutorial', author: 'Other Uploader', duration: '0:10' },
+            { bvid: 'BV2exact', title: 'random video', author: 'M3R8L3RUN', duration: '0:10' },
+            { bvid: 'BV3prefix', title: 'another video', author: 'M3R8L3RUN Fan', duration: '0:10' },
+            { bvid: 'BV4none', title: 'unrelated', author: 'Nobody', duration: '0:10' },
+          ],
+        },
+      }),
+    },
+    './musicInfo': {
+      getView: async bvid => ({ ...views[bvid], cid: 1, aid: 2, desc: '', pic: '', duration: 10 }),
+    },
+    './util': realUtil,
+  }).default
+  const result = await musicSearch.search('M3R8L3RUN', 1, 30)
+  assert.deepEqual(Array.from(result.list, item => item.songmid), ['BV2exact', 'BV3prefix', 'BV1title', 'BV4none'])
+  assert.equal(musicSearch.rankSearchResults(result.list, 'M3R8L3RUN')[0].songmid, 'BV2exact')
+})

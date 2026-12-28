@@ -12,8 +12,12 @@ import { NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import { type ListInfoItem } from '@/store/songlist/state'
 import settingState from '@/store/setting/state'
+import commonState from '@/store/common/state'
 
-const getComponentBackgroundColor = () => getThemePageColor(settingState.setting['theme.style'])
+const getComponentBackgroundColor = () => {
+  const setting = settingState.setting
+  return getThemePageColor(setting['theme.style'], setting['theme.dynamicColor'] ? commonState.themeSeed : null, setting['theme.dynamicColorSource'])
+}
 
 export async function pushHomeScreen() {
   return Navigation.setRoot({

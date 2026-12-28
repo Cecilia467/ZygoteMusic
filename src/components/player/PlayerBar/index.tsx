@@ -15,11 +15,20 @@ export default memo(({ isHome = false }: { isHome?: boolean }) => {
   const autoHidePlayBar = useSettingValue('common.autoHidePlayBar')
   const isWide = useWideLayout()
   const theme = useTheme()
+  const barRadius = theme['r-playerbar']
 
   if (autoHidePlayBar && keyboardShown) return null
 
   return (
-    <View className="w-full" style={{ backgroundColor: theme['c-playerbar'] }}>
+    <View
+      className="w-full"
+      style={{
+        backgroundColor: theme['c-playerbar'],
+        borderTopLeftRadius: barRadius,
+        borderTopRightRadius: barRadius,
+        overflow: barRadius > 0 ? 'hidden' : 'visible',
+      }}
+    >
       <Separator />
       <View
         className="flex-row items-center gap-3 px-4 py-2"

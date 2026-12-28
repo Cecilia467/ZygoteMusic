@@ -1,0 +1,37 @@
+import { memo } from 'react'
+
+import { Text } from '@/components/ui/text'
+import { updateSetting } from '@/core/common'
+import { useI18n } from '@/lang'
+import { useSettingValue } from '@/store/setting/hook'
+import CheckBoxItem from '../../components/CheckBoxItem'
+import OptionItem from '../../components/OptionItem'
+import SubTitle from '../../components/SubTitle'
+
+export default memo(() => {
+  const t = useI18n()
+  const style = useSettingValue('theme.style')
+  const enabled = useSettingValue('theme.dynamicColor')
+  const source = useSettingValue('theme.dynamicColorSource')
+  const supports = style === 'md3' || style === 'md3e'
+  return (
+    <>
+      <CheckBoxItem
+        check={supports && enabled}
+        disabled={!supports}
+        label={t('setting_basic_theme_dynamic_color')}
+        helpDesc={t('setting_basic_theme_dynamic_color_tip')}
+        onChange={value => { updateSetting({ 'theme.dynamicColor': value }) }}
+      />
+      {supports && enabled
+        ? (
+          <SubTitle title={t('setting_basic_theme_dynamic_color_source')}>
+            <Text variant="muted" className="mb-2 text-xs leading-5">{t('setting_basic_theme_dynamic_color_source_tip')}</Text>
+            <OptionItem check={source === 'cover'} label={t('setting_basic_theme_dynamic_color_source_cover')} onChange={() => { updateSetting({ 'theme.dynamicColorSource': 'cover' }) }} need />
+            <OptionItem check={source === 'system'} label={t('setting_basic_theme_dynamic_color_source_system')} onChange={() => { updateSetting({ 'theme.dynamicColorSource': 'system' }) }} need />
+          </SubTitle>
+          )
+        : null}
+    </>
+  )
+})

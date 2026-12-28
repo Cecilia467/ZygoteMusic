@@ -67,7 +67,7 @@ export default function BottomNav({ activeId }: { activeId: NAV_ID_Type }) {
                 style={{
                   width: showIndicator ? 64 : theme['s-nav-icon'],
                   height: showIndicator ? 32 : theme['s-nav-icon'],
-                  borderRadius: showIndicator ? theme['r-control'] : 0,
+                  borderRadius: showIndicator ? theme['r-nav-indicator'] : 0,
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: selected ? theme['c-nav-selected-bg'] : 'transparent',

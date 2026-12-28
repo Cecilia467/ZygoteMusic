@@ -40,6 +40,10 @@ export class StateEvent extends Event {
     this.emit('bgPicUpdated', bgPic)
   }
 
+  themeSeedUpdated(themeSeed: string | null) {
+    this.emit('themeSeedUpdated', themeSeed)
+  }
+
   playerMusicInfoChanged(musicInfo: PlayerState['musicInfo']) {
     this.emit('playerMusicInfoChanged', musicInfo)
   }

@@ -22,6 +22,11 @@ declare global {
       'common.apiSource': string
 
       /**
+       * Bilibili 登录 Cookie（SESSDATA）。CC 字幕接口需要登录；留空时仍可搜索、播放和下载音频。
+       */
+      'bili.cookie': string
+
+      /**
        * 歌曲分享方式
        */
       'common.shareType': 'system' | 'clipboard'
@@ -95,6 +100,16 @@ declare global {
        * 动态背景
        */
       'theme.dynamicBg': boolean
+
+      /**
+       * Material 动态取色（仅 MD3 / MD3E 生效）
+       */
+      'theme.dynamicColor': boolean
+
+      /**
+       * 动态取色来源：当前封面或系统壁纸（Android 12+ Monet）
+       */
+      'theme.dynamicColorSource': 'cover' | 'system'
 
       /**
        * 主题风格：通透（默认）/ Material Design 3 Expressive / MIUIx

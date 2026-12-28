@@ -4,6 +4,7 @@ import { Navigation } from 'react-native-navigation'
 import { ALERT_DIALOG } from '@/navigation/screenNames'
 import { getThemePageColor } from '@/theme'
 import settingState from '@/store/setting/state'
+import commonState from '@/store/common/state'
 import { getTopModalLayer, isModalLayerActive, subscribeModalLayer } from '@/utils/modalLayer'
 import { getLastPressPoint, type PressPoint } from '@/utils/pressPoint'
 
@@ -160,7 +161,11 @@ const showOverlayAlert = async(token: string, options: AlertOptions) => new Prom
           backgroundColor: 'transparent',
         },
         navigationBar: {
-          backgroundColor: getThemePageColor(settingState.setting['theme.style']),
+          backgroundColor: getThemePageColor(
+            settingState.setting['theme.style'],
+            settingState.setting['theme.dynamicColor'] ? commonState.themeSeed : null,
+            settingState.setting['theme.dynamicColorSource'],
+          ),
         },
       },
     },

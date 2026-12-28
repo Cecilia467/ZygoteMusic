@@ -16,6 +16,7 @@ import IsAllowProgressBarSeek from './IsAllowProgressBarSeek'
 import IsAlwaysKeepStatusbarHeight from './IsAlwaysKeepStatusbarHeight'
 import SafeArea from './SafeArea'
 import ThemeStyle from './ThemeStyle'
+import DynamicColor from './DynamicColor'
 
 export default memo(() => {
   const t = useI18n()
@@ -32,6 +33,7 @@ export default memo(() => {
         helpDesc={t('setting_basic_theme_dynamic_bg_tip')}
         onChange={enabled => { updateSetting({ 'theme.dynamicBg': enabled }) }}
       />
+      <DynamicColor />
       <IsStartupAutoPlay />
       <IsStartupPushPlayDetailScreen />
       <IsAutoHidePlayBar />

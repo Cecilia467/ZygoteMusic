@@ -10,6 +10,7 @@ import com.reactnativenavigation.react.NavigationReactNativeHost;
 import java.util.List;
 
 import cn.yamakiri.zygote.cache.CachePackage;
+import cn.yamakiri.zygote.color.ColorPackage;
 import cn.yamakiri.zygote.crypto.CryptoPackage;
 import cn.yamakiri.zygote.lyric.LyricPackage;
 import cn.yamakiri.zygote.userApi.UserApiPackage;
@@ -30,6 +31,7 @@ public class MainApplication extends NavigationApplication {
       packages.add(new UtilsPackage());
       packages.add(new CryptoPackage());
       packages.add(new UserApiPackage());
+      packages.add(new ColorPackage());
       return packages;
     }
 

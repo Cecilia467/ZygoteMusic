@@ -1,4 +1,6 @@
-import { MD3E_ROLES, MD3E_SHAPE } from './md3e'
+import { Hct, SchemeContent, SchemeTonalSpot, argbFromHex } from '@material/material-color-utilities'
+import { createMd3eRoles, MD3E_ROLES, MD3E_SHAPE } from './md3e'
+import { materialRolesFromScheme, type MaterialRoles } from './material'
 import { MD3DarkTheme, PAPER_SHAPE } from './paper'
 import { darkColors as miuixDark, radius as miuixRadius } from './vendor/miuix/tokens'
 
@@ -134,6 +136,8 @@ function createTranslucentPalette(artwork: boolean) {
     'c-dynamic-shade': 'rgba(8, 9, 14, 0.66)',
     'r-card': 0,
     'r-control': 0,
+    'r-nav-indicator': 0,
+    'r-playerbar': 0,
     'r-input': 0,
     'r-popover': 0,
     'r-dialog': 0,
@@ -299,6 +303,8 @@ function createMd3Palette(): ThemePalette {
     'c-dynamic-shade': 'transparent',
     'r-card': PAPER_SHAPE.card,
     'r-control': PAPER_SHAPE.control,
+    'r-nav-indicator': 9999,
+    'r-playerbar': 28,
     'r-input': PAPER_SHAPE.input,
     'r-popover': PAPER_SHAPE.popover,
     'r-dialog': 7 * MD3DarkTheme.roundness,
@@ -462,6 +468,8 @@ function createMd3ePalette(): ThemePalette {
     'c-dynamic-shade': 'transparent',
     'r-card': 12,
     'r-control': MD3E_SHAPE.control,
+    'r-nav-indicator': 9999,
+    'r-playerbar': 28,
     'r-input': 16,
     'r-popover': 28,
     'r-dialog': 28,
@@ -624,6 +632,8 @@ function createMiuixPalette(): ThemePalette {
     'c-dynamic-shade': 'transparent',
     'r-card': miuixRadius.component,
     'r-control': miuixRadius.component,
+    'r-nav-indicator': 0,
+    'r-playerbar': 20,
     'r-input': miuixRadius.component,
     'r-popover': miuixRadius.bottomSheet,
     'r-dialog': miuixRadius.dialog,
@@ -709,14 +719,142 @@ const artworkPalettes: Partial<Record<ThemeStyle, ThemePalette>> = {
   translucent: artworkColors,
 }
 
+export type DynamicColorSource = 'cover' | 'system'
+
+const dynamicPaletteCache = new Map<string, ThemePalette>()
+
+const normalizeSeed = (seed: string | null | undefined) => {
+  const value = String(seed ?? '').trim()
+  return /^#[0-9a-f]{6}$/i.test(value) ? value : null
+}
+
+/**
+ * Material 3 colour roles overlaid on a style's shape/typography tokens. The
+ * shape, size, weight and elevation tokens stay owned by MD3 / MD3E; only the
+ * colour surface changes with the seed.
+ */
+const applyMaterialRoles = (base: ThemePalette, roles: MaterialRoles): ThemePalette => ({
+  ...base,
+  'c-content-background': roles.background,
+  'c-panel': roles.surfaceContainer,
+  'c-surface': roles.surfaceContainerHigh,
+  'c-popover': roles.surfaceContainerHigh,
+  'c-card': roles.surfaceContainerLow,
+  'c-card-border': 'transparent',
+  'c-menu': roles.surfaceContainer,
+  'c-menu-border': 'transparent',
+  'c-menu-active-bg': roles.secondaryContainer,
+  'c-menu-active-fg': roles.onSecondaryContainer,
+  'c-dialog': roles.surfaceContainerHigh,
+  'c-dialog-border': 'transparent',
+  'c-sheet': roles.surfaceContainerLow,
+  'c-sheet-border': 'transparent',
+  'c-drawer': roles.surfaceContainerLow,
+  'c-drawer-border': 'transparent',
+  'c-appbar': roles.background,
+  'c-appbar-border': 'transparent',
+  'c-playerbar': roles.surfaceContainer,
+  'c-playerbar-border': 'transparent',
+  'c-search': roles.surfaceContainerHigh,
+  'c-search-border': 'transparent',
+  'c-overlay': rgba(roles.scrim, 0.32),
+  'c-drawer-overlay': rgba(roles.scrim, 0.32),
+  'c-font': roles.onSurface,
+  'c-font-label': roles.onSurfaceVariant,
+  'c-icon': roles.onSurfaceVariant,
+  'c-accent': roles.primary,
+  'c-tab-active': roles.primary,
+  'c-tab-inactive': roles.onSurfaceVariant,
+  'c-border-background': roles.outline,
+  'c-divider': roles.outlineVariant,
+  'c-primary': roles.primary,
+  'c-primary-foreground': roles.onPrimary,
+  'c-primary-border': roles.primary,
+  'c-primary-container': roles.primaryContainer,
+  'c-on-primary-container': roles.onPrimaryContainer,
+  'c-secondary-border': roles.tertiary,
+  'c-selected': roles.secondaryContainer,
+  'c-selected-border': 'transparent',
+  'c-track': roles.secondaryContainer,
+  'c-button-filled-bg': roles.primary,
+  'c-button-filled-fg': roles.onPrimary,
+  'c-button-filled-border': 'transparent',
+  'c-button-tonal-bg': roles.secondaryContainer,
+  'c-button-tonal-fg': roles.onSecondaryContainer,
+  'c-button-tonal-border': 'transparent',
+  'c-button-outlined-bg': 'transparent',
+  'c-button-outlined-fg': roles.primary,
+  'c-button-outlined-border': roles.outline,
+  'c-button-text-fg': roles.primary,
+  'c-button-disabled-bg': rgba(roles.onSurface, 0.12),
+  'c-button-disabled-fg': rgba(roles.onSurface, 0.38),
+  'c-button-disabled-border': rgba(roles.onSurface, 0.12),
+  'c-button-filled-disabled-bg': rgba(roles.onSurface, 0.12),
+  'c-button-filled-disabled-fg': rgba(roles.onSurface, 0.38),
+  'c-button-filled-disabled-border': 'transparent',
+  'c-input-bg': 'transparent',
+  'c-input-border': roles.outline,
+  'c-input-focus-border': roles.primary,
+  'c-input-text': roles.onSurface,
+  'c-input-placeholder': roles.onSurfaceVariant,
+  'c-selection': roles.primary,
+  'c-checkbox-border': roles.onSurfaceVariant,
+  'c-checkbox-bg': 'transparent',
+  'c-checkbox-checked-bg': roles.primary,
+  'c-checkbox-check': roles.onPrimary,
+  'c-slider-active': roles.primary,
+  'c-slider-inactive': roles.secondaryContainer,
+  'c-slider-thumb': roles.primary,
+  'c-progress-track': roles.surfaceVariant,
+  'c-progress-buffered': rgba(roles.primary, 0.32),
+  'c-progress-active': roles.primary,
+  'c-progress-thumb': roles.primary,
+  'c-badge-bg': roles.secondaryContainer,
+  'c-badge-fg': roles.onSecondaryContainer,
+  'c-play-bg': roles.primaryContainer,
+  'c-play-fg': roles.onPrimaryContainer,
+  'c-nav-bg': roles.surfaceContainer,
+  'c-nav-selected-bg': roles.secondaryContainer,
+  'c-nav-selected-fg': roles.onSecondaryContainer,
+  'c-nav-unselected-fg': roles.onSurfaceVariant,
+  'c-nav-border': 'transparent',
+  'c-state-press': rgba(roles.onSurface, 0.10),
+  'c-dynamic-shade': 'transparent',
+})
+
+/**
+ * Build a Material palette from an album-cover or system-wallpaper seed.
+ * MD3 uses Content for cover seeds (preserves the artwork hue) and TonalSpot
+ * for wallpaper; MD3E keeps its Expressive scheme.
+ */
+export const createDynamicThemePalette = (style: 'md3' | 'md3e', seed: string, source: DynamicColorSource = 'cover'): ThemePalette => {
+  const normalized = normalizeSeed(seed)
+  if (!normalized) return palettes[style]
+  const seedHex = normalized.toLowerCase()
+  const key = `${style}:${source}:${seedHex}`
+  const cached = dynamicPaletteCache.get(key)
+  if (cached) return cached
+  const hct = Hct.fromInt(argbFromHex(seedHex))
+  const roles = style === 'md3e'
+    ? createMd3eRoles(seedHex)
+    : materialRolesFromScheme(source === 'system' ? new SchemeTonalSpot(hct, true, 0) : new SchemeContent(hct, true, 0))
+  const palette = applyMaterialRoles(palettes[style], roles)
+  if (dynamicPaletteCache.size > 24) dynamicPaletteCache.clear()
+  dynamicPaletteCache.set(key, palette)
+  return palette
+}
+
 /** 动态封面只属于默认（通透）主题；其他主题即使收到 artwork=true 也返回普通调色板。 */
-export const getThemePalette = (style: ThemeStyle, artwork: boolean): ThemePalette => {
+export const getThemePalette = (style: ThemeStyle, artwork: boolean, seed?: string | null, source: DynamicColorSource = 'cover'): ThemePalette => {
+  if ((style === 'md3' || style === 'md3e') && seed && normalizeSeed(seed)) {
+    return createDynamicThemePalette(style, seed, source)
+  }
   const resolved = palettes[style] ?? palettes[DEFAULT_THEME_STYLE]
   if (style === DEFAULT_THEME_STYLE && artwork) return artworkPalettes[style] ?? resolved
   return resolved
 }
 
-export const getThemePageColor = (style: ThemeStyle): string => getThemePalette(style, false)['c-content-background']
+export const getThemePageColor = (style: ThemeStyle, seed?: string | null, source: DynamicColorSource = 'cover'): string => getThemePalette(style, false, seed, source)['c-content-background']
 
 const cssVariableCache = new WeakMap<ThemePalette, Record<string, string>>()
 

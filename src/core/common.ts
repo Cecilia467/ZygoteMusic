@@ -150,3 +150,7 @@ export const showPactModal = () => {
 export const setBgPic = (pic: string | null) => {
   commonActions.setBgPic(pic)
 }
+
+export const setThemeSeed = (seed: string | null) => {
+  commonActions.setThemeSeed(seed)
+}

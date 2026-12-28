@@ -26,8 +26,8 @@ const derivedThemes = new WeakMap<ThemePalette, MD3Theme>()
  * `MD3DarkTheme` untouched; the other styles derive a compatible Paper theme
  * from the app palette so Paper components never fall back to MD3 colours.
  */
-export const getPaperTheme = (style: ThemeStyle, palette: ThemePalette): MD3Theme => {
-  if (style === 'md3') return MD3DarkTheme
+export const getPaperTheme = (style: ThemeStyle, palette: ThemePalette, dynamic = false): MD3Theme => {
+  if (style === 'md3' && !dynamic) return MD3DarkTheme
   const cached = derivedThemes.get(palette)
   if (cached) return cached
   const surface = palette['c-surface'] === 'transparent' ? palette['c-content-background'] : palette['c-surface']

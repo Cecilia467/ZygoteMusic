@@ -30,9 +30,13 @@ export default {
     state.bgPic = pic
     global.state_event.bgPicUpdated(pic)
   },
+  setThemeSeed(seed: string | null) {
+    if (state.themeSeed === seed) return
+    state.themeSeed = seed
+    global.state_event.themeSeedUpdated(seed)
+  },
   setSourceNames(names: InitState['sourceNames']) {
     state.sourceNames = names
     global.state_event.sourceNamesUpdated(names)
   },
 }
-

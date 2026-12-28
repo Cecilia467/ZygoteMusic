@@ -123,6 +123,9 @@ test('artwork removes control fills, keeps outline-only panels and dims the artw
 test('theme provider switches native and Uniwind colors together without remounting children', () => {
   let pic = null
   let style = 'translucent'
+  let seed = null
+  let dynamicColor = false
+  let dynamicColorSource = 'cover'
   const palette = load('theme/index.ts', {})
   const { default: Provider } = load('store/Provider/ThemeProvider.tsx', {
     react: { useEffect: () => {} },
@@ -130,8 +133,10 @@ test('theme provider switches native and Uniwind colors together without remount
     uniwind: { ScopedVariables: 'ScopedVariables' },
     '@/theme': palette,
     '../theme/state': { ThemeContext: { Provider: 'ThemeContext' } },
-    '../common/hook': { useBgPic: () => pic },
-    '../setting/hook': { useSettingValue: () => style },
+    '../common/hook': { useBgPic: () => pic, useThemeSeed: () => seed },
+    '../setting/hook': {
+      useSettingValue: key => key === 'theme.style' ? style : key === 'theme.dynamicColor' ? dynamicColor : dynamicColorSource,
+    },
   })
   const children = {}
   const render = () => {
@@ -142,7 +147,8 @@ test('theme provider switches native and Uniwind colors together without remount
     const scope = root.props.children
     assert.equal(scope.props.children, children)
     assert.equal(scope.key, null)
-    const expected = palette.getThemePalette(style, Boolean(pic))
+    const activeSeed = dynamicColor && (style === 'md3' || style === 'md3e') ? seed : null
+    const expected = palette.getThemePalette(style, Boolean(pic), activeSeed, dynamicColorSource)
     assert.equal(root.props.value, expected)
     assert.deepEqual(scope.props.variables, palette.cssVariables(expected))
     return { variables: scope.props.variables, paperTheme: paperRoot.props.theme }
@@ -156,6 +162,20 @@ test('theme provider switches native and Uniwind colors together without remount
   const md3Artwork = render()
   assert.equal(md3Artwork.paperTheme, paperTheme.MD3DarkTheme, 'MD3 uses Paper MD3DarkTheme directly')
   assert.equal(md3Artwork.variables['--c-primary'], palette.getThemePalette('md3', true)['c-primary'])
+  // Dynamic color rebuilds the MD3 palette and Paper theme from the seed, while
+  // the default theme ignores the seed entirely.
+  dynamicColor = true
+  seed = '#ff0000'
+  const md3Dynamic = render()
+  assert.notEqual(md3Dynamic.variables['--c-primary'], md3Artwork.variables['--c-primary'])
+  assert.equal(md3Dynamic.variables['--c-primary'], palette.getThemePalette('md3', false, seed, 'cover')['c-primary'])
+  assert.notEqual(md3Dynamic.paperTheme, paperTheme.MD3DarkTheme)
+  dynamicColorSource = 'system'
+  const md3System = render()
+  assert.equal(md3System.variables['--c-primary'], palette.getThemePalette('md3', false, seed, 'system')['c-primary'])
+  dynamicColorSource = 'cover'
+  dynamicColor = false
+  seed = null
   style = 'md3e'
   const md3eArtwork = render().variables
   assert.equal(md3eArtwork['--c-primary'], palette.getThemePalette('md3e', true)['c-primary'])

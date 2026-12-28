@@ -7,6 +7,7 @@ import initPlayer from './player'
 import restorePlayInfo from './player/playInfo'
 import dataInit from './dataInit'
 import initCommonState from './common'
+import initDynamicColor from './dynamicColor'
 import { initDeeplink } from './deeplink'
 import { setApiSource } from '@/core/apiSource'
 import commonActions from '@/store/common/action'
@@ -57,6 +58,8 @@ export default async() => {
   bootLog('Play info restored.')
   await initCommonState(setting)
   bootLog('Common State inited.')
+  await initDynamicColor()
+  bootLog('Dynamic color inited.')
 
   // syncSetting()
 

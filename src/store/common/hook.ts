@@ -102,6 +102,13 @@ const subscribeArtwork = (update: () => void) => {
 const getArtwork = () => state.bgPic
 export const useBgPic = () => useSyncExternalStore(subscribeArtwork, getArtwork)
 
+const subscribeThemeSeed = (update: () => void) => {
+  global.state_event.on('themeSeedUpdated', update)
+  return () => { global.state_event.off('themeSeedUpdated', update) }
+}
+const getThemeSeed = () => state.themeSeed
+export const useThemeSeed = () => useSyncExternalStore(subscribeThemeSeed, getThemeSeed)
+
 
 export const useSourceNames = () => {
   const [value, update] = useState(state.sourceNames)

@@ -6,8 +6,9 @@ export interface InitState {
   statusbarHeight: number
   componentIds: Partial<Record<COMPONENT_IDS, string>>
   navActiveId: NAV_ID_Type
-  sourceNames: Record<LX.OnlineSource | 'all', string>
+  sourceNames: Record<LX.OnlineSource, string>
   bgPic: string | null
+  themeSeed: string | null
 }
 
 const initData = {}
@@ -19,6 +20,7 @@ const state: InitState = {
   navActiveId: 'nav_search',
   sourceNames: initData as InitState['sourceNames'],
   bgPic: null,
+  themeSeed: null,
 }
 
 

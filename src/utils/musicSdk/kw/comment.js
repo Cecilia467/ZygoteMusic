@@ -1,6 +1,15 @@
 import { httpFetch } from '../../request'
 import { dateFormat2 } from '../../index'
 
+const decodeMpic = value => {
+  if (!value) return ''
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
 export default {
   _requestObj: null,
   _requestObj2: null,
@@ -58,7 +67,7 @@ export default {
         avatar: item.u_pic,
         userId: item.u_id,
         likedCount: item.like_num,
-        images: item.mpic ? [decodeURIComponent(item.mpic)] : [],
+        images: item.mpic ? [decodeMpic(item.mpic)] : [],
         reply: item.child_comments
           ? item.child_comments.map(i => {
             return {
@@ -70,7 +79,7 @@ export default {
               avatar: i.u_pic,
               userId: i.u_id,
               likedCount: i.like_num,
-              images: i.mpic ? [i.mpic] : [],
+              images: i.mpic ? [decodeMpic(i.mpic)] : [],
             }
           })
           : [],

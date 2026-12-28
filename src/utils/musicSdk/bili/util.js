@@ -40,5 +40,12 @@ export const formatDuration = (seconds) => {
   const total = Math.max(0, Math.floor(Number(seconds) || 0))
   const minutes = Math.floor(total / 60)
   const secs = total % 60
+  // Videos longer than an hour should read as H:MM:SS, matching the other
+  // providers instead of showing "62:05".
+  if (total >= 3600) {
+    const hours = Math.floor(total / 3600)
+    const mins = Math.floor((total % 3600) / 60)
+    return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+  }
   return `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }

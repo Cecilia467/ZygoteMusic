@@ -1,6 +1,7 @@
 import { httpFetch } from '../../request'
 import { getMusicInfo } from './musicInfo'
 import { decrypt } from './utils/mrc'
+import getSongId from './songId'
 
 const mrcTools = {
   rxps: {
@@ -53,26 +54,39 @@ const mrcTools = {
     if (!url) return Promise.resolve('')
     return this.getText(url)
   },
-  async getMusicInfo(songInfo) {
+  async resolveMusicInfo(songInfo) {
     if (!songInfo) throw new Error('获取歌词失败')
-    if (songInfo.mrcUrl == null) {
-      const info = await getMusicInfo(songInfo.songmid)
-      if (!info) throw new Error('获取歌词失败')
-      return info
+    // Any already available lyric URL is enough. Avoid a detail request that
+    // may fail for legacy copyrightId-based songs or transient network errors.
+    if (songInfo.mrcUrl != null || songInfo.lrcUrl) return songInfo
+    let info = await getMusicInfo(songInfo.songmid).catch(() => null)
+    if (!info) {
+      const songId = await getSongId(songInfo).catch(() => null)
+      if (songId && songId !== songInfo.songmid) info = await getMusicInfo(songId).catch(() => null)
     }
-    return songInfo
+    if (!info) throw new Error('获取歌词失败')
+    return info
+  },
+  async getMainLyric(info) {
+    if (info.mrcUrl) {
+      try {
+        const mrcInfo = await this.getMrc(info.mrcUrl)
+        if (mrcInfo?.lyric) return mrcInfo
+      } catch (err) {
+        console.log('migu mrc lyric failed, try lrc:', err?.message ?? err)
+      }
+    }
+    if (info.lrcUrl) return this.getLrc(info.lrcUrl)
+    throw new Error('获取歌词失败')
   },
   getLyric(songInfo) {
     return {
-      promise: this.getMusicInfo(songInfo).then(info => {
-        let p
-        if (info.mrcUrl) p = this.getMrc(info.mrcUrl)
-        else if (info.lrcUrl) p = this.getLrc(info.lrcUrl)
-        if (p == null) return Promise.reject(new Error('获取歌词失败'))
-        return Promise.all([p, this.getTrc(info.trcUrl)]).then(([lrcInfo, tlyric]) => {
-          lrcInfo.tlyric = tlyric
-          return lrcInfo
-        })
+      promise: this.resolveMusicInfo(songInfo).then(async info => {
+        const lrcInfo = await this.getMainLyric(info)
+        // A broken translation URL must not hide a usable main lyric.
+        const tlyric = await this.getTrc(info.trcUrl).catch(() => '')
+        lrcInfo.tlyric = tlyric
+        return lrcInfo
       }),
     }
   },

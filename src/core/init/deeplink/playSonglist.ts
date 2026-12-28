@@ -18,8 +18,11 @@ const playSongListDetail = async(source: LX.OnlineSource, link: string, playInde
   // console.log(source, link, playIndex)
   if (link == null) return
   let isPlayingList = false
-  const id = decodeURIComponent(link)
-  const playListId = `${source}__${decodeURIComponent(link)}`
+  // Callers decode path segments (or the data payload) exactly once before
+  // calling us. Decoding again here turned a valid `%` in a playlist id/url
+  // into a URIError and broke playback.
+  const id = link
+  const playListId = `${source}__${link}`
   let list = (await getListDetail(id, source, 1)).list
   if (list.length && (playIndex == null || list.length > playIndex)) {
     isPlayingList = true

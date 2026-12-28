@@ -36,7 +36,7 @@ export interface LaunchTarget {
 
 const PROTOCOL_RXP = /^(?:lxmusic|xyplayer):\/\//i
 const FILE_URI_RXP = /^file:\/\//i
-const LAUNCH_FILE_EXT_RXP = /\.(?:json|lxmc|js|mp3|flac|ogg|wav|m4a|aac|ape|wma)(?:[?#].*)?$/i
+const LAUNCH_FILE_EXT_RXP = /\.(?:json|lxmc|js|mp3|flac|ogg|wav|m4a|aac|ape|wma|opus)(?:[?#].*)?$/i
 
 /**
  * Convert a `file://` URI into a filesystem path usable by the app's fs layer.

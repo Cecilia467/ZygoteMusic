@@ -1,4 +1,4 @@
-import { createHttpFetch } from './utils'
+import { httpFetch } from '../../request'
 
 export default {
   requestObj: null,
@@ -7,14 +7,17 @@ export default {
   },
   tipSearchBySong(str) {
     this.cancelTipSearch()
-    this.requestObj = createHttpFetch(`https://music.migu.cn/v3/api/search/suggest?keyword=${encodeURIComponent(str)}`, {
+    this.requestObj = httpFetch(`https://music.migu.cn/v3/api/search/suggest?keyword=${encodeURIComponent(str)}`, {
       headers: {
         referer: 'https://music.migu.cn/v3',
       },
     })
-    return this.requestObj.then(body => {
-      return body.songs
-    })
+    return this.requestObj.promise.then(({ statusCode, body }) => {
+      if (statusCode !== 200 || !body || typeof body !== 'object') return []
+      if (body.code != null && body.code !== '000000') return []
+      const data = body.data && typeof body.data === 'object' ? body.data : body
+      return Array.isArray(data.songs) ? data.songs : []
+    }).catch(() => [])
   },
   handleResult(rawData) {
     return rawData.map(info => `${info.name} - ${info.singerName}`)

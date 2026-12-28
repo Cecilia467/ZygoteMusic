@@ -31,10 +31,14 @@ export const parseLinkQuery = (search: string): Record<string, string> => {
   return params
 }
 
-const handleLinkAction = async(link: string) => {
+export const handleLinkAction = async(link: string) => {
   // console.log(link)
-  const [url, search] = link.split('?')
-  const [type, action, ...paths] = url.replace(/^(?:lxmusic|xyplayer):\/\//, '').split('/')
+  // 只按第一个 `?` 切分：query 的值本身可能包含 `?`（例如 url=https://...?id=1），
+  // 用 split('?') 会把第二个 `?` 之后的内容全部丢掉。
+  const queryIndex = link.indexOf('?')
+  const url = queryIndex < 0 ? link : link.slice(0, queryIndex)
+  const search = queryIndex < 0 ? '' : link.slice(queryIndex + 1)
+  const [type, action, ...paths] = url.replace(/^(?:lxmusic|xyplayer):\/\//i, '').split('/')
   const params: {
     paths: string[]
     data?: string
@@ -62,27 +66,35 @@ const handleLinkAction = async(link: string) => {
   }
 }
 
-const handleFileAction = async(link: string) => {
+export const handleFileAction = async(link: string) => {
   const file = await stat(link)
   // console.log(file)
+  // Some content providers (or a deleted document) can report a null display name.
+  const fileName = file.name ?? ''
+  const normalizedFile = { ...file, name: fileName }
   // Extensions from the OS may be upper-case (e.g. `.MP3`); normalise before matching.
-  switch (extname(file.name).toLowerCase()) {
+  switch (extname(fileName).toLowerCase()) {
     case 'json':
     case 'lxmc':
-      await handleFileLXMCAction(file)
+      await handleFileLXMCAction(normalizedFile)
       break
     case 'js':
-      await handleFileJSAction(file)
+      await handleFileJSAction(normalizedFile)
       break
     case 'ogg':
     case 'flac':
     case 'wav':
     case 'mp3':
-      await handleFileMusicAction(file)
+    case 'm4a':
+    case 'aac':
+    case 'ape':
+    case 'wma':
+    case 'opus':
+      await handleFileMusicAction(normalizedFile)
       break
     default:
       if (!file.mimeType?.startsWith('audio/')) throw new Error('Unknown file type')
-      await handleFileMusicAction(file)
+      await handleFileMusicAction(normalizedFile)
       break
   }
 }
@@ -92,14 +104,15 @@ const handleFileAction = async(link: string) => {
 
 
 const runLinkAction = async(link: string) => {
-  if (link.startsWith('lxmusic://') || link.startsWith('xyplayer://')) {
+  const lowerLink = link.toLowerCase()
+  if (lowerLink.startsWith('lxmusic://') || lowerLink.startsWith('xyplayer://')) {
     try {
       await handleLinkAction(link)
     } catch (err: any) {
       errorDialog(err.message)
       // focusWindow()
     }
-  } else if (link.startsWith('file://') || link.startsWith('content://')) {
+  } else if (lowerLink.startsWith('file://') || lowerLink.startsWith('content://')) {
     try {
       await handleFileAction(link)
     } catch (err: any) {
@@ -290,29 +303,41 @@ const initUwpLaunch = async() => {
   }
 }
 
+let linkingListenerAdded = false
 const initDeeplinkOnce = async() => {
-  Linking.addEventListener('url', ({ url }) => {
-    if (Platform.OS === 'web') {
-      // Web/UWP: a Linking-style url may be emitted by the native launch shim;
-      // normalise file URIs and de-duplicate against bridge/global delivery.
-      handleLaunchUrl(url)
-      return
-    }
-    console.log('deeplink', url)
-    void runLinkAction(url)
-  })
+  if (!linkingListenerAdded) {
+    Linking.addEventListener('url', ({ url }) => {
+      if (Platform.OS === 'web') {
+        // Web/UWP: a Linking-style url may be emitted by the native launch shim;
+        // normalise file URIs and de-duplicate against bridge/global delivery.
+        handleLaunchUrl(url)
+        return
+      }
+      console.log('deeplink', url)
+      void runLinkAction(url)
+    })
+    linkingListenerAdded = true
+  }
 
   if (Platform.OS !== 'web') {
     // On web `Linking.getInitialURL()` is just window.location.href, never a launch target.
-    const initialUrl = await Linking.getInitialURL()
-    if (initialUrl != null) {
-      console.log('deeplink', initialUrl)
-      void runLinkAction(initialUrl)
+    try {
+      const initialUrl = await Linking.getInitialURL()
+      if (initialUrl != null) {
+        console.log('deeplink', initialUrl)
+        void runLinkAction(initialUrl)
+      }
+    } catch (err: any) {
+      console.warn('[deeplink] getInitialURL failed:', getErrorMessage(err))
     }
   }
 
   if (Platform.OS === 'web' || getBridge() || getGlobalObject().__ZYGOTE_UWP_LAUNCH__) {
-    await initUwpLaunch()
+    try {
+      await initUwpLaunch()
+    } catch (err: any) {
+      console.warn('[deeplink] initUwpLaunch failed:', getErrorMessage(err))
+    }
   }
 }
 
@@ -321,8 +346,13 @@ let initPromise: Promise<void> | null = null
 export const initDeeplink = async(): Promise<void> => {
   // Idempotent: initDeeplink may be reached from both the home-push hook and
   // PactModal after accepting the agreement; listeners must only be wired once.
-  initPromise ??= initDeeplinkOnce().catch((err: any) => {
-    console.warn('[deeplink] init failed:', getErrorMessage(err))
-  })
+  // 失败（如 Linking.addEventListener 抛错）时清空缓存，允许下一次调用重试；
+  // 已注册的 listener 由 linkingListenerAdded 保证不会重复添加。
+  if (!initPromise) {
+    initPromise = initDeeplinkOnce().catch((err: any) => {
+      console.warn('[deeplink] init failed:', getErrorMessage(err))
+      initPromise = null
+    })
+  }
   await initPromise
 }

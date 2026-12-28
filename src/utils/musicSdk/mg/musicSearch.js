@@ -101,10 +101,13 @@ export default {
     return list
   },
   search(str, page = 1, limit, retryNum = 0) {
-    if (++retryNum > 3) return Promise.reject(new Error('try max num'))
+    if (retryNum > 2) return Promise.reject(new Error('try max num'))
     if (limit == null) limit = this.limit
     return this.musicSearch(str, page, limit).then(result => {
-      if (!result || result.code !== '000000') return Promise.reject(new Error(result ? result.info : '搜索失败'))
+      if (!result || result.code !== '000000') {
+        if (retryNum < 2) return this.search(str, page, limit, retryNum + 1)
+        return Promise.reject(new Error(result ? result.info : '搜索失败'))
+      }
       const songResultData = result.songResultData || { resultList: [], totalCount: 0 }
 
       const list = this.filterData(songResultData.resultList)

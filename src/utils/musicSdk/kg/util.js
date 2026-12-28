@@ -11,7 +11,9 @@ export const decodeLyric = str => new Promise(resolve => {
   for (let i = 0, len = buf_str.length; i < len; i++) {
     buf_str[i] = buf_str[i] ^ enc_key[i % 16]
   }
-  const result = inflate(buf_str, { to: 'string' })
+  // pako 3 removed the `to: 'string'` option; decode the inflated bytes here
+  // so callers always receive a string (kg/lyric.parseLyric calls str.replace).
+  const result = Buffer.from(inflate(buf_str)).toString('utf8')
   resolve(result)
 })
 

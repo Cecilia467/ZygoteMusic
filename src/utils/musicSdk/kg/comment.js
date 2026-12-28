@@ -2,6 +2,27 @@ import { httpFetch } from '../../request'
 import { decodeName, dateFormat2 } from '../../index'
 import { signatureParams } from './util'
 
+const parseDateTime = value => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value < 1e12 ? value * 1000 : value
+  const text = String(value ?? '').trim()
+  if (!text) return 0
+  if (/^\d+$/.test(text)) {
+    const n = Number(text)
+    return n < 1e12 ? n * 1000 : n
+  }
+  // API returns `YYYY-MM-DD HH:mm:ss`; parse explicitly so Hermes does not
+  // depend on non-ISO Date.parse support.
+  const match = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/.exec(text)
+  if (match) {
+    return new Date(
+      Number(match[1]), Number(match[2]) - 1, Number(match[3]),
+      Number(match[4] ?? 0), Number(match[5] ?? 0), Number(match[6] ?? 0),
+    ).getTime()
+  }
+  const parsed = Date.parse(text)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
 export default {
   _requestObj: null,
   _requestObj2: null,
@@ -61,13 +82,14 @@ export default {
   },
   filterComment(rawList) {
     return rawList.map(item => {
+      const time = parseDateTime(item.addtime)
       let data = {
         id: item.id,
         text: decodeName((item.atlist ? this.replaceAt(item.content, item.atlist) : item.content) || ''),
         images: item.images ? item.images.map(i => i.url) : [],
         location: item.location,
         time: item.addtime,
-        timeStr: dateFormat2(new Date(item.addtime).getTime()),
+        timeStr: time ? dateFormat2(time) : '',
         userName: item.user_name,
         avatar: item.user_pic,
         userId: item.user_id,

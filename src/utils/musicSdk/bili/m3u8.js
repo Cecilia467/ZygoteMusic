@@ -7,21 +7,44 @@ export const resolveUrl = (baseUrl, uri) => {
   const value = String(uri ?? '').trim()
   if (!value) return ''
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return value
+  const base = String(baseUrl ?? '')
+  const origin = /^([a-z][a-z0-9+.-]*:\/\/[^/?#]+)/i.exec(base)?.[1] ?? ''
   if (value.startsWith('//')) {
-    const scheme = /^([a-z][a-z0-9+.-]*:)/i.exec(baseUrl)?.[1] ?? 'https:'
+    const scheme = /^([a-z][a-z0-9+.-]*:)/i.exec(base)?.[1] ?? 'https:'
     return scheme + value
   }
-  const base = String(baseUrl ?? '')
-  const origin = /^([a-z][a-z0-9+.-]*:\/\/[^/]+)/i.exec(base)?.[1] ?? ''
-  if (value.startsWith('/')) return origin + value
-  const cleanBase = base.split(/[?#]/)[0]
+  // Query-only / fragment-only references keep the base path instead of
+  // resolving against the containing directory (`?token=...` must stay on
+  // master.m3u8, not become `/a/?token=...`).
+  if (value.startsWith('?')) return base.split('#')[0].split('?')[0] + value
+  if (value.startsWith('#')) return base.split('#')[0] + value
+  const baseNoQuery = base.split(/[?#]/)[0]
+  const basePath = origin ? baseNoQuery.slice(origin.length) : baseNoQuery
   // Work on the path part only: when the base URL has no path (e.g.
   // `https://cdn.example`) `lastIndexOf('/')` would point inside the scheme
   // and resolve the relative URL to `https://a.m3u8`.
-  const pathPart = origin ? cleanBase.slice(origin.length) : cleanBase
-  const slashIndex = pathPart.lastIndexOf('/')
-  const dir = slashIndex >= 0 ? pathPart.slice(0, slashIndex + 1) : (origin ? '/' : '')
-  return origin + dir + value.replace(/^\.\//, '')
+  let pathPart
+  if (value.startsWith('/')) {
+    pathPart = value
+  } else {
+    const slashIndex = basePath.lastIndexOf('/')
+    const dir = slashIndex >= 0 ? basePath.slice(0, slashIndex + 1) : '/'
+    pathPart = dir + value.replace(/^\.\//, '')
+  }
+  // Normalize `.` / `..` path segments so signed CDN URLs with `../` still
+  // point at the real resource.
+  const segments = []
+  for (const segment of pathPart.split('/')) {
+    if (segment === '.') continue
+    if (segment === '..') {
+      if (segments.length > 1) segments.pop()
+      continue
+    }
+    segments.push(segment)
+  }
+  let normalized = segments.join('/')
+  if (!normalized.startsWith('/')) normalized = `/${normalized}`
+  return origin + normalized
 }
 
 const parseAttributes = (text) => {

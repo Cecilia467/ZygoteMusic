@@ -19,12 +19,11 @@ export default {
     if (!rawData) return result
     for (let i = 0; i < rawData.length; i++) {
       const info = rawData[i]
-      let songId = info.MUSICRID.replace('MUSIC_', '')
-
-      if (!info.N_MINFO) {
-        console.log('N_MINFO is undefined')
-        return null
+      if (!info || !info.MUSICRID || !info.N_MINFO) {
+        console.log('kw search item missing MUSICRID/N_MINFO, skip')
+        continue
       }
+      let songId = String(info.MUSICRID).replace('MUSIC_', '')
 
       const types = []
       const _types = {}

@@ -167,9 +167,19 @@ export default {
     const request = httpFetch(requestUrl, { cache: 'default' }).promise
 
     return request.then(({ statusCode, body }) => {
-      const rawData = wbdCrypto.decodeData(body)
-      const data = rawData.data
-      if (statusCode !== 200 || rawData.code != 200 || !data.musiclist) return this.getList(id, page, retryNum)
+      // Non-200/HTML responses are common when the signed endpoint is rate
+      // limited. Decode only after checking the status and treat malformed
+      // bodies as a normal retryable failure instead of throwing SyntaxError.
+      if (statusCode !== 200 || typeof body !== 'string') return this.getList(id, page, retryNum)
+      let rawData
+      try {
+        rawData = wbdCrypto.decodeData(body)
+      } catch (err) {
+        console.log('kw leaderboard decode failed:', err?.message ?? err)
+        return this.getList(id, page, retryNum)
+      }
+      const data = rawData?.data
+      if (rawData?.code != 200 || !data?.musiclist) return this.getList(id, page, retryNum)
 
       const total = parseInt(data.total)
       const list = this.filterData(data.musiclist)

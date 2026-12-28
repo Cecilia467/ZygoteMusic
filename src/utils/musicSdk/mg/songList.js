@@ -98,7 +98,7 @@ export default {
 
   getListDetail(id, page, retryNum = 0) { // 获取歌曲列表内的音乐
     if (/\/playlist[/?]/.test(id)) {
-      id = /(?:playlistId|id)=(\d+)/.exec(id)?.[1]
+      id = /(?:playlistId|id)=(\d+)/.exec(id)?.[1] ?? /\/playlist\/(\d+)/.exec(id)?.[1]
       if (!id) throw new Error('list detail id parse failed')
     } else if (this.regExps.listDetailLink.test(id)) {
       id = id.replace(this.regExps.listDetailLink, '$1')
@@ -126,11 +126,15 @@ export default {
     return this._requestObj_list.promise.then(({ body }) => {
       if (body.code !== '000000') return this.getList(sortId, tagId, page, ++tryNum)
       const list = body.data.contents ? this.filterList2(body.data.contents) : this.filterList(body.data.contentItemList[1].itemList)
+      // The recommendation endpoint ignores pageNo and returns the same fixed
+      // list on every page. Report it as a single page so "load more" ends
+      // instead of repeatedly appending duplicates.
+      const isRecommend = !tagId
       return {
         list,
-        total: 99999,
+        total: isRecommend ? list.length : 99999,
         page,
-        limit: this.limit_list,
+        limit: isRecommend ? (list.length || this.limit_list) : this.limit_list,
         source: 'mg',
       }
     })

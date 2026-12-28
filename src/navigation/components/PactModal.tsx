@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
 import { View, ScrollView } from 'react-native'
-import { Navigation } from 'react-native-navigation'
 
 import { Button } from '@/components/ui/button'
 import { createStyle, openUrl } from '@/utils/tools'
@@ -11,6 +10,8 @@ import { exitApp } from '@/utils/nativeModules/utils'
 import { updateSetting } from '@/core/common'
 import { initDeeplink } from '@/core/init/deeplink'
 import settingState from '@/store/setting/state'
+import { addMotionOverlay } from '@/utils/motionVisibility'
+import { dismissOverlay } from '../utils'
 
 const FORCE_CLICK_COUNT = 5
 
@@ -69,7 +70,7 @@ const Footer = ({ componentId, modalRef }: { componentId: string, modalRef: Reac
     if (!isAgreePact) updateSetting({ 'common.isAgreePact': true })
     // 先播放收起动画，再关闭弹窗
     modalRef.current?.hide(() => {
-      void Navigation.dismissOverlay(componentId).then(() => {
+      void dismissOverlay(componentId).then(() => {
         if (!isAgreePact) void initDeeplink()
       })
     })
@@ -119,6 +120,7 @@ const Footer = ({ componentId, modalRef }: { componentId: string, modalRef: Reac
 
 const PactModal = ({ componentId }: { componentId: string }) => {
   const modalRef = useRef<ModalContentType>(null)
+  useEffect(() => addMotionOverlay(), [])
 
   return (
     <ModalContent ref={modalRef} title="许可协议">

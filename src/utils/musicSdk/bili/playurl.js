@@ -81,7 +81,9 @@ export const resolveM3u8Audio = async(url, depth = 0) => {
 }
 
 export const resolveBiliAudio = async(songInfo, type, { forDownload = false } = {}) => {
-  const bvid = String(songInfo?.bvid ?? songInfo?.songmid ?? '').trim()
+  // Use `||` so an empty `bvid` falls back to a valid `songmid` (legacy/imported
+  // Bilibili tracks can carry `bvid: ''`).
+  const bvid = String(songInfo?.bvid || songInfo?.songmid || '').trim()
   if (!bvid) throw new Error('bilibili bvid missing')
   // Search results and saved tracks already carry cid/aid. Only ask the view
   // endpoint when something is missing, so a rate-limited view API does not

@@ -170,13 +170,26 @@ const searchMusic = async(name, singer, albumName, interval) => {
     id: `sp_${name}_s${singer}_a${albumName}_i${interval ?? ''}`,
   })
 }
+export const splitSearchName = (name) => {
+  // Song titles may contain '-'. Split on the last dash so "A - B - C"
+  // becomes name "A - B" + singer "C" instead of dropping "C".
+  const parts = String(name ?? '').split('-').map(val => val.trim())
+  if (parts.length < 2) return { name: String(name ?? '').trim(), singer: '' }
+  const singer = parts.pop() ?? ''
+  return { name: parts.join(' - ').trim(), singer }
+}
+
 const handleSearchPlayMusic = async({ paths, data }) => {
   // console.log(paths, data)
   let info
   if (paths.length) {
     let name = paths[0].trim()
     let singer = ''
-    if (name.includes('-')) [name, singer] = name.split('-').map(val => val.trim())
+    if (name.includes('-')) {
+      const parsed = splitSearchName(name)
+      name = parsed.name
+      singer = parsed.singer
+    }
     info = {
       name,
       singer,

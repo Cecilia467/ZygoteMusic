@@ -16,12 +16,25 @@ import { getLocalFilePath } from '@/utils/music'
 import { readLyric, readPic } from '@/utils/localMediaMetadata'
 import { stat } from '@/utils/fs'
 
+const splitNameAndSinger = (value: string): [string, string] | null => {
+  const index = value.lastIndexOf('-')
+  if (index < 0) return null
+  return [value.slice(0, index).trim(), value.slice(index + 1).trim()]
+}
+
 const getOtherSourceByLocal = async<T>(musicInfo: LX.Music.MusicInfoLocal, handler: (infos: LX.Music.MusicInfoOnline[]) => Promise<T>) => {
   let result: LX.Music.MusicInfoOnline[] = []
-  result = await getOtherSource(musicInfo)
+  try {
+    result = await getOtherSource(musicInfo)
+  } catch (err) {
+    // A failed metadata search (timeout/network) must not skip the filename
+    // based fallbacks below.
+    console.warn('find other source by metadata failed', err)
+  }
   if (result.length) try { return await handler(result) } catch {}
-  if (musicInfo.name.includes('-')) {
-    const [name, singer] = musicInfo.name.split('-').map(val => val.trim())
+  const nameParts = splitNameAndSinger(musicInfo.name)
+  if (nameParts) {
+    const [name, singer] = nameParts
     result = await getOtherSource({
       ...musicInfo,
       name,
@@ -37,10 +50,14 @@ const getOtherSourceByLocal = async<T>(musicInfo: LX.Music.MusicInfoLocal, handl
   }
   let fileName = (await stat(musicInfo.meta.filePath).catch(() => ({ name: null }))).name ?? musicInfo.meta.filePath.split(/\/|\\/).at(-1)
   if (fileName) {
-    fileName = fileName.substring(0, fileName.lastIndexOf('.'))
+    // Files without an extension (some content providers / virtual paths) must
+    // keep their name; substring(0, -1) produced an empty search keyword.
+    const dotIndex = fileName.lastIndexOf('.')
+    if (dotIndex > 0) fileName = fileName.substring(0, dotIndex)
     if (fileName != musicInfo.name) {
-      if (fileName.includes('-')) {
-        const [name, singer] = fileName.split('-').map(val => val.trim())
+      const fileParts = splitNameAndSinger(fileName)
+      if (fileParts) {
+        const [name, singer] = fileParts
         result = await getOtherSource({
           ...musicInfo,
           name,

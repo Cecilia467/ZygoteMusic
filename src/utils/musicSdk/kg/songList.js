@@ -197,7 +197,7 @@ export default {
       name: item.specialname,
       time: dateFormat(item.publish_time || item.publishtime, 'Y-M-D'),
       img: item.img || item.imgurl,
-      total: item.songcount,
+      total: item.songcount ?? item.song_count ?? item.songcnt,
       grade: item.grade,
       desc: item.intro,
       source: 'kg',

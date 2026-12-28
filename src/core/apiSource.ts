@@ -43,6 +43,10 @@ const clearInitTimeout = () => {
 }
 
 export const setApiSource = (requestedApiId: string) => {
+  // init/userApi 通过该回调在初始化失败时回退，避免在 init 模块里静态 import
+  // apiSource 造成循环依赖/旧测试 mock 缺项。
+  const lxWithFallback = global.lx as unknown as { fallbackToBuiltinApiSource?: () => void }
+  lxWithFallback.fallbackToBuiltinApiSource = fallbackToBuiltinApiSource
   const seq = ++sourceRequestSeq
   clearInitTimeout()
   let apiId = requestedApiId
@@ -101,4 +105,13 @@ export const setApiSource = (requestedApiId: string) => {
       global.state_event.apiSourceUpdated(apiId)
     })
   }
+}
+
+/**
+ * 当前用户源初始化失败（或没有声明可播放的 source）时回退到可用内置源。
+ * 与超时/`setUserApi` reject 路径保持一致，避免停留在 `apiInitPromise=false`
+ * 的坏源上，导致所有播放请求直接以 `source init failed` 失败。
+ */
+export const fallbackToBuiltinApiSource = () => {
+  setApiSource(getFallbackApiId())
 }

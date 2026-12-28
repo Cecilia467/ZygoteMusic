@@ -10,7 +10,13 @@ export default async(setting: LX.AppSetting) => {
   global.i18n = createI18n()
 
   if (!lang || !global.i18n.availableLocales.includes(lang)) {
-    const deviceLanguage = (await getDeviceLanguage() ?? '').toLowerCase()
+    // 语言探测失败不应阻断启动：回退到英文，后续用户仍可在设置里切换。
+    let deviceLanguage = ''
+    try {
+      deviceLanguage = (await getDeviceLanguage() ?? '').toLowerCase()
+    } catch (err) {
+      console.warn('get device language failed', err)
+    }
     if (global.i18n.availableLocales.includes(deviceLanguage as I18n['locale'])) {
       lang = deviceLanguage as I18n['locale']
     } else {

@@ -54,11 +54,12 @@ const parseLyric = str => {
 export default {
   getIntv(interval) {
     if (!interval) return 0
-    let intvArr = interval.split(':')
+    const intvArr = String(interval).trim().split(':')
+    if (intvArr.length < 2 || intvArr.some(part => !/^\d+$/.test(part))) return 0
     let intv = 0
     let unit = 1
     while (intvArr.length) {
-      intv += (intvArr.pop()) * unit
+      intv += parseInt(intvArr.pop(), 10) * unit
       unit *= 60
     }
     // `interval` is `mm:ss`; Kugou's lyric search expects `timelength` in
@@ -80,7 +81,7 @@ export default {
         requestObj.cancelHttp = tryRequestObj.cancelHttp.bind(tryRequestObj)
         return tryRequestObj.promise
       }
-      if (body.candidates.length) {
+      if (Array.isArray(body?.candidates) && body.candidates.length) {
         let info = body.candidates[0]
         return { id: info.id, accessKey: info.accesskey, fmt: (info.krctype == 1 && info.contenttype != 1) ? 'krc' : 'lrc' }
       }
@@ -120,8 +121,18 @@ export default {
 
     return requestObj
   },
+  getTime(songInfo) {
+    const raw = Number(songInfo._interval)
+    // New search results carry milliseconds; old saved/deeplink data may carry
+    // seconds. Prefer the interval string whenever the raw value looks like
+    // seconds, and never emit NaN.
+    if (Number.isFinite(raw) && raw >= 10000) return raw
+    const fromInterval = this.getIntv(songInfo.interval)
+    if (fromInterval) return fromInterval
+    return Number.isFinite(raw) && raw > 0 ? raw : 0
+  },
   getLyric(songInfo, tryNum = 0) {
-    let requestObj = this.searchLyric(songInfo.name, songInfo.hash, songInfo._interval || this.getIntv(songInfo.interval))
+    let requestObj = this.searchLyric(songInfo.name, songInfo.hash, this.getTime(songInfo))
 
     requestObj.promise = requestObj.promise.then(result => {
       if (!result) return Promise.reject(new Error('Get lyric failed'))

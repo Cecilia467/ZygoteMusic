@@ -99,11 +99,14 @@ export const findMusic = async(musicInfo) => {
   }
   const getIntv = (interval) => {
     if (!interval) return 0
-    let intvArr = interval.split(':')
+    // Accept `mm:ss` / `hh:mm:ss`; `--/--` and other placeholders mean the
+    // duration is unknown and must not poison comparisons with NaN.
+    const intvArr = String(interval).trim().split(':')
+    if (intvArr.length < 2 || intvArr.some(part => !/^\d+$/.test(part))) return NaN
     let intv = 0
     let unit = 1
     while (intvArr.length) {
-      intv += parseInt(intvArr.pop()) * unit
+      intv += parseInt(intvArr.pop(), 10) * unit
       unit *= 60
     }
     return intv
@@ -114,7 +117,14 @@ export const findMusic = async(musicInfo) => {
   const fSinger = filterStr(sortSingle(singer)).toLowerCase()
   const fAlbumName = filterStr(albumName).toLowerCase()
   const fInterval = getIntv(interval)
-  const isEqualsInterval = (intv) => Math.abs((fInterval || intv) - (intv || fInterval)) <= 5
+  const isEqualsInterval = (intv) => {
+    const target = Number.isFinite(fInterval) ? fInterval : 0
+    const candidate = Number.isFinite(intv) ? intv : 0
+    // Unknown duration on either side is treated as a match; only two known
+    // durations are compared.
+    if (!target || !candidate) return true
+    return Math.abs(target - candidate) <= 5
+  }
   // Version markers such as "live"/"demo"/"mix" are plain substrings of
   // unrelated titles ("Alive", "Demons", "Remix"). English markers must be
   // delimited as words; CJK markers can stay substring matches.

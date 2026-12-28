@@ -100,49 +100,62 @@ const resolveWy = async(musicInfo: LX.Music.MusicInfoOnline, quality: LX.Quality
 }
 
 /**
- * QQ Music vkey endpoint. Sending `filename` makes the anonymous endpoint answer
- * retcode 104009 (invalidq); omitting it lets the server choose the available
- * format (usually a C400 .m4a). Empty purl means the song needs a login/VIP.
+ * QQ Music vkey endpoint. The anonymous endpoint only returns the format the
+ * account is allowed to stream: asking for a high-quality `filename` yields an
+ * empty purl (or retcode 104009) for login/VIP-only quality, so try the
+ * requested quality first and fall back to the server-chosen C400 .m4a.
  */
-const resolveTx = async(musicInfo: LX.Music.MusicInfoOnline): Promise<FallbackMusicUrl | null> => {
+const resolveTx = async(musicInfo: LX.Music.MusicInfoOnline, quality: LX.Quality): Promise<FallbackMusicUrl | null> => {
   const mid = String((musicInfo as any).songmid ?? '').trim()
   if (!mid) return null
-  const data = JSON.stringify({
-    req_0: {
-      module: 'vkey.GetVkeyServer',
-      method: 'CgiGetVkey',
-      param: {
-        guid: '10000',
-        songmid: [mid],
-        songtype: [0],
-        uin: '0',
-        loginflag: 1,
-        platform: '20',
+  const mediaMid = String((musicInfo as any).strMediaMid ?? mid).trim() || mid
+  const attempts: Array<{ filename?: string, type?: LX.Quality }> = quality === 'flac' || quality === 'flac24bit' || quality === 'wav' || quality === 'ape'
+    ? [{ filename: `F000${mediaMid}.flac`, type: 'flac' }, { filename: `M800${mediaMid}.mp3`, type: '320k' }, {}]
+    : quality === '320k'
+      ? [{ filename: `M800${mediaMid}.mp3`, type: '320k' }, {}]
+      : [{}]
+  for (const attempt of attempts) {
+    const param: Record<string, any> = {
+      guid: '10000',
+      songmid: [mid],
+      songtype: [0],
+      uin: '0',
+      loginflag: 1,
+      platform: '20',
+    }
+    if (attempt.filename) param.filename = [attempt.filename]
+    const data = JSON.stringify({
+      req_0: {
+        module: 'vkey.GetVkeyServer',
+        method: 'CgiGetVkey',
+        param,
       },
-    },
-    comm: { uin: '0', format: 'json', ct: 24, cv: 0 },
-  })
-  try {
-    const body = await requestJson(`http://u.y.qq.com/cgi-bin/musicu.fcg?format=json&data=${encodeURIComponent(data)}`, {
-      Referer: 'https://y.qq.com/',
+      comm: { uin: '0', format: 'json', ct: 24, cv: 0 },
     })
-    const info = body?.req_0?.data?.midurlinfo?.[0]
-    const sip = body?.req_0?.data?.sip?.[0]
-    const purl = info?.purl
-    if (typeof purl !== 'string' || !purl) return null
-    const base = typeof sip === 'string' && sip ? sip : 'http://ws.stream.qqmusic.qq.com/'
-    const url = base + purl
-    const file = String(info?.filename ?? purl).toLowerCase()
-    const type: LX.Quality = file.includes('.flac') || file.startsWith('f000')
-      ? 'flac'
-      : file.startsWith('m800')
-        ? '320k'
-        : '128k'
-    return isHttpUrl(url) ? { url, type } : null
-  } catch (err: any) {
-    console.log('fallback tx music url failed:', err?.message ?? err)
-    return null
+    try {
+      const body = await requestJson(`http://u.y.qq.com/cgi-bin/musicu.fcg?format=json&data=${encodeURIComponent(data)}`, {
+        Referer: 'https://y.qq.com/',
+      })
+      const info = body?.req_0?.data?.midurlinfo?.[0]
+      const sip = body?.req_0?.data?.sip?.[0]
+      const purl = info?.purl
+      if (typeof purl !== 'string' || !purl) continue
+      const base = typeof sip === 'string' && sip ? sip : 'http://ws.stream.qqmusic.qq.com/'
+      const url = base + purl
+      const file = String(info?.filename ?? purl).toLowerCase()
+      const type: LX.Quality = attempt.type ?? (
+        file.includes('.flac') || file.startsWith('f000')
+          ? 'flac'
+          : file.startsWith('m800')
+            ? '320k'
+            : '128k'
+      )
+      if (isHttpUrl(url)) return { url, type }
+    } catch (err: any) {
+      console.log('fallback tx music url failed:', err?.message ?? err)
+    }
   }
+  return null
 }
 
 /**
@@ -181,7 +194,7 @@ export const getFallbackMusicUrl = async(
     switch (musicInfo.source) {
       case 'kw': return await resolveKw(musicInfo, quality)
       case 'wy': return await resolveWy(musicInfo, quality)
-      case 'tx': return await resolveTx(musicInfo)
+      case 'tx': return await resolveTx(musicInfo, quality)
       case 'kg': return await resolveKg(musicInfo, quality)
       default: return null
     }

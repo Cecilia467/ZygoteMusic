@@ -56,6 +56,7 @@ const handlePlaySonglist = async({ paths, data }) => {
     url: null,
     index: null,
   }
+  const fromData = data != null
   if (data) {
     songlistInfo = data
   } else {
@@ -78,6 +79,21 @@ const handlePlaySonglist = async({ paths, data }) => {
   ], songlistInfo)
 
   if (!songlistInfo.id && !songlistInfo.url) throw new Error('id or url missing')
+
+  // Path form has already been decoded by handleLinkAction; the JSON `data`
+  // form has not. Decode it here once so playSonglist can use the value as-is.
+  if (fromData) {
+    const decodeValue = (value) => {
+      if (value == null) return value
+      try {
+        return decodeURIComponent(String(value))
+      } catch {
+        return String(value)
+      }
+    }
+    if (songlistInfo.id != null) songlistInfo.id = decodeValue(songlistInfo.id)
+    if (songlistInfo.url != null) songlistInfo.url = decodeValue(songlistInfo.url)
+  }
 
   await playSonglist(songlistInfo.source, songlistInfo.id ?? songlistInfo.url, songlistInfo.index)
 }

@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { BackHandler } from 'react-native'
-import { Navigation } from 'react-native-navigation'
 
 import AlertContent, { type AlertContentType } from '@/components/common/AlertContent'
 import { resolveAlert, type AlertAction } from '@/utils/alert'
+import { addMotionOverlay } from '@/utils/motionVisibility'
+import { dismissOverlay } from '../utils'
 
 export interface AlertDialogProps {
   componentId: string
@@ -33,6 +34,7 @@ export default ({
     })
     return () => { subscription.remove() }
   }, [bgClose, cancelValue])
+  useEffect(() => addMotionOverlay(), [])
 
   return (
     <AlertContent
@@ -44,7 +46,7 @@ export default ({
       cancelValue={cancelValue}
       onClosed={(value) => {
         resolveAlert(token, value)
-        void Navigation.dismissOverlay(componentId)
+        void dismissOverlay(componentId)
       }}
     />
   )

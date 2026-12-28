@@ -6,9 +6,11 @@ import registerScreens from './registerScreens'
 import { removeComponentId } from '@/core/common'
 import { onAppLaunched } from './regLaunchedEvent'
 import { setForegroundScreen } from '@/utils/motionVisibility'
+import { isForegroundScreenName } from './screenNames'
 
 let unRegisterEvent: ReturnType<ReturnType<typeof Navigation.events>['registerScreenPoppedListener']>
 let unRegisterAppearEvent: ReturnType<ReturnType<typeof Navigation.events>['registerComponentDidAppearListener']> | undefined
+let unRegisterAppLaunched: (() => void) | undefined
 
 const init = (callback: () => void | Promise<void>) => {
   // Register all screens on launch
@@ -18,14 +20,18 @@ const init = (callback: () => void | Promise<void>) => {
   unRegisterAppearEvent?.remove()
   // RNN keeps covered stack screens attached and does not emit disappear for them on push,
   // so track the most recently appeared screen to pause wallpaper motion on covered pages.
-  unRegisterAppearEvent = Navigation.events().registerComponentDidAppearListener(({ componentId }) => {
+  // Overlays also emit componentDidAppear but never re-appear the page below on
+  // dismiss; ignore them here and pause motion via addMotionOverlay instead.
+  unRegisterAppearEvent = Navigation.events().registerComponentDidAppearListener(({ componentId, componentName }) => {
+    if (!isForegroundScreenName(componentName)) return
     setForegroundScreen(componentId)
   })
 
   unRegisterEvent = Navigation.events().registerScreenPoppedListener(({ componentId }) => {
     removeComponentId(componentId)
   })
-  onAppLaunched(() => {
+  unRegisterAppLaunched?.()
+  unRegisterAppLaunched = onAppLaunched(() => {
     console.log('Register app launched listener')
     void callback()
   })

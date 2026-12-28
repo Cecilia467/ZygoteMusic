@@ -190,6 +190,8 @@ test('F-01: getPlayQuality 在内置能力表/能力表缺失时都能选中歌�
     'react-native-background-timer': esmDefault({ setTimeout: () => 1, clearTimeout() {} }),
     '@/utils/musicSdk/api-source': { apis: () => ({}) },
     '@/utils/musicSdk/fallbackUrl': { getFallbackMusicUrl: async() => null },
+    '@/utils/request': { checkUrl: async() => {} },
+    '@/utils/musicSdk/bili/headers': { BILI_REQUEST_HEADERS: {} },
   }, { lx, BackgroundTimer: { setTimeout: () => 1, clearTimeout() {} } })
 
   const musicInfo = qualitys => ({ source: 'kw', meta: { _qualitys: qualitys } })

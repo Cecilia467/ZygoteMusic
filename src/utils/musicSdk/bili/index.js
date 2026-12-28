@@ -5,7 +5,7 @@ import { resolveBiliAudio } from './playurl'
 import { getLyric } from './lyric'
 import { normalizeImageUrl } from './util'
 
-const getBvid = (songInfo) => String(songInfo?.bvid ?? songInfo?.songmid ?? '').trim()
+const getBvid = (songInfo) => String(songInfo?.bvid || songInfo?.songmid || '').trim()
 
 const bili = {
   musicSearch,
@@ -49,7 +49,8 @@ const bili = {
     return getView(getBvid(songInfo))
   },
   getMusicDetailPageUrl(songInfo) {
-    return `https://www.bilibili.com/video/${getBvid(songInfo)}`
+    const bvid = getBvid(songInfo)
+    return bvid ? `https://www.bilibili.com/video/${bvid}` : ''
   },
 }
 

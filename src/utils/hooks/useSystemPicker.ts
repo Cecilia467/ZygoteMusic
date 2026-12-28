@@ -19,10 +19,17 @@ export function useSystemPicker() {
         return !isUnmounted.current && dir?.isDirectory ? dir.path : null
       }
 
+      // Every pick gets its own directory: reusing one fixed temp path made a
+      // second pick overwrite a file that the first pick's caller was still
+      // reading (same display name -> same destination path).
+      const pickDir = `${TEMP_FILE_PATH}/pick-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      const removePickDir = async() => {
+        await unlink(pickDir).catch(() => {})
+      }
       const file = await selectFile({
         extTypes: options.extensions,
         mimeTypes: options.mimeTypes,
-        toPath: TEMP_FILE_PATH,
+        toPath: pickDir,
       })
       if (!file) return null
 
@@ -30,6 +37,7 @@ export function useSystemPicker() {
       if (isUnmounted.current || !matchesExtension) {
         if (!isUnmounted.current) toast(global.i18n.t('storage_file_no_match'), 'long')
         await unlink(file.data).catch(() => {})
+        await removePickDir()
         return null
       }
       return file.data

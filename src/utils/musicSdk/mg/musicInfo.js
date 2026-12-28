@@ -2,6 +2,21 @@ import { sizeFormate, formatPlayTime } from '../../index'
 import { createHttpFetch } from './utils'
 import { formatSingerName } from '../utils'
 
+const normalizeMgImg = (img) => {
+  if (!img) return null
+  return /^https?:/i.test(img) ? img : `http://d.musicapp.migu.cn${img}`
+}
+
+// Migu `length` may be `mm:ss` or `hh:mm:ss`; the list UI expects `mm:ss`
+// (minutes are not capped at 59), so hours must be folded into minutes.
+const parseMgLength = (value) => {
+  const match = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(String(value ?? '').trim())
+  if (!match) return null
+  const hours = match[1] ? parseInt(match[1], 10) : 0
+  const minutes = parseInt(match[2], 10) + hours * 60
+  return `${String(minutes).padStart(2, '0')}:${match[3]}`
+}
+
 const createGetMusicInfosTask = (ids) => {
   let list = ids
   let tasks = []
@@ -61,8 +76,6 @@ export const filterMusicInfoList = (rawList) => {
       }
     })
 
-    const intervalTest = /(\d\d:\d\d)$/.test(item.length)
-
     list.push({
       singer: formatSingerName(item.artists, 'name'),
       name: item.songName,
@@ -71,8 +84,8 @@ export const filterMusicInfoList = (rawList) => {
       songmid: item.songId,
       copyrightId: item.copyrightId,
       source: 'mg',
-      interval: intervalTest ? RegExp.$1 : null,
-      img: item.albumImgs?.length ? item.albumImgs[0].img : null,
+      interval: parseMgLength(item.length),
+      img: item.albumImgs?.length ? normalizeMgImg(item.albumImgs[0].img) : null,
       lrc: null,
       lrcUrl: item.lrcUrl,
       mrcUrl: item.mrcUrl,
@@ -137,7 +150,7 @@ export const filterMusicInfoListV5 = (rawList) => {
       copyrightId: item.copyrightId,
       source: 'mg',
       interval: formatPlayTime(item.duration),
-      img: item.img3 || item.img2 || item.img1 || null,
+      img: normalizeMgImg(item.img3 || item.img2 || item.img1),
       lrc: null,
       lrcUrl: item.lrcUrl,
       mrcUrl: item.mrcUrl,

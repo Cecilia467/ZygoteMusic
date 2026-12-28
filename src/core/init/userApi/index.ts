@@ -107,11 +107,17 @@ export default async(setting: LX.AppSetting) => {
       return
     }
     if (info.id !== settingState.setting['common.apiSource']) return
+    // 旧脚本迟到的失败事件没有 script id（preload 侧失败事件不带 id），会被
+    // nativeModules 补成当前源。若当前源已经结算成功，直接忽略，避免把成功
+    // 状态改成失败并弹出错误框。
+    if (!status && global.lx.apiInitPromise[1]) return
     setUserApiStatus(status, errorMessage)
+    let failed = !status
+    let failureMessage = errorMessage
     if (status) {
+      let apis: Record<string, { getMusicUrl?: (...args: any[]) => any, getLyric?: (...args: any[]) => any, getPic?: (...args: any[]) => any }> = {}
+      let qualitys: LX.QualityList = {}
       if (info.sources) {
-        let apis: any = {}
-        let qualitys: LX.QualityList = {}
         for (const [source, { actions, type, qualitys: sourceQualitys }] of Object.entries(info.sources)) {
           if (type != 'music') continue
           apis[source as LX.Source] = {}
@@ -207,23 +213,41 @@ export default async(setting: LX.AppSetting) => {
           }
           qualitys[source as LX.Source] = sourceQualitys
         }
+      }
+      // 脚本 init 成功但未声明任何可播放 source 时不能把 apiInitPromise 结算为
+      // true：否则后续播放会拿不到 apis[source].getMusicUrl，只能抛 TypeError。
+      if (Object.values(apis).some(api => typeof api.getMusicUrl === 'function')) {
         global.lx.qualityList = qualitys
         global.lx.apis = apis
         // NOTE: do not emit apiSourceUpdated here. The source switch already
         // emitted it (core/apiSource.ts) to abort in-flight requests; emitting
         // again after init would reject requests started after init resolved.
+      } else {
+        failed = true
+        failureMessage ||= 'No usable music source declared'
       }
-    } else {
-      if (errorMessage) {
+    }
+    if (failed) {
+      setUserApiStatus(false, failureMessage)
+      if (failureMessage) {
         void tipDialog({
           title: global.i18n.t('dialog_title_source_init_failed'),
-          message: `${global.i18n.t('user_api__init_failed_alert', { name: info.name })}\n${errorMessage}`,
+          message: `${global.i18n.t('user_api__init_failed_alert', { name: info.name })}\n${failureMessage}`,
           // selection: true,
           btnText: global.i18n.t('ok'),
         })
       }
+      // 失败后与超时路径一致回退到可用内置源。必须在结算 apiInitPromise 前
+      // 调用：内置源分支会复用同一个 pending Promise 并把它结算为 true，
+      // 这样正在等待音源就绪的播放请求可以直接继续，而不是收到 false。
+      try {
+        const fallback = (global.lx as unknown as { fallbackToBuiltinApiSource?: () => void }).fallbackToBuiltinApiSource
+        if (typeof fallback === 'function') fallback()
+      } catch (err) {
+        console.warn('fallback to builtin api source failed', err)
+      }
     }
-    if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](status)
+    if (!global.lx.apiInitPromise[1]) global.lx.apiInitPromise[2](!failed)
   }
   const showUpdateAlert = ({ name, log, updateUrl }: UpdateInfoParams) => {
     if (updateUrl) {

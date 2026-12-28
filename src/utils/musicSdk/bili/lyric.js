@@ -3,7 +3,7 @@ import { getPlayerInfo, getView } from './musicInfo'
 import { selectSubtitle, subtitleToLrc } from './subtitle'
 
 export const getLyric = async(songInfo) => {
-  const bvid = String(songInfo?.bvid ?? songInfo?.songmid ?? '').trim()
+  const bvid = String(songInfo?.bvid || songInfo?.songmid || '').trim()
   if (!bvid) return { lyric: '', tlyric: '' }
   let cid = songInfo?.cid ? String(songInfo.cid) : ''
   let aid = songInfo?.aid ? String(songInfo.aid) : ''

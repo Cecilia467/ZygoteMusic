@@ -3,7 +3,8 @@ import { View, ScrollView } from 'react-native'
 import { Button } from '@/components/ui/button'
 import { Row } from '@/components/ui/row'
 import { Text } from '@/components/ui/text'
-import { confirmDialog } from '@/utils/tools'
+import { confirmDialog, toast } from '@/utils/tools'
+import { log } from '@/utils/log'
 import { useI18n } from '@/lang'
 import { useUserApiList, state as userApiState } from '@/store/userApi'
 import { useSettingValue } from '@/store/setting/hook'
@@ -63,12 +64,16 @@ export default () => {
       bgClose: false,
     })
     if (!confirm) return
-    void removeUserApi([id]).finally(() => {
+    void removeUserApi([id]).then(() => {
       if (settingState.setting['common.apiSource'] == id) {
         let backApiId = apiSourceInfo.find(api => !api.disabled)?.id
         if (!backApiId) backApiId = userApiState.list[0]?.id
         setApiSource(backApiId ?? '')
       }
+    }).catch((err: any) => {
+      // 删除失败时源仍在列表里，不能把当前音源切走；同时避免未处理拒绝。
+      log.error(err?.stack ?? err)
+      toast(`${global.i18n.t('dialog_title_remove_source')}: ${String(err?.message ?? err)}`, 'long')
     })
   }, [])
   const handleChangeAllowShowUpdateAlert = useCallback((id: string, enabled: boolean) => {

@@ -12,7 +12,23 @@ export const getView = async(bvid, { isRefresh = false } = {}) => {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const body = await fetchJson(`https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(id)}`)
-      if (body?.code !== 0 || !body.data) throw new Error(body?.message || 'bilibili video info failed')
+      if (body?.code === -412) {
+        lastError = new Error(body?.message || 'bilibili rate limited (412)')
+        if (attempt < 2) {
+          await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)))
+          await refreshBuvidCookie().catch(() => {})
+          continue
+        }
+        break
+      }
+      if (body?.code !== 0 || !body.data) {
+        // A deterministic API error (deleted/private/invalid video) will not
+        // become valid by refreshing buvid or waiting; fail fast instead of
+        // tripling every search-enrichment lookup.
+        lastError = new Error(body?.message || 'bilibili video info failed')
+        lastError.noRetry = true
+        break
+      }
       viewCache.set(id, { time: Date.now(), data: body.data })
       if (viewCache.size > 80) {
         const oldest = [...viewCache.entries()].sort((a, b) => a[1].time - b[1].time)[0]
@@ -21,15 +37,18 @@ export const getView = async(bvid, { isRefresh = false } = {}) => {
       return body.data
     } catch (err) {
       lastError = err
-      if (attempt < 2) {
+      if (!err?.noRetry && attempt < 2) {
         await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)))
         await refreshBuvidCookie().catch(() => {})
       }
+      if (err?.noRetry) break
     }
   }
   // A stale view still carries a usable cid/aid/cover; prefer it over failing
   // playback/lyric entirely when every refresh attempt was rate-limited.
-  if (cached) return cached.data
+  // Only use it when it actually has a cid: returning a stale record without a
+  // cid makes playurl fail with a misleading "cid missing" error.
+  if (cached?.data?.cid) return cached.data
   throw lastError ?? new Error('bilibili video info failed')
 }
 

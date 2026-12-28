@@ -54,7 +54,8 @@ export default {
       songmid: rawData.Audioid,
       source: 'kg',
       interval: formatPlayTime(rawData.Duration),
-      _interval: rawData.Duration,
+      // Search returns seconds; lyric search expects milliseconds.
+      _interval: Number(rawData.Duration) * 1000,
       img: null,
       lrc: null,
       otherSource: null,

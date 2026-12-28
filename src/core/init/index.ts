@@ -28,42 +28,71 @@ const handlePushedHomeScreen = () => {
 }
 
 let isInited = false
-export default async() => {
+let initPromise: Promise<() => void> | null = null
+
+const doInit = async() => {
   if (isInited) return handlePushedHomeScreen
   bootLog('Initing...')
   commonActions.setFontSize(global.lx.fontSize)
   bootLog('Font size changed.')
-  const setting = await initSetting()
-  bootLog('Setting inited.')
+  let setting: LX.AppSetting
+  try {
+    setting = await initSetting()
+    bootLog('Setting inited.')
+  } catch (err) {
+    // 设置损坏/读取失败时使用默认设置继续启动；用户仍可在设置里修复或重置。
+    console.warn('init setting failed, use defaults', err)
+    bootLog('Setting init failed, use defaults.')
+    setting = settingState.setting
+  }
   // console.log(setting)
 
-  await initTheme(setting)
-  bootLog('Theme inited.')
-  await initI18n(setting)
-  bootLog('I18n inited.')
+  const runStep = async(name: string, task: () => void | Promise<void>) => {
+    try {
+      await task()
+      bootLog(`${name} inited.`)
+    } catch (err) {
+      console.warn(`init ${name} failed`, err)
+      bootLog(`${name} init failed.`)
+    }
+  }
 
-  await initUserApi(setting)
-  bootLog('User Api inited.')
+  await runStep('Theme', async() => initTheme(setting))
+  await runStep('I18n', async() => initI18n(setting))
+  await runStep('User Api', async() => initUserApi(setting))
 
-  setApiSource(setting['common.apiSource'])
-  bootLog('Api inited.')
+  await runStep('Api', () => { setApiSource(setting['common.apiSource']) })
 
-  registerPlaybackService()
-  bootLog('Playback Service Registered.')
-  await initPlayer(setting)
-  bootLog('Player inited.')
-  await dataInit(setting)
-  bootLog('Data inited.')
-  await restorePlayInfo(setting)
-  bootLog('Play info restored.')
-  await initCommonState(setting)
-  bootLog('Common State inited.')
-  await initDynamicColor()
-  bootLog('Dynamic color inited.')
+  await runStep('Playback Service', () => { registerPlaybackService() })
+  await runStep('Player', async() => initPlayer(setting))
+  await runStep('Data', async() => dataInit(setting))
+  try {
+    await restorePlayInfo(setting)
+    bootLog('Play info restored.')
+  } catch (err) {
+    // 恢复失败时清掉标记，否则后续播放/退出保存会一直认为“正在恢复”。
+    global.lx.restorePlayInfo = null
+    console.warn('restore play info failed', err)
+    bootLog('Play info restore failed.')
+  }
+  await runStep('Common State', async() => initCommonState(setting))
+  await runStep('Dynamic color', async() => initDynamicColor())
 
   // syncSetting()
 
   isInited ||= true
 
   return handlePushedHomeScreen
+}
+
+export default async() => {
+  if (isInited) return handlePushedHomeScreen
+  if (initPromise) return initPromise
+  initPromise = doInit()
+  try {
+    return await initPromise
+  } finally {
+    // eslint-disable-next-line require-atomic-updates
+    initPromise = null
+  }
 }

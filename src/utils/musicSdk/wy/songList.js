@@ -21,7 +21,6 @@ export default {
   limit_list: 30,
   limit_song: 100000,
   successCode: 200,
-  cookie: 'MUSIC_U=',
   sortList: [
     {
       name: '最热',
@@ -32,6 +31,7 @@ export default {
   regExps: {
     listDetailLink: /^.+(?:\?|&)id=(\d+)(?:&.*$|#.*$|$)/,
     listDetailLink2: /^.+\/playlist\/(\d+)\/\d+\/.+$/,
+    listDetailLink3: /^.*\/playlist\/(\d+)(?:[/?#].*)?$/,
   },
 
   async handleParseId(link, retryNum = 0) {
@@ -40,9 +40,10 @@ export default {
     const requestObj_listDetailLink = httpFetch(link)
     const { url, statusCode } = await requestObj_listDetailLink.promise
     if (statusCode > 400) return this.handleParseId(link, ++retryNum)
-    return this.regExps.listDetailLink.test(url)
-      ? url.replace(this.regExps.listDetailLink, '$1')
-      : url.replace(this.regExps.listDetailLink2, '$1')
+    if (this.regExps.listDetailLink.test(url)) return url.replace(this.regExps.listDetailLink, '$1')
+    if (this.regExps.listDetailLink2.test(url)) return url.replace(this.regExps.listDetailLink2, '$1')
+    if (this.regExps.listDetailLink3.test(url)) return url.replace(this.regExps.listDetailLink3, '$1')
+    throw new Error('link get failed')
   },
 
   async getListId(id) {
@@ -57,6 +58,8 @@ export default {
         id = id.replace(this.regExps.listDetailLink, '$1')
       } else if (this.regExps.listDetailLink2.test(id)) {
         id = id.replace(this.regExps.listDetailLink2, '$1')
+      } else if (this.regExps.listDetailLink3.test(id)) {
+        id = id.replace(this.regExps.listDetailLink3, '$1')
       } else {
         id = await this.handleParseId(id)
       }
@@ -67,17 +70,16 @@ export default {
     if (tryNum > 2) return Promise.reject(new Error('try max num'))
 
     const { id, cookie } = await this.getListId(rawId)
-    if (cookie) this.cookie = cookie
 
     // The old encrypted weapi/linuxapi endpoints now answer HTTP 200 with an empty
     // body. The public /api/ endpoints used by music.163.com's own web player are
     // still available and return the same playlist/privileges shape.
-    const requestObj_listDetail = httpFetch(`https://music.163.com/api/v6/playlist/detail?id=${encodeURIComponent(id)}&n=${this.limit_song}&s=8`, {
-      headers: {
-        ...wyHeaders,
-        Cookie: this.cookie,
-      },
-    })
+    const headers = { ...wyHeaders }
+    // The `id###token` cookie belongs to this playlist only. Never persist it
+    // on the module: later public playlists must not inherit another user's
+    // MUSIC_U session.
+    if (cookie) headers.Cookie = cookie
+    const requestObj_listDetail = httpFetch(`https://music.163.com/api/v6/playlist/detail?id=${encodeURIComponent(id)}&n=${this.limit_song}&s=8`, { headers })
     const { statusCode, body } = await requestObj_listDetail.promise
     if (statusCode !== 200 || !body || body.code !== this.successCode || !body.playlist) return this.getListDetail(rawId, page, ++tryNum)
     let limit = 1000

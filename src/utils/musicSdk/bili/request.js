@@ -84,10 +84,13 @@ const buildCookie = async(withCookie) => {
   return parts.join('; ')
 }
 
-export const fetchJson = async(url, { withCookie = false, timeout = 15000 } = {}) => {
-  const headers = { ...BILI_HEADERS }
+export const fetchJson = async(url, { withCookie = false, timeout = 15000, extraCookie = '', headers: extraHeaders } = {}) => {
+  const headers = { ...BILI_HEADERS, ...extraHeaders }
   const cookie = await buildCookie(withCookie)
-  if (cookie) headers.Cookie = cookie
+  const cookieParts = []
+  if (cookie) cookieParts.push(cookie)
+  if (extraCookie) cookieParts.push(extraCookie)
+  if (cookieParts.length) headers.Cookie = cookieParts.join('; ')
   const { body } = await httpFetch(url, { method: 'get', headers, timeout }).promise
   if (typeof body === 'string') {
     if (/^\s*<(!doctype|html)/i.test(body)) throw new Error('bilibili request blocked (412)')

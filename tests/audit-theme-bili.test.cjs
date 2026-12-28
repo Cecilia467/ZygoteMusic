@@ -243,6 +243,7 @@ function loadBiliSearch({ fetchJson, getView }) {
   return loadTs('src/utils/musicSdk/bili/musicSearch.js', {
     './request': { fetchJson, refreshBuvidCookie: async() => {} },
     './musicInfo': { getView },
+    './wbi': { fetchUpUploads: async() => ({ items: [], total: 0 }) },
     './util': util,
   }).default
 }

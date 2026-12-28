@@ -179,6 +179,7 @@ test('bilibili search maps title, author, description, cover and duration', asyn
         owner: { name: 'Uploader' },
       }),
     },
+    './wbi': { fetchUpUploads: async() => ({ items: [], total: 0 }) },
     './util': realUtil,
   }).default
   const result = await musicSearch.search('jay', 1, 30)
@@ -265,9 +266,178 @@ test('bilibili search prioritizes exact and prefix UP-name matches over title-on
     './musicInfo': {
       getView: async bvid => ({ ...views[bvid], cid: 1, aid: 2, desc: '', pic: '', duration: 10 }),
     },
+    './wbi': { fetchUpUploads: async() => ({ items: [], total: 0 }) },
     './util': realUtil,
   }).default
   const result = await musicSearch.search('M3R8L3RUN', 1, 30)
   assert.deepEqual(Array.from(result.list, item => item.songmid), ['BV2exact', 'BV3prefix', 'BV1title', 'BV4none'])
   assert.equal(musicSearch.rankSearchResults(result.list, 'M3R8L3RUN')[0].songmid, 'BV2exact')
+})
+
+test('bilibili search shows all uploads of an exact UP first, then other results', async() => {
+  const realUtil = util()
+  const upCalls = []
+  const searchBody = {
+    code: 0,
+    data: {
+      numResults: 2,
+      numPages: 1,
+      pagesize: 2,
+      result: [
+        { bvid: 'BVother', title: 'Other video', author: 'Other UP', mid: 111, aid: 11, duration: '00:30' },
+        { bvid: 'BVexact', title: 'Exact video', author: 'M3R8L3RUN', mid: 777, aid: 22, duration: '00:20' },
+      ],
+    },
+  }
+  const musicSearch = loadTs('src/utils/musicSdk/bili/musicSearch.js', {
+    './request': { fetchJson: async() => searchBody, refreshBuvidCookie: async() => '' },
+    './musicInfo': {
+      getView: async bvid => ({
+        bvid,
+        cid: 1,
+        aid: 2,
+        title: bvid === 'BVother' ? 'Other video' : 'Exact video',
+        desc: '',
+        pic: '',
+        duration: 30,
+        owner: { name: bvid === 'BVother' ? 'Other UP' : 'M3R8L3RUN' },
+      }),
+    },
+    './wbi': {
+      fetchUpUploads: async(mid, page, size) => {
+        upCalls.push({ mid, page, size })
+        assert.equal(mid, '777')
+        assert.equal(size, 2)
+        const pages = {
+          1: [
+            { bvid: 'BVup1', title: 'UP upload 1', author: 'M3R8L3RUN', mid: 777, aid: 31, length: '01:00', description: '' },
+            { bvid: 'BVup2', title: 'UP upload 2', author: 'M3R8L3RUN', mid: 777, aid: 32, length: '02:00', description: '' },
+          ],
+          2: [
+            { bvid: 'BVup3', title: 'UP upload 3', author: 'M3R8L3RUN', mid: 777, aid: 33, length: '03:00', description: '' },
+          ],
+        }
+        return { items: pages[page] ?? [], total: 3 }
+      },
+    },
+    './util': realUtil,
+  }).default
+
+  const first = await musicSearch.search('M3R8L3RUN', 1, 2)
+  assert.deepEqual(Array.from(first.list, item => item.songmid), ['BVup1', 'BVup2'])
+  assert.equal(first.list[0].interval, '01:00')
+  assert.equal(first.list[0].aid, '31')
+  assert.equal(first.allPage, 3, 'two UP upload pages plus one normal search page')
+  assert.equal(first.total, 5)
+  assert.deepEqual(upCalls[0], { mid: '777', page: 1, size: 2 })
+
+  const second = await musicSearch.search('M3R8L3RUN', 2, 2)
+  assert.deepEqual(Array.from(second.list, item => item.songmid), ['BVup3'])
+  assert.deepEqual(upCalls[1], { mid: '777', page: 2, size: 2 })
+
+  const third = await musicSearch.search('M3R8L3RUN', 3, 2)
+  assert.deepEqual(Array.from(third.list, item => item.songmid), ['BVother'])
+  assert.equal(third.allPage, 3)
+  assert.equal(third.total, 5)
+})
+
+test('bilibili exact-UP search falls back to normal ranked results when the upload endpoint fails', async() => {
+  const realUtil = util()
+  const musicSearch = loadTs('src/utils/musicSdk/bili/musicSearch.js', {
+    './request': {
+      fetchJson: async url => url.includes('order=pubdate')
+        ? { code: 0, data: { numResults: 0, numPages: 0, pagesize: 30, result: [] } }
+        : ({
+          code: 0,
+          data: {
+            numResults: 2,
+            numPages: 1,
+            pagesize: 30,
+            result: [
+              { bvid: 'BVother', title: 'M3R8L3RUN tutorial', author: 'Other', mid: 111, duration: '00:30' },
+              { bvid: 'BVexact', title: 'random video', author: 'M3R8L3RUN', mid: 777, duration: '00:20' },
+            ],
+          },
+        }),
+      refreshBuvidCookie: async() => '',
+    },
+    './musicInfo': {
+      getView: async bvid => ({ bvid, cid: 1, aid: 2, title: bvid === 'BVother' ? 'M3R8L3RUN tutorial' : 'random video', desc: '', pic: '', duration: 20, owner: { name: bvid === 'BVother' ? 'Other' : 'M3R8L3RUN' } }),
+    },
+    './wbi': { fetchUpUploads: async() => { throw new Error('space rate limited') } },
+    './util': realUtil,
+  }).default
+  const result = await musicSearch.search('M3R8L3RUN', 1, 30)
+  assert.deepEqual(Array.from(result.list, item => item.songmid), ['BVexact', 'BVother'])
+  assert.equal(result.allPage, 1)
+  assert.equal(result.total, 2)
+})
+
+test('bilibili exact-UP search falls back to pubdate-ordered exact-author results when the upload endpoint is blocked', async() => {
+  const realUtil = util()
+  const pubdateCalls = []
+  const musicSearch = loadTs('src/utils/musicSdk/bili/musicSearch.js', {
+    './request': {
+      fetchJson: async url => {
+        if (url.includes('order=pubdate')) {
+          pubdateCalls.push(url)
+          const page = Number(new URL(url).searchParams.get('page'))
+          return {
+            code: 0,
+            data: {
+              numResults: 4,
+              numPages: 2,
+              pagesize: 2,
+              result: page === 1
+                ? [
+                  { bvid: 'BVpub1', title: 'Newest upload', author: 'M3R8L3RUN', mid: 777, duration: '01:00' },
+                  { bvid: 'BVpub2', title: 'Second upload', author: 'M3R8L3RUN', mid: 777, duration: '02:00' },
+                ]
+                : [
+                  { bvid: 'BVpub3', title: 'Third upload', author: 'M3R8L3RUN', mid: 777, duration: '03:00' },
+                  { bvid: 'BVother', title: 'Not this UP', author: 'Other', mid: 111, duration: '00:30' },
+                ],
+            },
+          }
+        }
+        return {
+          code: 0,
+          data: {
+            numResults: 2,
+            numPages: 1,
+            pagesize: 2,
+            result: [
+              { bvid: 'BVother', title: 'M3R8L3RUN tutorial', author: 'Other', mid: 111, duration: '00:30' },
+              { bvid: 'BVexact', title: 'random video', author: 'M3R8L3RUN', mid: 777, duration: '00:20' },
+            ],
+          },
+        }
+      },
+      refreshBuvidCookie: async() => '',
+    },
+    './musicInfo': {
+      getView: async bvid => ({
+        bvid,
+        cid: 1,
+        aid: 2,
+        title: bvid,
+        desc: '',
+        pic: '',
+        duration: 60,
+        owner: { name: bvid === 'BVother' ? 'Other' : 'M3R8L3RUN' },
+      }),
+    },
+    './wbi': { fetchUpUploads: async() => { throw new Error('space rate limited') } },
+    './util': realUtil,
+  }).default
+
+  const first = await musicSearch.search('M3R8L3RUN', 1, 2)
+  assert.deepEqual(Array.from(first.list, item => item.songmid), ['BVpub1', 'BVpub2'])
+  assert.equal(first.allPage, 2)
+  assert.equal(first.total, 4)
+
+  const second = await musicSearch.search('M3R8L3RUN', 2, 2)
+  assert.deepEqual(Array.from(second.list, item => item.songmid), ['BVpub3'], 'non-UP entries are filtered out of the pubdate fallback')
+  assert.equal(second.allPage, 2)
+  assert.equal(pubdateCalls.length, 2)
 })

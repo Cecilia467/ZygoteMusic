@@ -1,5 +1,6 @@
 import { fetchJson, refreshBuvidCookie } from './request'
 import { getView } from './musicInfo'
+import { fetchUpUploads } from './wbi'
 import { stripHtml, normalizeImageUrl, parseDuration, formatDuration } from './util'
 
 const normalizeText = (value) => stripHtml(value).replace(/\s+/g, ' ').trim()
@@ -36,6 +37,37 @@ export const rankSearchResults = (list, keyword) => {
     .map(entry => entry.item)
 }
 
+const UP_SESSION_LIMIT = 6
+const upSessions = new Map()
+const getUpSessionKey = (keyword, size) => `${normalizeKey(keyword)}__${size}`
+const rememberUpSession = (key, session) => {
+  upSessions.delete(key)
+  upSessions.set(key, session)
+  while (upSessions.size > UP_SESSION_LIMIT) {
+    upSessions.delete(upSessions.keys().next().value)
+  }
+}
+
+const findExactUp = (rawList, keyword) => {
+  const key = normalizeKey(keyword)
+  if (!key) return null
+  const counts = new Map()
+  for (const item of rawList) {
+    const mid = String(item?.mid ?? '').trim()
+    if (!mid || normalizeKey(item?.author) !== key) continue
+    const previous = counts.get(mid)
+    counts.set(mid, {
+      mid,
+      author: normalizeText(item?.author),
+      count: (previous?.count ?? 0) + 1,
+    })
+  }
+  if (!counts.size) return null
+  return [...counts.values()].sort((a, b) => b.count - a.count)[0]
+}
+
+const toUpMusicList = items => items.map(item => toMusicInfo(item)).filter(Boolean)
+
 const toMusicInfo = (item, view) => {
   // An empty `bvid` string must fall back to the detail response; `??` would
   // keep `''` and drop an otherwise valid video.
@@ -50,7 +82,9 @@ const toMusicInfo = (item, view) => {
   // short album label while `desc` still carries the full description.
   const albumName = desc ? (desc.length > 60 ? desc.slice(0, 60) : desc) : '哔哩哔哩'
   const cover = normalizeImageUrl(view?.pic || item?.pic)
-  const seconds = view?.duration ?? parseDuration(item?.duration)
+  // Space uploads expose the duration as `length` (e.g. "02:48"), while search
+  // results use `duration`. Support both without an extra detail request.
+  const seconds = view?.duration ?? (item?.duration != null ? parseDuration(item.duration) : parseDuration(item?.length))
   const interval = formatDuration(seconds)
   const types = [{ type: '128k', size: null }]
   const _types = { '128k': { size: null } }
@@ -130,6 +164,33 @@ const enrichWithViews = async(items) => {
 
 const MAX_SEARCH_RETRY = 3
 
+const fetchSearchBody = async(keyword, pageNum, size, retryNum = 0, order = '') => {
+  const url = `https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=${encodeURIComponent(keyword)}&page=${pageNum}&page_size=${size}${order ? `&order=${order}` : ''}`
+  try {
+    const body = await fetchJson(url)
+    if (body?.code === -412 && retryNum < MAX_SEARCH_RETRY) {
+      await refreshBuvidCookie().catch(() => {})
+      await new Promise(resolve => setTimeout(resolve, 700 * (retryNum + 1)))
+      return fetchSearchBody(keyword, pageNum, size, retryNum + 1, order)
+    }
+    if (body?.code !== 0 || !body.data) {
+      // Deterministic API errors (bad keyword/params, removed content) will not
+      // recover by refreshing buvid; do not burn five requests and ~7s on them.
+      const err = new Error(body?.message || 'bilibili search failed')
+      err.noRetry = true
+      throw err
+    }
+    return body
+  } catch (err) {
+    if (!err?.noRetry && retryNum < MAX_SEARCH_RETRY) {
+      await refreshBuvidCookie().catch(() => {})
+      await new Promise(resolve => setTimeout(resolve, 700 * (retryNum + 1)))
+      return fetchSearchBody(keyword, pageNum, size, retryNum + 1, order)
+    }
+    throw err
+  }
+}
+
 export default {
   limit: 30,
   rankSearchResults,
@@ -137,42 +198,170 @@ export default {
     const keyword = String(str ?? '').trim()
     if (!keyword) return { list: [], allPage: 0, limit, total: 0, source: 'bili' }
     const size = Math.max(1, Math.min(50, Number(limit) || 30))
-    const url = `https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=${encodeURIComponent(keyword)}&page=${page}&page_size=${size}`
-    try {
-      const body = await fetchJson(url)
-      if (body?.code === -412 && retryNum < MAX_SEARCH_RETRY) {
-        await refreshBuvidCookie().catch(() => {})
-        await new Promise(resolve => setTimeout(resolve, 700 * (retryNum + 1)))
-        return this.search(str, page, limit, retryNum + 1)
+    const sessionKey = getUpSessionKey(keyword, size)
+    const upSession = page > 1 ? upSessions.get(sessionKey) : null
+
+    if (upSession) {
+      if (upSession.mode === 'pubdate') {
+        if (page <= upSession.totalPages) {
+          try {
+            const body = await fetchSearchBody(keyword, page, size, retryNum, 'pubdate')
+            const rawList = Array.isArray(body.data.result) ? body.data.result : []
+            const enriched = await enrichWithViews(rawList)
+            const exactKey = normalizeKey(keyword)
+            const list = rankSearchResults(
+              enriched
+                .map(item => toMusicInfo(item, item.view))
+                .filter(Boolean)
+                .filter(item => normalizeKey(item.singer) === exactKey),
+              keyword,
+            )
+            if (list.length) {
+              return {
+                list,
+                allPage: upSession.totalPages,
+                limit: size,
+                total: upSession.total,
+                source: 'bili',
+              }
+            }
+          } catch {}
+        }
+        // The pubdate search no longer returns this UP's uploads (or failed):
+        // fall through to the normal search for this page.
+        upSessions.delete(sessionKey)
+      } else if (page <= upSession.totalPages) {
+        try {
+          const up = await fetchUpUploads(upSession.mid, page, size)
+          const list = toUpMusicList(up.items)
+          if (list.length) {
+            return {
+              list,
+              allPage: upSession.totalPages + upSession.searchPages,
+              limit: size,
+              total: upSession.total + upSession.searchTotal,
+              source: 'bili',
+            }
+          }
+        } catch {}
+        // Space API failed or ran out early: drop the exact-UP session so the
+        // rest of the pages fall back to normal search instead of hanging.
+        upSessions.delete(sessionKey)
+      } else {
+        const searchPage = page - upSession.totalPages
+        const body = await fetchSearchBody(keyword, searchPage, size, retryNum)
+        const rawList = Array.isArray(body.data.result) ? body.data.result : []
+        const enriched = await enrichWithViews(rawList)
+        const exactKey = normalizeKey(keyword)
+        const list = rankSearchResults(
+          enriched
+            .map(item => toMusicInfo(item, item.view))
+            .filter(Boolean)
+            .filter(item => normalizeKey(item.singer) !== exactKey),
+          keyword,
+        )
+        return {
+          list,
+          allPage: upSession.totalPages + upSession.searchPages,
+          limit: size,
+          total: upSession.total + upSession.searchTotal,
+          source: 'bili',
+        }
       }
-      if (body?.code !== 0 || !body.data) {
-        // Deterministic API errors (bad keyword/params, removed content) will not
-        // recover by refreshing buvid; do not burn five requests and ~7s on them.
-        const err = new Error(body?.message || 'bilibili search failed')
-        err.noRetry = true
-        throw err
+    }
+
+    const body = await fetchSearchBody(keyword, page, size, retryNum)
+    const rawList = Array.isArray(body.data.result) ? body.data.result : []
+
+    // If the keyword is exactly an UP name, show that UP's uploads first instead
+    // of only the handful of their videos that Bilibili's keyword search mixed
+    // into this page. Later pages continue through the upload list, then fall
+    // back to normal search results with the UP's own videos removed.
+    if (page === 1) {
+      const exactUp = findExactUp(rawList, keyword)
+      if (exactUp) {
+        let handledBySpace = false
+        try {
+          const up = await fetchUpUploads(exactUp.mid, 1, size)
+          const list = toUpMusicList(up.items)
+          if (list.length) {
+            const upTotal = up.total > 0 ? up.total : list.length
+            const totalPages = Math.max(1, Math.ceil(upTotal / size))
+            const searchTotal = Number(body.data.numResults) || rawList.length
+            const searchPages = searchTotal > 0 ? Math.ceil(searchTotal / size) : (Number(body.data.numPages) || 0)
+            rememberUpSession(sessionKey, {
+              mode: 'space',
+              mid: exactUp.mid,
+              total: upTotal,
+              totalPages,
+              searchTotal,
+              searchPages,
+            })
+            return {
+              list,
+              allPage: totalPages + searchPages,
+              limit: size,
+              total: upTotal + searchTotal,
+              source: 'bili',
+            }
+          }
+        } catch {
+          // Space API unavailable/rate-limited: keep the normal ranked search
+          // result rather than failing the whole search.
+        }
+        if (!handledBySpace) {
+          // Space API is often risk-controlled. Bilibili's normal search with
+          // `order=pubdate` puts the UP's own uploads at the top for an exact
+          // UP-name query, so use that as a reliable fallback before giving up
+          // on exact-UP mode.
+          try {
+            const pubBody = await fetchSearchBody(keyword, 1, size, 0, 'pubdate')
+            const pubRaw = Array.isArray(pubBody.data.result) ? pubBody.data.result : []
+            const enrichedPub = await enrichWithViews(pubRaw)
+            const exactKey = normalizeKey(keyword)
+            const list = rankSearchResults(
+              enrichedPub
+                .map(item => toMusicInfo(item, item.view))
+                .filter(Boolean)
+                .filter(item => normalizeKey(item.singer) === exactKey),
+              keyword,
+            )
+            if (list.length) {
+              const total = Number(pubBody.data.numResults) || list.length
+              const totalPages = total > 0 ? Math.ceil(total / size) : 1
+              rememberUpSession(sessionKey, {
+                mode: 'pubdate',
+                mid: exactUp.mid,
+                total,
+                totalPages,
+                searchTotal: 0,
+                searchPages: 0,
+              })
+              return {
+                list,
+                allPage: totalPages,
+                limit: size,
+                total,
+                source: 'bili',
+              }
+            }
+          } catch {}
+        }
       }
-      const rawList = Array.isArray(body.data.result) ? body.data.result : []
-      const enriched = await enrichWithViews(rawList)
-      const list = rankSearchResults(enriched.map(item => toMusicInfo(item, item.view)).filter(Boolean), keyword)
-      const total = Number(body.data.numResults) || list.length
-      // Compute pages from the requested `size` first: the API's `numPages` may
-      // be based on its own default page size and disagree with `page_size`.
-      const allPage = total > 0 ? Math.ceil(total / size) : (Number(body.data.numPages) || 0)
-      return {
-        list,
-        allPage,
-        limit: size,
-        total,
-        source: 'bili',
-      }
-    } catch (err) {
-      if (!err?.noRetry && retryNum < MAX_SEARCH_RETRY) {
-        await refreshBuvidCookie().catch(() => {})
-        await new Promise(resolve => setTimeout(resolve, 700 * (retryNum + 1)))
-        return this.search(str, page, limit, retryNum + 1)
-      }
-      throw err
+    }
+
+    const enriched = await enrichWithViews(rawList)
+    const list = rankSearchResults(enriched.map(item => toMusicInfo(item, item.view)).filter(Boolean), keyword)
+    const total = Number(body.data.numResults) || list.length
+    // Compute pages from the requested `size` first: the API's `numPages` may
+    // be based on its own default page size and disagree with `page_size`.
+    const allPage = total > 0 ? Math.ceil(total / size) : (Number(body.data.numPages) || 0)
+    return {
+      list,
+      allPage,
+      limit: size,
+      total,
+      source: 'bili',
     }
   },
 }

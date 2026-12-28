@@ -33,13 +33,20 @@ test('Bilibili cookie setting is only rendered after enabling the experimental s
   assert.doesNotMatch(source, /updateSetting\(\{ 'bili\.enable'/)
 })
 
-test('search sources and hot searches hide Bilibili until the switch is enabled', () => {
+test('search sources hide Bilibili until enabled and Bilibili exposes no hot search', () => {
   const search = read('src/screens/Home/Views/Search/index.tsx')
   assert.match(search, /sources\.filter\(source => source !== 'bili'\)/)
   assert.match(search, /getVisibleSources\(type, biliEnabled\)/)
   assert.match(search, /normalizeSelection\(info\.type, info\.source, biliEnabledRef\.current\)/)
+
+  const bili = read('src/utils/musicSdk/bili/index.js')
+  assert.doesNotMatch(bili, /hotSearch/)
+  assert.equal(fs.existsSync(path.join(root, 'src/utils/musicSdk/bili/hotSearch.js')), false)
+
+  const hotState = read('src/store/hotSearch/state.ts')
+  assert.match(hotState, /musicSdk\[source\.id as LX\.OnlineSource\]\?\.hotSearch/)
   const hot = read('src/core/hotSearch.ts')
-  assert.match(hot, /source === 'bili' && !settingState\.setting\['bili\.enable'\]/)
+  assert.doesNotMatch(hot, /'bili'/)
 })
 
 test('bottom navigation mounts the pill indicator only for the selected tab', () => {

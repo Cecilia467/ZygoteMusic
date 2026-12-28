@@ -1,6 +1,6 @@
 /**
  * Regression tests for the second-round theme/dynamic-color + Bilibili audit
- * (TB2-01/02/05/06/07/08/09/11/12/15/17/23/24/25/31/32/33/34).
+ * (TB2-01/02/05/06/07/08/09/11/12/15/23/24/25/31/32/33/34).
  *
  * Loads the real TS/JS modules through the shared loadTs harness and mocks only
  * the native/store boundaries. No files are written by the tests.
@@ -225,7 +225,6 @@ test('TB2-06: an empty bvid falls back to a valid songmid for playback, pic and 
   const bili = loadTs('src/utils/musicSdk/bili/index.js', {
     './musicSearch': { default: {} },
     './userSearch': { default: {} },
-    './hotSearch': { default: {} },
     './musicInfo': { getView: async() => ({ cid: 1, aid: 2, pic: 'https://i0.hdslb.com/cover.jpg' }) },
     './playurl': { resolveBiliAudio: async() => ({}) },
     './lyric': { getLyric: async() => ({}) },
@@ -312,50 +311,6 @@ test('TB2-33: a deterministic view error fails fast; a stale cache without cid i
   await assert.rejects(info.getView('BVmissing'), /video not found/)
   assert.equal(calls, 1, 'a deterministic -404 is not retried three times')
   assert.equal(typeof info.clearViewCache, 'function')
-})
-
-// ---------------------------------------------------------------------------
-// Bilibili hot search retry
-// ---------------------------------------------------------------------------
-
-test('TB2-17: hot search refreshes buvid and retries a 412 response', async() => {
-  const timers = createFakeTimers()
-  let calls = 0
-  let refreshes = 0
-  const hot = loadTs('src/utils/musicSdk/bili/hotSearch.js', {
-    './request': {
-      fetchJson: async() => {
-        calls++
-        if (calls < 3) return { code: -412, message: 'blocked' }
-        return { code: 0, list: [{ keyword: 'jay' }, { show_name: 'jay chou' }] }
-      },
-      refreshBuvidCookie: async() => { refreshes++ },
-    },
-  }, { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout }).default
-
-  const pending = hot.getList()
-  // First attempt fails with 412, waits 600ms, retries, waits 1200ms, retries.
-  await flush()
-  timers.advance(600)
-  await flush()
-  timers.advance(1200)
-  await flush()
-  const result = await pending
-  assert.equal(calls, 3)
-  assert.equal(refreshes, 2)
-  assert.deepEqual(JSON.parse(JSON.stringify(result)), { source: 'bili', list: ['jay', 'jay chou'] })
-})
-
-test('TB2-17: hot search deterministic API errors are not retried', async() => {
-  let calls = 0
-  const hot = loadTs('src/utils/musicSdk/bili/hotSearch.js', {
-    './request': {
-      fetchJson: async() => { calls++; return { code: -400, message: 'bad request' } },
-      refreshBuvidCookie: async() => {},
-    },
-  }).default
-  await assert.rejects(hot.getList(), /bad request/)
-  assert.equal(calls, 1)
 })
 
 // ---------------------------------------------------------------------------

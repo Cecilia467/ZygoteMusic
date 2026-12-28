@@ -1,6 +1,5 @@
 import musicSearch from './musicSearch'
 import userSearch from './userSearch'
-import hotSearch from './hotSearch'
 import { getView } from './musicInfo'
 import { resolveBiliAudio } from './playurl'
 import { getLyric } from './lyric'
@@ -11,7 +10,6 @@ const getBvid = (songInfo) => String(songInfo?.bvid || songInfo?.songmid || '').
 const bili = {
   musicSearch,
   userSearch,
-  hotSearch,
   // Bilibili has no search-suggestion endpoint; keep the shape expected by the
   // shared TipList so selecting this source never throws on `tipSearch.search`.
   tipSearch: {

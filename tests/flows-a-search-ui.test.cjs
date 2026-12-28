@@ -46,10 +46,9 @@ function mountMusicList() {
   const state = {
     searchText: '',
     source: 'kw',
-    sources: ['kw', 'kg', 'all'],
+    sources: ['kw', 'kg'],
     maxPages: { kw: 0, kg: 0 },
     listInfos: {
-      all: { page: 1, maxPage: 2, limit: 30, total: 60, list: [], key: null },
       kw: { page: 1, maxPage: 2, limit: 30, total: 60, list: [], key: '' },
       kg: { page: 1, maxPage: 2, limit: 30, total: 60, list: [], key: '' },
     },
@@ -69,9 +68,9 @@ function mountMusicList() {
     state.searchText = text
     state.source = source
   }
-  const search = (text, page, source, onPartial, isRefresh) => {
+  const search = (text, page, source, isRefresh) => {
     const d = deferred()
-    const call = { text, page, source, onPartial, isRefresh: !!isRefresh, resolve: (list, opts) => { resolveCall(call, list, opts); d.resolve(list) }, reject: d.reject }
+    const call = { text, page, source, isRefresh: !!isRefresh, resolve: (list, opts) => { resolveCall(call, list, opts); d.resolve(list) }, reject: d.reject }
     calls.push(call)
     activeCall = call
     return d.promise
@@ -92,18 +91,13 @@ function mountMusicList() {
   return { state, calls, ref, element, fakeList }
 }
 
-test('F-03 (MusicList): 旧关键词/旧源的迟到回包与 partial 不会清空或覆盖新搜索结果', async() => {
+test('F-03 (MusicList): 旧关键词/旧源的迟到回包不会清空或覆盖新搜索结果', async() => {
   const { calls, ref, fakeList } = mountMusicList()
   const pA = ref.current.loadList('A', 'kw')
   const pB = ref.current.loadList('B', 'kw')
   assert.equal(calls.length, 2)
   assert.equal(calls[0].text, 'A')
   assert.equal(calls[1].text, 'B')
-  assert.equal(typeof calls[0].onPartial, 'function')
-
-  // 旧请求 A 的 partial 在新请求 B 发起后才到：必须丢弃
-  calls[0].onPartial([{ id: 'a-partial' }])
-  assert.deepEqual(fakeList.ids, [])
 
   // B 先返回并渲染
   calls[1].resolve([{ id: 'b-1' }])
@@ -208,10 +202,9 @@ function mountSonglistList() {
   const state = {
     searchText: '',
     source: 'kw',
-    sources: ['kw', 'kg', 'all'],
+    sources: ['kw', 'kg'],
     maxPages: { kw: 0, kg: 0 },
     listInfos: {
-      all: { page: 1, limit: 15, total: 0, list: [], key: null, tagId: '', sortId: '' },
       kw: { page: 1, limit: 18, total: 0, list: [], key: null, tagId: '', sortId: '' },
       kg: { page: 1, limit: 18, total: 0, list: [], key: null, tagId: '', sortId: '' },
     },
@@ -221,14 +214,13 @@ function mountSonglistList() {
   // 模拟 core 层：只有最新一次发起的搜索（无论关键词/源）的回包才写入 store
   const resolveCall = (call, list, opts) => {
     if (activeCall !== call) return
-    const { maxPage = 2, allMaxPage = maxPage } = opts ?? {}
+    const { maxPage = 2 } = opts ?? {}
     const { text, page, source } = call
     const info = state.listInfos[source]
     info.list = page === 1 ? [...list] : [...info.list, ...list]
     info.page = page
     info.key = `${page}__${source}__${text}`
     state.maxPages[source] = maxPage
-    if (source === 'all') state.maxPages.all = allMaxPage
     state.searchText = text
     state.source = source
   }
@@ -361,38 +353,4 @@ test('F-03/F-05 (SonglistList): 刷新绕过缓存、切源后旧刷新/旧分�
   assert.deepEqual(fakeList.ids, ['kw-D'])
   assert.equal(fakeList.status, 'end')
   assert.equal(state.searchText, 'D')
-})
-
-test('F-03 (SonglistList): “全部”源以 maxPages.all 判定结束，并优先展示缓存', async() => {
-  // 全部源：第 1 页 maxPages.all=3 -> idle
-  const first = mountSonglistList()
-  const p0 = first.ref.current.loadList('B', 'all')
-  first.calls[0].resolve([{ id: 'kw-B1' }, { id: 'kg-B1' }], { maxPage: 3, allMaxPage: 3 })
-  await p0
-  assert.equal(first.fakeList.status, 'idle')
-  assert.equal(first.fakeList.listCalls.at(-1).showSource, true)
-
-  // 独立实例：命中缓存（searchText/source/列表均匹配）时不发请求，并按 maxPages.all 判 end
-  const env2 = mountSonglistList()
-  env2.state.searchText = 'B'
-  env2.state.source = 'all'
-  env2.state.listInfos.all.list = [{ id: 'cached-kw' }, { id: 'cached-kg' }]
-  env2.state.listInfos.all.page = 3
-  env2.state.maxPages.all = 3
-  env2.ref.current.loadList('B', 'all')
-  assert.equal(env2.calls.length, 0, 'cache hit should not issue a request')
-  assert.deepEqual(env2.fakeList.ids, ['cached-kw', 'cached-kg'])
-  assert.equal(env2.fakeList.status, 'end')
-
-  // 单源缓存：page 1 / maxPages 2 -> idle（旧实现因 maxPages 恒 0 误判 end）
-  const env3 = mountSonglistList()
-  env3.state.searchText = 'S'
-  env3.state.source = 'kw'
-  env3.state.listInfos.kw.list = [{ id: 'cached-kw-1' }]
-  env3.state.listInfos.kw.page = 1
-  env3.state.maxPages.kw = 2
-  env3.ref.current.loadList('S', 'kw')
-  assert.equal(env3.calls.length, 0)
-  assert.deepEqual(env3.fakeList.ids, ['cached-kw-1'])
-  assert.equal(env3.fakeList.status, 'idle')
 })

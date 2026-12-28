@@ -5,7 +5,7 @@ import DorpDownMenu from '@/components/common/DorpDownMenu'
 import DropdownLabel from '@/components/common/DropdownLabel'
 import { useI18n } from '@/lang'
 
-type Sources = Readonly<Array<LX.OnlineSource | 'all'>>
+type Sources = Readonly<LX.OnlineSource[]>
 
 export interface SourceSelectorProps<S extends Sources> {
   onSourceChange: (source: S[number]) => void

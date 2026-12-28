@@ -20,9 +20,8 @@ function createMusicEnv() {
   const state = {
     searchText: '',
     source: 'kw',
-    sources: ['kw', 'kg', 'all'],
+    sources: ['kw', 'kg'],
     listInfos: {
-      all: { page: 1, maxPage: 0, limit: 30, total: 0, list: [], key: null },
       kw: { page: 1, maxPage: 0, limit: 30, total: 0, list: [], key: '' },
       kg: { page: 1, maxPage: 0, limit: 30, total: 0, list: [], key: '' },
     },
@@ -66,9 +65,8 @@ function createSonglistEnv() {
   const state = {
     searchText: '',
     source: 'kw',
-    sources: ['kw', 'kg', 'all'],
+    sources: ['kw', 'kg'],
     listInfos: {
-      all: { page: 1, limit: 15, total: 0, list: [], key: null, tagId: '', sortId: '' },
       kw: { page: 1, limit: 18, total: 0, list: [], key: null, tagId: '', sortId: '' },
       kg: { page: 1, limit: 18, total: 0, list: [], key: null, tagId: '', sortId: '' },
     },
@@ -143,7 +141,7 @@ test('F-05: 单源歌曲搜索刷新（isRefresh）绕过第 1 页缓存并替�
   assert.equal(calls.length, 1)
 
   version = 2
-  const refreshed = await core.search('周杰伦', 1, 'kw', undefined, true)
+  const refreshed = await core.search('周杰伦', 1, 'kw', true)
   assert.equal(calls.length, 2)
   assert.equal(calls[1].page, 1)
   assert.deepEqual(ids(refreshed), ['kw-v2-p1'])
@@ -190,47 +188,6 @@ test('F-03: 单源歌曲搜索旧请求迟到回包不会清空/覆盖新关键�
   assert.deepEqual(ids(state.listInfos.kw.list), ['kw-D'])
   assert.equal(state.searchText, 'D')
   assert.equal(state.listInfos.kw.key, '1__D')
-})
-
-test('F-03: “全部”源搜索旧请求的 partial 与最终回包不会覆盖新搜索', async() => {
-  const { state, core, impl } = createMusicEnv()
-  const pending = new Map()
-  impl.kw = (text, page) => {
-    const d = deferred()
-    pending.set(`kw:${text}:${page}`, d)
-    return d.promise
-  }
-  impl.kg = (text, page) => {
-    const d = deferred()
-    pending.set(`kg:${text}:${page}`, d)
-    return d.promise
-  }
-  const partialA = []
-  const partialB = []
-  const pA = core.search('A', 1, 'all', list => partialA.push(ids(list).sort()))
-  const pB = core.search('B', 1, 'all', list => partialB.push(ids(list).sort()))
-
-  // 旧请求 A 的 kw 先回来：不得触发 partial
-  pending.get('kw:A:1').resolve(musicResult('kw', [mkMusic('kw', 'A')], { allPage: 1, total: 1 }))
-  await flush()
-  assert.deepEqual(partialA, [])
-
-  // 新请求 B 的 kw、kg 陆续回来
-  pending.get('kw:B:1').resolve(musicResult('kw', [mkMusic('kw', 'B')], { allPage: 2, total: 60 }))
-  await flush()
-  assert.deepEqual(partialB, [['kw-B']])
-  pending.get('kg:B:1').resolve(musicResult('kg', [mkMusic('kg', 'B')], { allPage: 1, total: 1 }))
-  const listB = await pB
-  assert.deepEqual(ids(listB).sort(), ['kg-B', 'kw-B'])
-  assert.deepEqual(partialB.at(-1), ['kg-B', 'kw-B'])
-
-  // 旧请求 A 的 kg 最后回来：A 的最终回包为 []，不得覆盖 B 的列表
-  pending.get('kg:A:1').resolve(musicResult('kg', [mkMusic('kg', 'A')], { allPage: 1, total: 1 }))
-  assert.deepEqual(ids(await pA), [])
-  assert.deepEqual(partialA, [])
-  assert.deepEqual(ids(state.listInfos.all.list).sort(), ['kg-B', 'kw-B'])
-  assert.equal(state.searchText, 'B')
-  assert.equal(state.source, 'all')
 })
 
 // ------------------------------------------------------------- songlist core
@@ -308,57 +265,4 @@ test('F-03: 单源歌单搜索旧请求迟到回包不会覆盖新关键词结�
   assert.equal(state.listInfos.kw.page, 1)
   assert.equal(state.searchText, 'B')
   assert.equal(state.maxPages.kw, 3)
-})
-
-test('F-03: “全部”源歌单搜索旧请求回包不覆盖新搜索，并正确计算各源/全部最大页数', async() => {
-  const { state, core, calls, impl } = createSonglistEnv()
-  const pending = new Map()
-  impl.kw = (text, page) => {
-    const d = deferred()
-    pending.set(`kw:${text}:${page}`, d)
-    return d.promise
-  }
-  impl.kg = (text, page) => {
-    const d = deferred()
-    pending.set(`kg:${text}:${page}`, d)
-    return d.promise
-  }
-  const pA = core.search('A', 1, 'all')
-  const pB = core.search('B', 1, 'all')
-  // 旧请求 A 的两个源都回来：最终回包为 [] 且不得写状态
-  pending.get('kw:A:1').resolve(songlistResult('kw', [mkList('kw', 'A')], { total: 50 }))
-  pending.get('kg:A:1').resolve(songlistResult('kg', [mkList('kg', 'A')], { total: 10 }))
-  assert.deepEqual(ids(await pA), [])
-  assert.deepEqual(ids(state.listInfos.all.list), [])
-
-  // 新请求 B：kw 3 页，kg 1 页
-  pending.get('kw:B:1').resolve(songlistResult('kw', [mkList('kw', 'B1')], { total: 50 }))
-  pending.get('kg:B:1').resolve(songlistResult('kg', [mkList('kg', 'B1')], { total: 10 }))
-  const listB = await pB
-  assert.deepEqual(ids(listB).sort(), ['kg-B1', 'kw-B1'])
-  assert.equal(state.maxPages.kw, 3)
-  assert.equal(state.maxPages.kg, 1)
-  assert.equal(state.maxPages.all, 3)
-  assert.equal(state.listInfos.all.page, 1)
-
-  // 第 2 页只请求仍有后续页的 kw（kg 已到末页被跳过）
-  calls.length = 0
-  const p2 = core.search('B', 2, 'all')
-  assert.deepEqual(calls.map(call => call.source), ['kw'])
-  pending.get('kw:B:2').resolve(songlistResult('kw', [mkList('kw', 'B2')], { total: 50 }))
-  const list2 = await p2
-  // F-29（另一组修复）会对合并后的全部结果重新按相似度排序，这里只校验成员与分页状态
-  assert.deepEqual(ids(list2).sort(), ['kg-B1', 'kw-B1', 'kw-B2'])
-  assert.equal(state.maxPages.all, 3)
-  assert.equal(state.listInfos.all.page, 2)
-
-  // 第 3 页仍是 kw，且此时 page >= maxPages.all 可判为 end
-  calls.length = 0
-  const p3 = core.search('B', 3, 'all')
-  assert.deepEqual(calls.map(call => call.source), ['kw'])
-  pending.get('kw:B:3').resolve(songlistResult('kw', [mkList('kw', 'B3')], { total: 50 }))
-  await p3
-  assert.equal(state.maxPages.all, 3)
-  assert.equal(state.listInfos.all.page, 3)
-  assert.ok(state.listInfos.all.page >= state.maxPages.all)
 })

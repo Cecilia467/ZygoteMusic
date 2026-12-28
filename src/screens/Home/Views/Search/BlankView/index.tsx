@@ -9,7 +9,7 @@ import HistorySearch, { type HistorySearchType } from './HistorySearch'
 import HotSearch, { type HotSearchType } from './HotSearch'
 
 interface BlankViewProps { onSearch: (keyword: string) => void }
-type Source = LX.OnlineSource | 'all'
+type Source = LX.OnlineSource
 export interface BlankViewType { show: (source: Source) => void }
 
 export default forwardRef<BlankViewType, BlankViewProps>(({ onSearch }, ref) => {

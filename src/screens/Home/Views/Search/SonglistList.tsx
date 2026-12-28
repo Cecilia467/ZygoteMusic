@@ -12,7 +12,7 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
   const listRef = useRef<SonglistType>(null)
   const searchInfoRef = useRef<{ text: string, source: Source }>({ text: '', source: 'kw' })
   const isUnmountedRef = useRef(false)
-  // 同 MusicList：只有最新一次加载/刷新/加载更多的回包才能更新列表（F-03）。
+  // 同 MusicList：只有最新一次加载/刷新/加载更多的回包才能更新列表。
   const requestSeqRef = useRef(0)
   const isLatest = (seq: number) => !isUnmountedRef.current && seq === requestSeqRef.current
   const isEnd = (source: Source, page: number) => {
@@ -24,12 +24,12 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     async loadList(text, source) {
       const seq = ++requestSeqRef.current
       searchInfoRef.current = { text, source }
-      listRef.current?.setList([], source == 'all')
+      listRef.current?.setList([])
       const cached = searchSonglistState.listInfos[source]!
       if (searchSonglistState.searchText == text && searchSonglistState.source == source && cached.list.length) {
         requestAnimationFrame(() => {
           if (!isLatest(seq)) return
-          listRef.current?.setList(cached.list, source == 'all')
+          listRef.current?.setList(cached.list)
           listRef.current?.setStatus(isEnd(source, cached.page) ? 'end' : 'idle')
         })
       } else {
@@ -39,7 +39,7 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
           if (!isLatest(seq)) return
           requestAnimationFrame(() => {
             if (!isLatest(seq)) return
-            listRef.current?.setList(list, source == 'all')
+            listRef.current?.setList(list)
             listRef.current?.setStatus(isEnd(source, page) ? 'end' : 'idle')
           })
         }).catch(() => {
@@ -65,7 +65,7 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     listRef.current?.setStatus('refreshing')
     search(text, page, source, true).then((list) => {
       if (!isLatest(seq)) return
-      listRef.current?.setList(list, source == 'all')
+      listRef.current?.setList(list)
       listRef.current?.setStatus(isEnd(source, page) ? 'end' : 'idle')
     }).catch(() => {
       if (!isLatest(seq)) return
@@ -80,7 +80,7 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     const page = info.list.length ? info.page + 1 : 1
     search(text, page, source).then((list) => {
       if (!isLatest(seq)) return
-      listRef.current?.setList(list, source == 'all')
+      listRef.current?.setList(list)
       listRef.current?.setStatus(isEnd(source, page) ? 'end' : 'idle')
     }).catch(() => {
       if (!isLatest(seq)) return

@@ -12,7 +12,7 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
   const searchInfoRef = useRef<{ text: string, source: Source }>({ text: '', source: 'kw' })
   const isUnmountedRef = useRef(false)
   // 每次加载/刷新/加载更多都递增。core 层对过期请求会返回 []，组件层必须同样丢弃
-  // 过期回包，否则切关键词/切源后旧请求的 [] 会清空新结果，或把旧源的分页结果追加进新列表（F-03）。
+  // 过期回包，否则切关键词/切源后旧请求的 [] 会清空新结果，或把旧源的分页结果追加进新列表。
   const requestSeqRef = useRef(0)
   const isLatest = (seq: number) => !isUnmountedRef.current && seq === requestSeqRef.current
 
@@ -20,30 +20,23 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     async loadList(text, source) {
       const seq = ++requestSeqRef.current
       searchInfoRef.current = { text, source }
-      listRef.current?.setList([], false, source == 'all')
+      listRef.current?.setList([])
       const cached = searchMusicState.listInfos[source]!
       if (searchMusicState.searchText == text && searchMusicState.source == source && cached.list.length) {
         requestAnimationFrame(() => {
           if (!isLatest(seq)) return
-          listRef.current?.setList(cached.list, false, source == 'all')
+          listRef.current?.setList(cached.list)
           listRef.current?.setStatus(cached.page >= cached.maxPage ? 'end' : 'idle')
         })
         return
       }
       listRef.current?.setStatus('loading')
       const page = 1
-      return search(text, page, source, (partial) => {
+      return search(text, page, source).then((list) => {
         if (!isLatest(seq)) return
         requestAnimationFrame(() => {
           if (!isLatest(seq)) return
-          listRef.current?.setList(partial, false, source == 'all')
-          listRef.current?.setStatus(partial.length ? 'idle' : 'loading')
-        })
-      }).then((list) => {
-        if (!isLatest(seq)) return
-        requestAnimationFrame(() => {
-          if (!isLatest(seq)) return
-          listRef.current?.setList(list, false, source == 'all')
+          listRef.current?.setList(list)
           listRef.current?.setStatus(searchMusicState.listInfos[source]!.maxPage <= page ? 'end' : 'idle')
         })
       }).catch(() => {
@@ -66,9 +59,9 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     const { text, source } = searchInfoRef.current
     const seq = ++requestSeqRef.current
     listRef.current?.setStatus('refreshing')
-    search(text, page, source, undefined, true).then((list) => {
+    search(text, page, source, true).then((list) => {
       if (!isLatest(seq)) return
-      listRef.current?.setList(list, false, source == 'all')
+      listRef.current?.setList(list)
       listRef.current?.setStatus(searchMusicState.listInfos[source]!.maxPage <= page ? 'end' : 'idle')
     }).catch(() => {
       if (!isLatest(seq)) return
@@ -83,7 +76,7 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     const page = info?.list.length ? info.page + 1 : 1
     search(text, page, source).then((list) => {
       if (!isLatest(seq)) return
-      listRef.current?.setList(list, true, source == 'all')
+      listRef.current?.setList(list, true)
       listRef.current?.setStatus(searchMusicState.listInfos[source]!.maxPage <= page ? 'end' : 'idle')
     }).catch(() => {
       if (!isLatest(seq)) return

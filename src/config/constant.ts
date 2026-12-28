@@ -142,7 +142,7 @@ export const DEFAULT_SETTING = {
 
   search: {
     temp_source: 'kw' as LX.OnlineSource,
-    source: 'all' as LX.OnlineSource | 'all',
+    source: 'kw' as LX.OnlineSource,
     type: 'music' as 'music' | 'songlist',
   },
 

@@ -13,14 +13,15 @@ import { addHistoryWord } from '@/core/search/search'
 
 
 interface SearchInfo {
-  source: LX.OnlineSource | 'all'
+  source: LX.OnlineSource
   searchType: SearchType
 }
 
 const sourcesByType = { music: searchMusicState.sources, songlist: searchSonglistState.sources }
 
 function getAvailableSource(type: SearchType, source: SearchInfo['source']) {
-  return sourcesByType[type].includes(source) ? source : 'all'
+  const sources = sourcesByType[type]
+  return sources.includes(source) ? source : (sources[0] ?? 'kw')
 }
 
 export default () => {

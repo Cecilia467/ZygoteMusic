@@ -5,12 +5,9 @@ export type { ListInfoItem } from '@/store/songlist/state'
 
 export type SearchListInfo = Omit<ListInfo, 'source' | 'maxPage'>
 
+type ListInfos = Partial<Record<LX.OnlineSource, SearchListInfo>>
 
-interface ListInfos extends Partial<Record<LX.OnlineSource, SearchListInfo>> {
-  'all': SearchListInfo
-}
-
-export type Source = LX.OnlineSource | 'all'
+export type Source = LX.OnlineSource
 
 export interface InitState {
   searchText: string
@@ -24,17 +21,7 @@ const state: InitState = {
   searchText: '',
   source: 'kw',
   sources: [],
-  listInfos: {
-    all: {
-      page: 1,
-      limit: 15,
-      total: 0,
-      list: [],
-      key: null,
-      tagId: '',
-      sortId: '',
-    },
-  },
+  listInfos: {},
   maxPages: {},
 }
 
@@ -51,6 +38,5 @@ for (const source of music.sources) {
     sortId: '',
   }
 }
-state.sources.push('all')
 
 export default state

@@ -1,9 +1,8 @@
 import musicSdk from '@/utils/musicSdk'
 
-export declare type Source = LX.OnlineSource | 'all'
+export declare type Source = LX.OnlineSource
 
 type SourceLists = Partial<Record<Source, string[]>>
-
 
 export interface InitState {
   sources: Source[]
@@ -12,9 +11,7 @@ export interface InitState {
 
 const state: InitState = {
   sources: [],
-  sourceList: {
-    all: [],
-  },
+  sourceList: {},
 }
 
 for (const source of musicSdk.sources) {
@@ -22,6 +19,5 @@ for (const source of musicSdk.sources) {
   state.sources.push(source.id as LX.OnlineSource)
   state.sourceList[source.id as LX.OnlineSource] = []
 }
-state.sources.push('all')
 
 export default state

@@ -17,6 +17,7 @@ public class UtilsEvent {
   }
 
   public void sendEvent(String eventName, @Nullable WritableMap params) {
+    if (!reactContext.hasActiveReactInstance()) return;
     reactContext
       .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
       .emit(eventName, params);

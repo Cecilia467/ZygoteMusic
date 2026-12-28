@@ -49,8 +49,9 @@ test('Android、iOS 与 package.json 使用同一套版本名和版本号', () =
 
 test('Android 分架构 versionCode 不会溢出 32 位整数', () => {
   const { pkg } = readVersionState()
-  // android/app/build.gradle: versionCode * 1000 + abiCode (abiCode <= 4)
-  assert.ok(pkg.versionCode * 1000 + 4 <= 2147483647, 'versionCode * 1000 + 4 超出 Android int 范围')
+  // android/app/build.gradle: ABI splits use versionCode * 1000 + 1..4;
+  // the universal APK uses versionCode * 1000 + 5 so it upgrades every split.
+  assert.ok(pkg.versionCode * 1000 + 5 <= 2147483647, 'versionCode * 1000 + 5 超出 Android int 范围')
 })
 
 test('关于页生成的元数据与 package.json 同步', () => {

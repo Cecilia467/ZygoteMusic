@@ -113,7 +113,11 @@ export const setLyric = async(lyric: string, translation: string, romalrc: strin
 }
 
 export const setPlaybackRate = async(rate: number): Promise<void> => {
-  return LyricModule.setPlaybackRate(rate)
+  // Corrupted backups can contain zero/negative/non-finite rates. Native
+  // LyricPlayer cannot advance with them (negative rates recurse forever), so
+  // fall back to 1x instead of forwarding an invalid value.
+  const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1
+  return LyricModule.setPlaybackRate(safeRate)
 }
 
 /**

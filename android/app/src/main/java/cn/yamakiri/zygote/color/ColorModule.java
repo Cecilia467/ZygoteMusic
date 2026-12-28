@@ -11,10 +11,14 @@ import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
 
+import java.io.File;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Extracts a stable seed colour from album artwork (or the Android 12+ Monet
@@ -24,6 +28,12 @@ import java.util.Locale;
 public class ColorModule extends ReactContextBaseJavaModule {
   private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
   private static final int HUE_BUCKETS = 18;
+  private final ExecutorService extractExecutor = Executors.newSingleThreadExecutor(r -> {
+    Thread thread = new Thread(r, "zygote-color-extract");
+    thread.setDaemon(true);
+    return thread;
+  });
+  private final AtomicInteger extractGeneration = new AtomicInteger();
 
   ColorModule(ReactApplicationContext reactContext) {
     super(reactContext);
@@ -34,6 +44,12 @@ public class ColorModule extends ReactContextBaseJavaModule {
     return "ColorModule";
   }
 
+  @Override
+  public void invalidate() {
+    extractExecutor.shutdownNow();
+    super.invalidate();
+  }
+
   @ReactMethod
   public void extractSeed(String url, Promise promise) {
     if (url == null || url.trim().isEmpty()) {
@@ -41,10 +57,20 @@ public class ColorModule extends ReactContextBaseJavaModule {
       return;
     }
     final String target = url.trim();
-    new Thread(() -> {
+    final int generation = extractGeneration.incrementAndGet();
+    try {
+      extractExecutor.execute(() -> {
       Bitmap bitmap = null;
       try {
+        if (generation != extractGeneration.get()) {
+          promise.resolve(null);
+          return;
+        }
         bitmap = loadBitmap(target);
+        if (generation != extractGeneration.get()) {
+          promise.resolve(null);
+          return;
+        }
         String seed = bitmap == null ? null : extractSeedFromBitmap(bitmap);
         promise.resolve(seed);
       } catch (Exception err) {
@@ -52,7 +78,10 @@ public class ColorModule extends ReactContextBaseJavaModule {
       } finally {
         if (bitmap != null) bitmap.recycle();
       }
-    }, "zygote-color-extract").start();
+      });
+    } catch (Exception err) {
+      promise.resolve(null);
+    }
   }
 
   @ReactMethod
@@ -85,32 +114,65 @@ public class ColorModule extends ReactContextBaseJavaModule {
         int slash = rest.indexOf('/');
         if (slash >= 0) rest = rest.substring(slash);
       }
-      String path;
+      String decoded = rest;
       try {
-        path = Uri.decode(rest);
+        decoded = Uri.decode(rest);
       } catch (Exception e) {
-        path = rest;
+        decoded = rest;
       }
+      // JS builds "file://" + raw path. Only decode when the raw path does not
+      // exist and the decoded one does; otherwise a literal "%20" in a real
+      // filename would be turned into a space and the file would be missed.
+      String path = rest;
+      if (!decoded.equals(rest) && !new File(rest).exists()) path = decoded;
       return BitmapFactory.decodeFile(path, options);
     }
     if (url.startsWith("/")) {
       return BitmapFactory.decodeFile(url, options);
     }
-    HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+    String currentUrl = url;
+    for (int redirects = 0; redirects < 5; redirects++) {
+      HttpURLConnection connection = openHttpConnection(currentUrl);
+      try {
+        int code = connection.getResponseCode();
+        if (code >= 300 && code < 400) {
+          String location = connection.getHeaderField("Location");
+          if (location == null || location.trim().isEmpty()) return null;
+          URL base = new URL(currentUrl);
+          URL next = new URL(base, location.trim());
+          String protocol = next.getProtocol();
+          boolean sameProtocol = base.getProtocol().equalsIgnoreCase(protocol);
+          boolean upgrade = "http".equalsIgnoreCase(base.getProtocol()) && "https".equalsIgnoreCase(protocol);
+          if ((!sameProtocol && !upgrade) || (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol))) {
+            return null;
+          }
+          currentUrl = next.toString();
+          continue;
+        }
+        if (code < 200 || code >= 300) return null;
+        try (InputStream stream = connection.getInputStream()) {
+          return BitmapFactory.decodeStream(stream, null, options);
+        }
+      } finally {
+        connection.disconnect();
+      }
+    }
+    return null;
+  }
+
+  private HttpURLConnection openHttpConnection(String target) throws Exception {
+    URL parsed = new URL(target);
+    HttpURLConnection connection = (HttpURLConnection) parsed.openConnection();
     connection.setConnectTimeout(8000);
     connection.setReadTimeout(10000);
-    connection.setInstanceFollowRedirects(true);
+    connection.setInstanceFollowRedirects(false);
     connection.setRequestProperty("User-Agent", USER_AGENT);
     connection.setRequestProperty("Accept", "image/*");
-    try {
-      int code = connection.getResponseCode();
-      if (code < 200 || code >= 300) return null;
-      try (InputStream stream = connection.getInputStream()) {
-        return BitmapFactory.decodeStream(stream, null, options);
-      }
-    } finally {
-      connection.disconnect();
+    String host = parsed.getHost();
+    if (host != null && (host.endsWith("hdslb.com") || host.endsWith("bilibili.com") || host.endsWith("biliimg.com"))) {
+      connection.setRequestProperty("Referer", "https://www.bilibili.com/");
     }
+    return connection;
   }
 
   private String extractSeedFromBitmap(Bitmap bitmap) {

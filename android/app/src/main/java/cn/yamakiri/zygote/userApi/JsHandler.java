@@ -9,15 +9,22 @@ import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.WritableMap;
 
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 public class JsHandler extends Handler {
   private final UtilsEvent utilsEvent;
   private final String scriptId;
+  private final BooleanSupplier activeCheck;
 
   JsHandler(Looper looper, UtilsEvent utilsEvent, String scriptId) {
+    this(looper, utilsEvent, scriptId, () -> true);
+  }
+
+  JsHandler(Looper looper, UtilsEvent utilsEvent, String scriptId, BooleanSupplier activeCheck) {
     super(looper);
     this.utilsEvent = utilsEvent;
     this.scriptId = scriptId == null ? "" : scriptId;
+    this.activeCheck = activeCheck == null ? () -> true : activeCheck;
   }
 
   private void sendInitFailedEvent(String errorMessage) {
@@ -46,6 +53,7 @@ public class JsHandler extends Handler {
 
   @Override
   public void handleMessage(Message msg) {
+    if (!activeCheck.getAsBoolean()) return;
     switch (msg.what) {
       case HandlerWhat.INIT_SUCCESS: break;
       case HandlerWhat.INIT_FAILED:

@@ -63,8 +63,9 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
   let timeoutId = 0
   const _setTimeout = (callback, timeout = 0, ...params) => {
     if (typeof callback !== 'function') throw new Error('callback required a function')
-    if (typeof timeout !== 'number' || timeout < 0) throw new Error('timeout required a number')
-    if (timeoutId > 90000000000) throw new Error('max timeout')
+    if (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout < 0 || timeout > 2147483647) {
+      throw new Error('timeout required a number between 0 and 2147483647')
+    }
     const id = timeoutId++
     callbacks.set(id, {
       callback(...args) {
@@ -252,6 +253,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     }
     requestQueue.set(requestKey, {
       callback,
+      binary: options.binary === true,
       // timeout: setTimeout(() => {
       //   const req = requestQueue.get(requestKey)
       //   if (req) req.timeout = null
@@ -269,28 +271,48 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     requestQueue.delete(requestKey)
     targetRequest.requestInfo.aborted = true
     // if (targetRequest.timeout) clearTimeout(targetRequest.timeout)
-    if (error == null) targetRequest.callback(null, reviveResponse(response))
+    if (error == null) targetRequest.callback(null, reviveResponse(response, targetRequest.binary))
     else targetRequest.callback(new Error(error), null)
   }
   // binary 响应经 JSON 跨桥后会变成 Buffer.toJSON() 的 {type:'Buffer',data:[...]}
   // 或 Uint8Array 的数字键对象；这里还原为 Uint8Array 供脚本按字节使用。
-  const reviveResponse = (response) => {
-    if (!response || typeof response !== 'object' || !response.body || typeof response.body !== 'object') return response
+  const reviveResponse = (response, binary) => {
+    if (!binary || !response || typeof response !== 'object' || !response.body || typeof response.body !== 'object') return response
     const body = response.body
     if (body.type === 'Buffer' && Array.isArray(body.data)) {
       response.body = new Uint8Array(body.data)
-    } else if (!Array.isArray(body) && !ArrayBuffer.isView(body)) {
+    } else if (Array.isArray(body)) {
+      response.body = new Uint8Array(body)
+    } else if (!ArrayBuffer.isView(body)) {
       const keys = Object.keys(body)
       if (keys.length && keys.every(key => /^\d+$/.test(key))) {
         response.body = new Uint8Array(keys.map(key => body[key]))
+      } else if (keys.length === 0) {
+        response.body = new Uint8Array(0)
       }
     }
     return response
   }
 
+  const requestErrorMessage = (err) => {
+    if (err instanceof Error && err.message) return err.message
+    if (typeof err === 'string' && err) return err
+    if (err && typeof err === 'object' && typeof err.message === 'string' && err.message) return err.message
+    return 'request failed'
+  }
+  const sendRequestFailure = (requestKey, err) => {
+    try {
+      nativeCall(NATIVE_EVENTS_NAMES.response, { requestKey, status: false, errorMessage: requestErrorMessage(err) })
+    } catch (nativeErr) {
+      // A failed error response must not become an unhandled rejection inside
+      // the script runtime; the native side still has its own request timeout.
+      console.error('send request error failed', nativeErr)
+    }
+  }
+
   const handleRequest = ({ requestKey, data }) => {
     // console.log(data)
-    if (!events.request) return nativeCall(NATIVE_EVENTS_NAMES.response, { requestKey, status: false, errorMessage: 'Request event is not defined' })
+    if (!events.request) return sendRequestFailure(requestKey, 'Request event is not defined')
     try {
       events.request.call(globalThis.lx, { source: data.source, action: data.action, info: data.info }).then(response => {
         let result
@@ -325,11 +347,11 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
         nativeCall(NATIVE_EVENTS_NAMES.response, { requestKey, status: true, result })
       }).catch(err => {
         // console.log('handleRequest err', err)
-        nativeCall(NATIVE_EVENTS_NAMES.response, { requestKey, status: false, errorMessage: err.message })
+        sendRequestFailure(requestKey, err)
       })
     } catch (err) {
       // console.log('handleRequest call err', err)
-      nativeCall(NATIVE_EVENTS_NAMES.response, { requestKey, status: false, errorMessage: err.message })
+      sendRequestFailure(requestKey, err)
     }
   }
 
@@ -476,6 +498,8 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
             case 'base64':
               return new Uint8Array(JSON.parse(nativeFuncs.utils_b642buf(input)))
             case 'hex':
+              if (input.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(input)) throw new Error('Invalid hex string')
+              if (!input.length) return new Uint8Array(0)
               return new Uint8Array(input.match(/.{1,2}/g).map(byte => parseInt(byte, 16)))
             default:
               return new Uint8Array(stringToBytes(input))

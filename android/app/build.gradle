@@ -91,6 +91,7 @@ def bundleDebugJsAndAssets = tasks.register("bundleDebugJsAndAssets", BundleDebu
 
     inputs.file(new File(repositoryRoot, "index.js"))
     inputs.file(new File(repositoryRoot, "package.json"))
+    inputs.file(new File(repositoryRoot, "package-lock.json"))
     inputs.file(new File(repositoryRoot, "babel.config.js"))
     inputs.file(new File(repositoryRoot, "metro.config.js"))
     inputs.file(new File(repositoryRoot, "shim.js"))
@@ -222,6 +223,11 @@ android {
             def versionCodes = ["armeabi-v7a": 1, "x86": 2, "arm64-v8a": 3, "x86_64": 4]
             def abi = output.getFilter(OutputFile.ABI)
             if (abi == null) {  // null for the universal-debug, universal-release variants
+                // Universal APK must sort above every ABI split (1..4) so
+                // switching from a split install to the universal build is an
+                // upgrade, not an Android INSTALL_FAILED_VERSION_DOWNGRADE.
+                output.versionCodeOverride =
+                        defaultConfig.versionCode * 1000 + 5
                 output.outputFileName =
                         "${applicationName}-v${defaultConfig.versionName}${variantSuffix}-universal.apk"
             } else {

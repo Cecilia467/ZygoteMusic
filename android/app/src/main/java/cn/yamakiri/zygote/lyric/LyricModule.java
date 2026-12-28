@@ -47,11 +47,12 @@ public class LyricModule extends ReactContextBaseJavaModule {
   @Override
   public void invalidate() {
     try {
-      if (lyric != null) lyric.release();
+      Lyric current = lyric;
+      lyric = null;
+      if (current != null) current.releaseOnLyricThread();
     } catch (Exception e) {
       Log.e("Lyric", "invalidate failed", e);
     }
-    lyric = null;
     super.invalidate();
   }
 
@@ -75,6 +76,19 @@ public class LyricModule extends ReactContextBaseJavaModule {
     if (listenerCount == 0) {
       // Remove upstream listeners, stop unnecessary background tasks
     }
+  }
+
+  private void runAndSettle(Promise promise, Runnable action) {
+    try {
+      action.run();
+    } catch (Exception e) {
+      Log.e("Lyric", "native lyric call failed", e);
+      try {
+        promise.reject(e);
+      } catch (Exception ignored) {}
+      return;
+    }
+    promise.resolve(null);
   }
 
   @ReactMethod
@@ -104,9 +118,10 @@ public class LyricModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void setSendLyricTextEvent(boolean isSend, Promise promise) {
-    if (lyric == null) lyric = new Lyric(reactContext, isShowTranslation, isShowRoma, playbackRate);
-    lyric.setSendLyricTextEvent(isSend);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric == null) lyric = new Lyric(reactContext, isShowTranslation, isShowRoma, playbackRate);
+      lyric.setSendLyricTextEvent(isSend);
+    });
   }
 
 
@@ -114,118 +129,146 @@ public class LyricModule extends ReactContextBaseJavaModule {
   public void setLyric(String lyric, String translation, String romaLyric, Promise promise) {
     // Log.d("Lyric", "set lyric: " + lyric);
     // Log.d("Lyric", "set lyric translation: " + translation);
-    if (this.lyric != null) this.lyric.setLyric(lyric, translation, romaLyric);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (this.lyric != null) this.lyric.setLyric(lyric, translation, romaLyric);
+    });
   }
 
   @ReactMethod
   public void setPlaybackRate(float playbackRate, Promise promise) {
+    if (Float.isNaN(playbackRate) || Float.isInfinite(playbackRate) || playbackRate <= 0) {
+      try {
+        promise.reject("PLAYBACK_RATE_ERROR", "playbackRate must be a finite positive number");
+      } catch (Exception ignored) {}
+      return;
+    }
     this.playbackRate = playbackRate;
-    if (lyric != null) lyric.setPlaybackRate(playbackRate);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.setPlaybackRate(playbackRate);
+    });
   }
 
   @ReactMethod
   public void toggleTranslation(boolean isShowTranslation, Promise promise) {
     this.isShowTranslation = isShowTranslation;
-    if (lyric != null) lyric.toggleTranslation(isShowTranslation);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.toggleTranslation(isShowTranslation);
+    });
   }
 
   @ReactMethod
   public void toggleRoma(boolean isShowRoma, Promise promise) {
     this.isShowRoma = isShowRoma;
-    if (lyric != null) lyric.toggleRoma(isShowRoma);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.toggleRoma(isShowRoma);
+    });
   }
 
   @ReactMethod
   public void play(int time, Promise promise) {
     Log.d("Lyric", "play lyric: " + time);
-    if (lyric != null) lyric.play(time);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.play(time);
+    });
   }
 
   @ReactMethod
   public void pause(Promise promise) {
     Log.d("Lyric", "play pause");
-    if (lyric != null) lyric.pauseLyric();
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.pauseLyric();
+    });
   }
 
   @ReactMethod
   public void toggleLock(boolean isLock, Promise promise) {
-    if (lyric != null) {
-      if (isLock) {
-        lyric.lockLyric();
-      } else {
-        lyric.unlockLyric();
+    runAndSettle(promise, () -> {
+      if (lyric != null) {
+        if (isLock) {
+          lyric.lockLyric();
+        } else {
+          lyric.unlockLyric();
+        }
       }
-    }
-    promise.resolve(null);
+    });
   }
 
   @ReactMethod
   public void setColor(String unplayColor, String playedColor, String shadowColor, Promise promise) {
-    if (lyric != null) lyric.setPlayedColor(unplayColor, playedColor, shadowColor);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.setPlayedColor(unplayColor, playedColor, shadowColor);
+    });
   }
 
   @ReactMethod
   public void setAlpha(float alpha, Promise promise) {
-    if (lyric != null) lyric.setAlpha(alpha);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.setAlpha(alpha);
+    });
   }
 
   @ReactMethod
   public void setTextSize(float size, Promise promise) {
-    if (lyric != null) lyric.setTextSize(size);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.setTextSize(size);
+    });
   }
 
   @ReactMethod
   public void setMaxLineNum(int maxLineNum, Promise promise) {
-    if (lyric != null) lyric.setMaxLineNum(maxLineNum);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.setMaxLineNum(maxLineNum);
+    });
   }
 
   @ReactMethod
   public void setSingleLine(boolean singleLine, Promise promise) {
-    if (lyric != null) lyric.setSingleLine(singleLine);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.setSingleLine(singleLine);
+    });
   }
 
   @ReactMethod
   public void setShowToggleAnima(boolean showToggleAnima, Promise promise) {
-    if (lyric != null) lyric.setShowToggleAnima(showToggleAnima);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.setShowToggleAnima(showToggleAnima);
+    });
   }
 
   @ReactMethod
   public void setWidth(int width, Promise promise) {
-    if (lyric != null) lyric.setWidth(width);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.setWidth(width);
+    });
   }
 
   @ReactMethod
   public void setLyricTextPosition(String positionX, String positionY, Promise promise) {
-    if (lyric != null) lyric.setLyricTextPosition(positionX, positionY);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.setLyricTextPosition(positionX, positionY);
+    });
   }
 
   @ReactMethod
   public void setPosition(float x, float y, Promise promise) {
-    if (lyric != null) lyric.setPosition(x, y);
-    promise.resolve(null);
+    runAndSettle(promise, () -> {
+      if (lyric != null) lyric.setPosition(x, y);
+    });
   }
 
   @ReactMethod
   public void checkOverlayPermission(Promise promise) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(reactContext)) {
-      promise.reject(new Exception("Permission denied"));
-      return;
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(reactContext)) {
+        promise.reject(new Exception("Permission denied"));
+        return;
+      }
+      promise.resolve(null);
+    } catch (Exception e) {
+      try {
+        promise.reject(e);
+      } catch (Exception ignored) {}
     }
-    promise.resolve(null);
   }
 
   @ReactMethod

@@ -45,12 +45,14 @@ public class JavaScriptThread extends HandlerThread {
               Log.w("UserApi [thread]", "script load failed: " + result);
               initResultSent = true;
               mainHandler.sendMessage(mainHandler.obtainMessage(HandlerWhat.INIT_FAILED, result));
+              destroyExecutor();
             }
           } catch (Throwable err) {
             String errorMessage = err.getMessage() == null ? err.toString() : err.getMessage();
             Log.e("UserApi [thread]", "script init failed: " + errorMessage, err);
             initResultSent = true;
             mainHandler.sendMessage(mainHandler.obtainMessage(HandlerWhat.INIT_FAILED, errorMessage));
+            destroyExecutor();
           }
         }
         switch (message.what) {
@@ -58,12 +60,11 @@ public class JavaScriptThread extends HandlerThread {
           case HandlerWhat.ACTION: {
             Object[] data = (Object[]) message.obj;
             // Log.d("UserApi [handler]", "handler action: " + data[0]);
-            javaScriptExecutor.callJS((String) data[0], data[1]);
+            if (javaScriptExecutor != null) javaScriptExecutor.callJS((String) data[0], data[1]);
             return;
           }
           case HandlerWhat.DESTROY:
-            javaScriptExecutor.destroy();
-            javaScriptExecutor = null;
+            destroyExecutor();
             break;
           default:
             Log.w("UserApi [handler]", "Unknown message what: " + message.what);
@@ -71,6 +72,17 @@ public class JavaScriptThread extends HandlerThread {
         }
       }
     };
+  }
+
+  private void destroyExecutor() {
+    QuickJS executor = this.javaScriptExecutor;
+    this.javaScriptExecutor = null;
+    if (executor == null) return;
+    try {
+      executor.destroy();
+    } catch (Throwable err) {
+      Log.w("UserApi [thread]", "destroy QuickJS failed: " + String.valueOf(err.getMessage()));
+    }
   }
 
   public Handler getHandler() {

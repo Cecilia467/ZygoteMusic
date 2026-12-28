@@ -7,6 +7,8 @@ import android.content.IntentFilter;
 import android.os.Bundle;
 import android.util.Log;
 
+import com.facebook.react.ReactApplication;
+import com.facebook.react.ReactHost;
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
@@ -16,6 +18,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import kotlin.Unit;
+import kotlin.jvm.functions.Function0;
 
 public class Lyric extends LyricPlayer {
   LyricView lyricView = null;
@@ -35,12 +42,23 @@ public class Lyric extends LyricPlayer {
   String lyricText = "";
   String translationText = "";
   String romaLyricText = "";
+  private final ReactHost reactHost;
+  private final Function0<Unit> beforeDestroyListener = () -> {
+    releaseBeforeDestroy();
+    return Unit.INSTANCE;
+  };
 
   Lyric(ReactApplicationContext reactContext, boolean isShowTranslation, boolean isShowRoma, float playbackRate) {
     this.reactAppContext = reactContext;
     this.isShowTranslation = isShowTranslation;
     this.isShowRoma = isShowRoma;
     this.playbackRate = playbackRate;
+    ReactHost host = null;
+    if (reactContext.getApplicationContext() instanceof ReactApplication) {
+      host = ((ReactApplication) reactContext.getApplicationContext()).getReactHost();
+    }
+    this.reactHost = host;
+    if (this.reactHost != null) this.reactHost.addBeforeDestroyListener(beforeDestroyListener);
     registerScreenBroadcastReceiver();
     // checkA2DPConnection(reactContext);
   }
@@ -83,8 +101,62 @@ public class Lyric extends LyricPlayer {
   }
 
   public void release() {
+    if (reactHost != null) reactHost.removeBeforeDestroyListener(beforeDestroyListener);
     unregisterScreenBroadcastReceiver();
-    hideDesktopLyric();
+    // A release happens while the React instance is being torn down. Do not
+    // leave a Bluetooth-lyric-only timeline running (isShowLyricView == false)
+    // or keep emitting lyric events after the ReactContext has been destroyed.
+    isRunPlayer = false;
+    isSendLyricTextEvent = false;
+    isShowLyricView = false;
+    if (isPlay) pause();
+    LyricView view = lyricView;
+    lyricView = null;
+    if (view != null) {
+      try {
+        view.destroy();
+      } catch (Exception e) {
+        Log.w("Lyric", "Failed to destroy lyric view during release: " + String.valueOf(e.getMessage()));
+      }
+    }
+    lyricEvent = null;
+  }
+
+  public void releaseOnLyricThread() {
+    LyricView view = lyricView;
+    if (view != null && view.runOnLyricThread(this::release)) return;
+    release();
+  }
+
+  /**
+   * ReactInstance.destroy() quits the native-modules queue before invalidate()
+   * runs, so a release posted only from invalidate() would race a dead looper.
+   * ReactHost invokes this listener while the queue is still alive; wait for
+   * the overlay-thread cleanup before the queue is torn down.
+   */
+  private void releaseBeforeDestroy() {
+    LyricView view = lyricView;
+    if (view == null) {
+      release();
+      return;
+    }
+    CountDownLatch latch = new CountDownLatch(1);
+    boolean posted = view.runOnLyricThread(() -> {
+      try {
+        release();
+      } finally {
+        latch.countDown();
+      }
+    });
+    if (!posted) {
+      release();
+      return;
+    }
+    try {
+      latch.await(500, TimeUnit.MILLISECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   // private void checkA2DPConnection(Context context) {

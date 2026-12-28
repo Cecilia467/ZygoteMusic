@@ -33,33 +33,28 @@ public class CryptoModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void generateRsaKey(Promise promise) {
-    KeyPair kp = RSA.getKeyPair();
-    if (kp == null) {
-      promise.reject("RSA_ERROR", "generate key pair failed");
-      return;
-    }
-    String publicKeyBytesBase64 = new String(Base64.encode(kp.getPublic().getEncoded(), Base64.DEFAULT));
-
-    KeyFactory keyFac;
-    try {
-      keyFac = KeyFactory.getInstance("RSA");
-    } catch (NoSuchAlgorithmException e) {
-      promise.reject("-1", e.toString());
-      return;
-    }
-    KeySpec keySpec = new PKCS8EncodedKeySpec(kp.getPrivate().getEncoded());
-    Key key;
-    try {
-      key = keyFac.generatePrivate(keySpec);
-    } catch (InvalidKeySpecException e) {
-      promise.reject("-1", e.toString());
-      return;
-    }
-    String privateKeyBytesBase64 = new String(Base64.encode(key.getEncoded(), Base64.DEFAULT));
-    WritableMap params = Arguments.createMap();
-    params.putString("publicKey", publicKeyBytesBase64);
-    params.putString("privateKey", privateKeyBytesBase64);
-    promise.resolve(params);
+    // RSA 2048 generation can take hundreds of milliseconds on low-end devices;
+    // keep the shared native-modules queue responsive.
+    new Thread(() -> {
+      try {
+        KeyPair kp = RSA.getKeyPair();
+        if (kp == null) {
+          promise.reject("RSA_ERROR", "generate key pair failed");
+          return;
+        }
+        String publicKeyBytesBase64 = new String(Base64.encode(kp.getPublic().getEncoded(), Base64.DEFAULT));
+        KeyFactory keyFac = KeyFactory.getInstance("RSA");
+        KeySpec keySpec = new PKCS8EncodedKeySpec(kp.getPrivate().getEncoded());
+        Key key = keyFac.generatePrivate(keySpec);
+        String privateKeyBytesBase64 = new String(Base64.encode(key.getEncoded(), Base64.DEFAULT));
+        WritableMap params = Arguments.createMap();
+        params.putString("publicKey", publicKeyBytesBase64);
+        params.putString("privateKey", privateKeyBytesBase64);
+        promise.resolve(params);
+      } catch (Throwable e) {
+        promise.reject("RSA_ERROR", e.getMessage() == null ? e.toString() : e.getMessage(), e);
+      }
+    }, "zygote-rsa-keygen").start();
   }
 
   @ReactMethod

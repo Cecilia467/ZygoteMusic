@@ -28,19 +28,22 @@ public class CacheModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void getAppCacheSize(Promise promise) {
-    // 计算缓存大小
-    long fileSize = 0;
-    // File filesDir = getReactApplicationContext().getFilesDir();// /data/data/package_name/files
-    File cacheDir = getReactApplicationContext().getCacheDir();// /data/data/package_name/cache
-    // fileSize += getDirSize(filesDir);
-    fileSize += getDirSize(cacheDir);
-    // 2.2版本才有将应用缓存转移到sd卡的功能
-    if (isMethodsCompat(android.os.Build.VERSION_CODES.FROYO)) {
-      File externalCacheDir = Utils.getExternalCacheDir(getReactApplicationContext());//"<sdcard>/Android/data/<package_name>/cache/"
-      fileSize += getDirSize(externalCacheDir);
-    }
-
-    promise.resolve(String.valueOf(fileSize));
+    // Recursive directory scanning can be slow on large caches or external
+    // storage; never block the shared native-modules queue.
+    new Thread(() -> {
+      try {
+        long fileSize = 0;
+        File cacheDir = getReactApplicationContext().getCacheDir();
+        fileSize += getDirSize(cacheDir);
+        if (isMethodsCompat(android.os.Build.VERSION_CODES.FROYO)) {
+          File externalCacheDir = Utils.getExternalCacheDir(getReactApplicationContext());
+          fileSize += getDirSize(externalCacheDir);
+        }
+        promise.resolve(String.valueOf(fileSize));
+      } catch (Throwable e) {
+        promise.reject("CACHE_SIZE_ERROR", e.getMessage(), e);
+      }
+    }, "zygote-cache-size").start();
   }
 
   //清除缓存

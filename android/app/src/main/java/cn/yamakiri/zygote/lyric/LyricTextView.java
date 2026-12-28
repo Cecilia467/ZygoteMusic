@@ -4,7 +4,6 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.util.Log;
 import android.view.Gravity;
 import android.widget.TextView;
 
@@ -45,6 +44,7 @@ public class LyricTextView extends TextView {
   @Override
   protected void onDetachedFromWindow() {
     removeCallbacks(mStartScrollRunnable);
+    removeCallbacks(invalidateRunnable);
     super.onDetachedFromWindow();
   }
 
@@ -67,7 +67,7 @@ public class LyricTextView extends TextView {
   @Override
   public void setShadowLayer(float radius, float dx, float dy, int shadowColor) {
     if (mPaint != null) mPaint.setShadowLayer(radius, dx, dy, shadowColor);
-    post(mStartScrollRunnable);
+    restartScrollDelay();
   }
 
   @Override
@@ -75,7 +75,7 @@ public class LyricTextView extends TextView {
     super.setTextSize(size);
     speed = SPEED_LIMIT * size;
     if (text == null) return;
-    post(mStartScrollRunnable);
+    restartScrollDelay();
   }
 
   @Override
@@ -83,7 +83,7 @@ public class LyricTextView extends TextView {
     super.setWidth(pixels);
     viewWidth = pixels;
     if (text == null) return;
-    post(mStartScrollRunnable);
+    restartScrollDelay();
   }
 
   @Override
@@ -92,7 +92,7 @@ public class LyricTextView extends TextView {
     viewHeight = pixels;
     y = getDrawY();
     if (text == null) return;
-    post(mStartScrollRunnable);
+    restartScrollDelay();
   }
 
   @Override
@@ -111,14 +111,18 @@ public class LyricTextView extends TextView {
     // Log.d("Lyric", "gravityVertical: " + gravityVertical + " gravityHorizontal: " + gravityHorizontal);
 
     if (text == null) return;
-    post(mStartScrollRunnable);
+    restartScrollDelay();
+  }
+
+  private void restartScrollDelay() {
+    removeCallbacks(mStartScrollRunnable);
+    postDelayed(mStartScrollRunnable, startScrollDelay);
   }
 
   @Override
   protected void onDraw(Canvas canvas) {
     float mSpeed = speed;
     if (text != null) {
-      Log.d("Lyric", "getHeight: " + getHeight() + " y: " + y);
       canvas.drawText(text, getDrawX(), y, mPaint);
       if (getText().length() >= 20) {
         mSpeed += mSpeed;

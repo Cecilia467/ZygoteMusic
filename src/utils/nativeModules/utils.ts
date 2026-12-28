@@ -1,34 +1,71 @@
 import { AppState, Dimensions, NativeEventEmitter, NativeModules, Platform, StatusBar } from 'react-native'
 
-const { UtilsModule } = NativeModules
+const UtilsModule = NativeModules.UtilsModule as {
+  exitApp?: () => void
+  getSupportedAbis?: () => Promise<string[]>
+  installApk?: (filePath: string, fileProviderAuthority: string) => Promise<void>
+  screenkeepAwake?: () => void
+  screenUnkeepAwake?: () => void
+  getWIFIIPV4Address?: () => Promise<string | null>
+  getDeviceName?: () => Promise<string | null>
+  isNotificationsEnabled?: () => Promise<boolean>
+  openNotificationPermissionActivity?: () => Promise<boolean>
+  shareText?: (shareTitle: string, title: string, text: string) => void
+  getSystemLocales?: () => Promise<string | null>
+  getSystemBarInsets?: () => Promise<SystemBarInsets | null>
+  addListener: (eventName: string) => void
+  removeListeners: (count: number) => void
+  setSystemBarInsetsEventActive?: (active: boolean) => void
+  setNavigationBarStyle?: (darkIcons: boolean) => void
+  getWindowSize?: () => Promise<{ width: number, height: number }>
+  isIgnoringBatteryOptimization?: () => Promise<boolean>
+  requestIgnoreBatteryOptimization?: () => Promise<boolean>
+} | undefined
 
-export const exitApp = UtilsModule.exitApp
+export const exitApp = () => {
+  UtilsModule?.exitApp?.()
+}
 
-export const getSupportedAbis = UtilsModule.getSupportedAbis
+export const getSupportedAbis = async(): Promise<string[]> => {
+  return (await UtilsModule?.getSupportedAbis?.()) ?? []
+}
 
-export const installApk = (filePath: string, fileProviderAuthority: string) => UtilsModule.installApk(filePath, fileProviderAuthority)
+export const installApk = async(filePath: string, fileProviderAuthority: string): Promise<void> => {
+  if (typeof UtilsModule?.installApk !== 'function') throw new Error('installApk is not supported on this platform')
+  return UtilsModule.installApk(filePath, fileProviderAuthority)
+}
 
 
 export const screenkeepAwake = () => {
   if (global.lx.isScreenKeepAwake) return
   global.lx.isScreenKeepAwake = true
-  UtilsModule.screenkeepAwake()
+  UtilsModule?.screenkeepAwake?.()
 }
 export const screenUnkeepAwake = () => {
   if (!global.lx.isScreenKeepAwake) return
   global.lx.isScreenKeepAwake = false
-  UtilsModule.screenUnkeepAwake()
+  UtilsModule?.screenUnkeepAwake?.()
 }
 
-export const getWIFIIPV4Address = UtilsModule.getWIFIIPV4Address as () => Promise<string>
+export const getWIFIIPV4Address = async(): Promise<string> => {
+  return (await UtilsModule?.getWIFIIPV4Address?.()) ?? '0.0.0.0'
+}
 
 export const getDeviceName = async(): Promise<string> => {
-  return UtilsModule.getDeviceName().then((deviceName: string) => deviceName || 'Unknown')
+  if (typeof UtilsModule?.getDeviceName !== 'function') return 'Unknown'
+  return UtilsModule.getDeviceName().then((deviceName: string | null) => deviceName ?? 'Unknown')
 }
 
-export const isNotificationsEnabled = UtilsModule.isNotificationsEnabled as () => Promise<boolean>
+export const isNotificationsEnabled = async(): Promise<boolean> => {
+  if (typeof UtilsModule?.isNotificationsEnabled !== 'function') return false
+  return UtilsModule.isNotificationsEnabled()
+}
 
 export const requestNotificationPermission = async() => new Promise<boolean>((resolve) => {
+  if (typeof UtilsModule?.openNotificationPermissionActivity !== 'function') {
+    resolve(false)
+    return
+  }
   let subscription = AppState.addEventListener('change', (state) => {
     if (state != 'active') return
     subscription.remove()
@@ -48,14 +85,15 @@ export const requestNotificationPermission = async() => new Promise<boolean>((re
 })
 
 export const shareText = async(shareTitle: string, title: string, text: string): Promise<void> => {
-  UtilsModule.shareText(shareTitle, title, text)
+  UtilsModule?.shareText?.(shareTitle, title, text)
 }
 
 export const getSystemLocales = async(): Promise<string> => {
-  return UtilsModule.getSystemLocales()
+  return (await UtilsModule?.getSystemLocales?.()) ?? ''
 }
 
 export const onScreenStateChange = (handler: (state: 'ON' | 'OFF') => void): () => void => {
+  if (!UtilsModule) return () => {}
   // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
   const eventEmitter = new NativeEventEmitter(UtilsModule)
   const eventListener = eventEmitter.addListener('screen-state', event => {
@@ -126,9 +164,9 @@ const publishSystemBarInsets = (value: unknown) => {
 }
 
 export const getSystemBarInsets = async(): Promise<SystemBarInsets | null> => {
-  if (!supportsSystemBarInsets() || typeof UtilsModule.getSystemBarInsets != 'function') return null
+  if (!supportsSystemBarInsets() || typeof UtilsModule?.getSystemBarInsets != 'function') return null
   try {
-    return await UtilsModule.getSystemBarInsets() as SystemBarInsets | null
+    return await UtilsModule.getSystemBarInsets()
   } catch {
     return null
   }
@@ -153,7 +191,7 @@ export const subscribeSystemBarInsets = (listener: () => void) => {
       insetRevision++
       publishSystemBarInsets(value)
     })
-    UtilsModule.setSystemBarInsetsEventActive?.(true)
+    UtilsModule?.setSystemBarInsetsEventActive?.(true)
     const appStateSubscription = AppState.addEventListener('change', state => {
       if (state == 'active') refreshSystemBarInsets()
     })
@@ -162,7 +200,7 @@ export const subscribeSystemBarInsets = (listener: () => void) => {
       insetRevision++
       insetSubscription.remove()
       appStateSubscription.remove()
-      UtilsModule.setSystemBarInsetsEventActive?.(false)
+      UtilsModule?.setSystemBarInsetsEventActive?.(false)
     }
   }
   return () => {
@@ -180,11 +218,16 @@ export const getStatusBarPadding = (insets: SystemBarInsets, alwaysKeepStatusBar
 )
 
 export const setNavigationBarStyle = (darkIcons: boolean) => {
-  if (Platform.OS == 'android' || isUwpHost()) UtilsModule.setNavigationBarStyle(darkIcons)
+  if (Platform.OS == 'android' || isUwpHost()) UtilsModule?.setNavigationBarStyle?.(darkIcons)
 }
 
 export const getWindowSize = async(): Promise<{ width: number, height: number }> => {
-  return UtilsModule.getWindowSize()
+  if (typeof UtilsModule?.getWindowSize === 'function') return UtilsModule.getWindowSize()
+  const window = Dimensions.get('window')
+  return {
+    width: Math.round(window.width * window.scale),
+    height: Math.round(window.height * window.scale),
+  }
 }
 
 export const onWindowSizeChange = (handler: (size: { width: number, height: number }) => void): () => void => {
@@ -202,10 +245,15 @@ export const onWindowSizeChange = (handler: (size: { width: number, height: numb
 }
 
 export const isIgnoringBatteryOptimization = async(): Promise<boolean> => {
+  if (typeof UtilsModule?.isIgnoringBatteryOptimization !== 'function') return true
   return UtilsModule.isIgnoringBatteryOptimization()
 }
 
 export const requestIgnoreBatteryOptimization = async() => new Promise<boolean>((resolve) => {
+  if (typeof UtilsModule?.requestIgnoreBatteryOptimization !== 'function') {
+    resolve(false)
+    return
+  }
   let subscription = AppState.addEventListener('change', (state) => {
     if (state != 'active') return
     subscription.remove()

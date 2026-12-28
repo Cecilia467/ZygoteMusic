@@ -158,9 +158,13 @@ public class QuickJS {
     QuickJSContext quickJSContext = this.jsContext;
     if (quickJSContext != null) quickJSContext.destroy();
     this.jsContext = QuickJSContext.create();
+    if (this.jsContext == null) return false;
     this.jsContext.setConsole(new Console(this.eventHandler));
     String preloadScript = getPreloadScript();
-    if (preloadScript == null) return false;
+    if (preloadScript == null) {
+      destroy();
+      return false;
+    }
     createEnvObj(this.jsContext);
     this.jsContext.evaluate(preloadScript);
     this.jsContext.getGlobalObject().getJSFunction("lx_setup").call(this.key, id, name, desc, version, author, homepage, rawScript);
@@ -193,6 +197,7 @@ public class QuickJS {
         script);
     } catch (Exception e) {
       Log.e("UserApi", "create JS env error: " + e.getMessage(), e);
+      destroy();
       inited = true;
       return e.getMessage() == null ? e.toString() : e.getMessage();
     }
@@ -202,12 +207,14 @@ public class QuickJS {
         return "";
       } catch (Exception e) {
         Log.e("UserApi", "load script error: " + e.getMessage());
+        // Mark as inited before __run_error__ so callJS does not emit a second
+        // INIT_FAILED; JavaScriptThread emits the single failure below.
+        inited = true;
         try {
           callJS("__run_error__");
         } catch (Exception ignored) {}
-        if (inited) return "";
-        inited = true;
-        return e.getMessage();
+        destroy();
+        return e.getMessage() == null ? e.toString() : e.getMessage();
       }
     }
     return "create JavaScript Env failed";

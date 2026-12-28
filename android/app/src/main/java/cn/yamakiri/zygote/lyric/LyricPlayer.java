@@ -29,7 +29,7 @@ public class LyricPlayer {
   int curLineNum = 0;
   int maxLine = 0;
   int offset = 150;
-  int performanceTime = 0;
+  long performanceTime = 0;
   int startPlayTime = 0;
   // int delay = 0;
   Object tid = null;
@@ -83,12 +83,16 @@ public class LyricPlayer {
     tid = null;
   }
 
-  private int getNow() {
-    return (int)(System.nanoTime() / 1000000);
+  private long getNow() {
+    return System.nanoTime() / 1000000L;
   }
 
   private int getCurrentTime() {
-    return (int)((getNow() - this.performanceTime) * this.playbackRate) + startPlayTime;
+    long elapsed = getNow() - this.performanceTime;
+    double current = elapsed * (double) this.playbackRate + startPlayTime;
+    if (current >= Integer.MAX_VALUE) return Integer.MAX_VALUE;
+    if (current <= Integer.MIN_VALUE) return Integer.MIN_VALUE;
+    return (int) current;
   }
 
   private void initTag() {
@@ -197,10 +201,13 @@ public class LyricPlayer {
         milliseconds = msStr;
       }
     }
-    return Integer.parseInt(hours) * 60 * 60 * 1000
-      + Integer.parseInt(minutes) * 60 * 1000
-      + Integer.parseInt(seconds) * 1000
-      + Integer.parseInt(milliseconds);
+    long total = Long.parseLong(hours) * 60L * 60L * 1000L
+      + Long.parseLong(minutes) * 60L * 1000L
+      + Long.parseLong(seconds) * 1000L
+      + Long.parseLong(milliseconds);
+    if (total < 0) return 0;
+    if (total > Integer.MAX_VALUE) return Integer.MAX_VALUE;
+    return (int) total;
   }
 
   private void initLines() {
@@ -221,7 +228,15 @@ public class LyricPlayer {
         while (timeMatchResult.find()) {
           String timeKey = String.valueOf(parseTimeValue(timeMatchResult.group()));
           if (linesMap.containsKey(timeKey)) {
-            ((ArrayList<String>) ((HashMap) linesMap.get(timeKey)).get("extendedLyrics")).add(text);
+            HashMap existing = (HashMap) linesMap.get(timeKey);
+            String existingText = (String) existing.get("text");
+            if (existingText == null || existingText.isEmpty()) {
+              // NAT-29 保留空文本时间戳行用于间奏清空；如果同一时间戳随后
+              // 又出现正文，正文应成为主歌词，而不是被误收进 extendedLyrics。
+              existing.put("text", text);
+            } else {
+              ((ArrayList<String>) existing.get("extendedLyrics")).add(text);
+            }
             continue;
           }
           HashMap<String, Object> lineInfo = new HashMap<>();
@@ -283,11 +298,15 @@ public class LyricPlayer {
   public void play(int curTime) {
     if (this.lines.size() == 0) return;
     pause();
+    startPlayback(curTime);
+  }
+
+  private void startPlayback(int curTime) {
     isPlay = true;
 
     Object tagOffset = tags.get("offset");
-    if (tagOffset == null) tagOffset = 0;
-    performanceTime = getNow() - (int) tagOffset - offset;
+    long offsetValue = tagOffset instanceof Number ? ((Number) tagOffset).longValue() : 0L;
+    performanceTime = getNow() - offsetValue - offset;
     startPlayTime = curTime;
 
     curLineNum = findCurLineNum(getCurrentTime()) - 1;
@@ -332,7 +351,9 @@ public class LyricPlayer {
 
     if (driftTime >= 0 || curLineNum == 0) {
       HashMap nextLine = lines.get(curLineNum + 1);
-      int delay = (int)(((int)nextLine.get("time") - (int)curLine.get("time") - driftTime) / this.playbackRate);
+      long delayMs = (long)(int)nextLine.get("time") - (long)(int)curLine.get("time") - (long)driftTime;
+      double delayValue = delayMs / (double) this.playbackRate;
+      int delay = delayValue >= Integer.MAX_VALUE ? Integer.MAX_VALUE : (int)delayValue;
       // Log.d("Lyric", "delay: " + delay + "  driftTime: " + driftTime);
       if (delay > 0) {
         if (isPlay) {
@@ -367,10 +388,21 @@ public class LyricPlayer {
   }
 
   public void setPlaybackRate(float playbackRate) {
+    if (Float.isNaN(playbackRate) || Float.isInfinite(playbackRate) || playbackRate <= 0) {
+      throw new IllegalArgumentException("playbackRate must be a finite positive number");
+    }
+    if (!this.isPlay) {
+      this.playbackRate = playbackRate;
+      return;
+    }
+    // Re-base with the OLD rate first, then switch the rate and restart from
+    // that same position. Assigning the new rate before reading the old
+    // timeline would multiply elapsed wall time by the new rate and jump.
+    int currentTime = getCurrentTime();
+    pause();
     this.playbackRate = playbackRate;
     if (this.lines.size() == 0) return;
-    if (!this.isPlay) return;
-    this.play(this.getCurrentTime());
+    startPlayback(currentTime);
   }
 
   public void onPlay(int lineNum) {}

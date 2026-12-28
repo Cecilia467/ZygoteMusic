@@ -15,6 +15,7 @@ public class LyricEvent {
 
   public void sendEvent(String eventName, @Nullable WritableMap params) {
     // Log.d("Lyric", "senEvent: " + eventName);
+    if (!reactContext.hasActiveReactInstance()) return;
     reactContext
       .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
       .emit(eventName, params);

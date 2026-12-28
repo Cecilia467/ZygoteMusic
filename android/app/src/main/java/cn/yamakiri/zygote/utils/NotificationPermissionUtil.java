@@ -73,7 +73,8 @@ public class NotificationPermissionUtil {
     List<ResolveInfo> infos = pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY);
     if (infos.isEmpty()) {
       Log.w("NotificationUtil", "No activity found to handle notification settings intent");
-      return false;
+      // Package visibility filtering can hide Settings on Android 11+.
+      // Still try startActivity; a genuinely missing handler is caught below.
     }
 
     try {

@@ -87,11 +87,12 @@ public class LyricView implements View.OnTouchListener {
    * mutations must happen on that same thread; posting to the main thread would
    * trigger CalledFromWrongThreadException once the window is attached.
    */
-  public void runOnLyricThread(Runnable action) {
+  public boolean runOnLyricThread(Runnable action) {
     if (Looper.myLooper() == fixViewPositionHandler.getLooper()) {
       action.run();
+      return true;
     } else {
-      fixViewPositionHandler.post(action);
+      return fixViewPositionHandler.post(action);
     }
   }
 
@@ -581,19 +582,50 @@ public class LyricView implements View.OnTouchListener {
   }
 
   public void setSingleLine(boolean isSingleLine) {
-    this.isSingleLine = isSingleLine;
-    if (textView == null) return;
-    windowManager.removeView(textView);
-    createTextView();
-    setLayoutParamsHeight();
-    textView.setWidth(layoutParams.width);
-    textView.setHeight(layoutParams.height);
-    windowManager.addView(textView, layoutParams);
-
-    if (isLock) lockView();
-    else unlockView();
-
-    setLyric(currentLyric, currentExtendedLyrics);
+    if (textView == null || windowManager == null || layoutParams == null) {
+      this.isSingleLine = isSingleLine;
+      return;
+    }
+    boolean previous = this.isSingleLine;
+    int oldWidth = layoutParams.width;
+    int oldHeight = layoutParams.height;
+    int oldFlags = layoutParams.flags;
+    float oldAlpha = layoutParams.alpha;
+    LyricSwitchView oldView = textView;
+    boolean removedOld = false;
+    try {
+      this.isSingleLine = isSingleLine;
+      windowManager.removeView(oldView);
+      removedOld = true;
+      textView = null;
+      createTextView();
+      setLayoutParamsHeight();
+      textView.setWidth(layoutParams.width);
+      textView.setHeight(layoutParams.height);
+      windowManager.addView(textView, layoutParams);
+      if (isLock) lockView();
+      else unlockView();
+      setLyric(currentLyric, currentExtendedLyrics);
+    } catch (RuntimeException e) {
+      LyricSwitchView failed = textView;
+      textView = oldView;
+      this.isSingleLine = previous;
+      layoutParams.width = oldWidth;
+      layoutParams.height = oldHeight;
+      layoutParams.flags = oldFlags;
+      layoutParams.alpha = oldAlpha;
+      if (failed != null && failed != oldView) {
+        try {
+          windowManager.removeView(failed);
+        } catch (Exception ignored) {}
+      }
+      if (removedOld) {
+        try {
+          windowManager.addView(oldView, layoutParams);
+        } catch (Exception ignored) {}
+      }
+      throw e;
+    }
   }
 
   public void setShowToggleAnima(boolean showToggleAnima) {
@@ -619,16 +651,22 @@ public class LyricView implements View.OnTouchListener {
   }
 
   public void destroyView() {
-    if (textView == null || windowManager == null) return;
+    if (textView == null && windowManager == null) return;
     fixViewPositionHandler.removeCallbacks(fixViewPositionRunnable);
-    windowManager.removeView(textView);
-    textView = null;
-    removeOrientationEvent();
+    try {
+      if (textView != null && windowManager != null) windowManager.removeView(textView);
+    } finally {
+      textView = null;
+      removeOrientationEvent();
+    }
   }
 
   public void destroy() {
-    destroyView();
-    windowManager = null;
-    layoutParams = null;
+    try {
+      destroyView();
+    } finally {
+      windowManager = null;
+      layoutParams = null;
+    }
   }
 }

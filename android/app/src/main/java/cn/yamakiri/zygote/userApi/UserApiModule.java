@@ -12,9 +12,10 @@ import com.facebook.react.bridge.ReadableMap;
 import java.lang.Thread;
 
 public class UserApiModule extends ReactContextBaseJavaModule {
-  private JavaScriptThread javaScriptThread;
+  private volatile JavaScriptThread javaScriptThread;
   private final ReactApplicationContext reactContext;
   private UtilsEvent utilsEvent;
+  private volatile boolean invalidated = false;
 
   private int listenerCount = 0;
 
@@ -49,23 +50,44 @@ public class UserApiModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void loadScript(ReadableMap data) {
+    if (invalidated) return;
     if (this.utilsEvent == null) this.utilsEvent = new UtilsEvent(this.reactContext);
     if (this.javaScriptThread != null) destroy();
     Bundle info = Arguments.toBundle(data);
-    this.javaScriptThread = new JavaScriptThread(this.reactContext, info);
-    final JavaScriptThread currentThread = this.javaScriptThread;
+    final JavaScriptThread currentThread = new JavaScriptThread(this.reactContext, info);
     String scriptId = info != null ? info.getString("id", "") : "";
-    currentThread.prepareHandler(new JsHandler(this.reactContext.getMainLooper(), this.utilsEvent, scriptId));
+    JsHandler jsHandler = new JsHandler(
+        this.reactContext.getMainLooper(),
+        this.utilsEvent,
+        scriptId,
+        () -> !invalidated && !currentThread.isStopped());
+    try {
+      currentThread.prepareHandler(jsHandler);
+    } catch (Exception e) {
+      currentThread.stopThread();
+      String message = e.getMessage() == null ? e.toString() : e.getMessage();
+      Log.e("UserApi", "prepare JavaScriptThread failed: " + message, e);
+      if (!invalidated && this.utilsEvent != null) {
+        Handler failHandler = new JsHandler(this.reactContext.getMainLooper(), this.utilsEvent, scriptId);
+        failHandler.sendMessage(failHandler.obtainMessage(HandlerWhat.INIT_FAILED, message));
+      }
+      return;
+    }
+    if (invalidated) {
+      currentThread.stopThread();
+      return;
+    }
+    this.javaScriptThread = currentThread;
     // Install the handler before INIT can run, and capture the local thread
     // instead of the mutable module field (destroy() nulls the field).
     currentThread.setUncaughtExceptionHandler((thread, ex) -> {
       String message = ex.getMessage() == null ? ex.toString() : ex.getMessage();
-      Handler jsHandler = currentThread.getHandler();
-      if (jsHandler != null) {
-        Message msg = jsHandler.obtainMessage();
+      Handler threadHandler = currentThread.getHandler();
+      if (threadHandler != null) {
+        Message msg = threadHandler.obtainMessage();
         msg.what = HandlerWhat.LOG;
         msg.obj = new Object[]{"error", "Uncaught exception in JavaScriptThread: " + message};
-        jsHandler.sendMessage(msg);
+        threadHandler.sendMessage(msg);
       }
       Handler mainHandler = currentThread.getMainHandler();
       if (mainHandler != null && !currentThread.isInitResultSent() && !currentThread.isStopped()) {
@@ -79,9 +101,11 @@ public class UserApiModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void sendAction(String action, String info) {
+    if (invalidated) return;
     JavaScriptThread javaScriptThread = this.javaScriptThread;
-    if (javaScriptThread == null) return;
+    if (javaScriptThread == null || javaScriptThread.isStopped()) return;
     Handler jsHandler = javaScriptThread.getHandler();
+    if (jsHandler == null) return;
     Message message = jsHandler.obtainMessage();
     message.what = HandlerWhat.ACTION;
     message.obj = new Object[]{action, info};
@@ -91,14 +115,16 @@ public class UserApiModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void destroy() {
     JavaScriptThread javaScriptThread = this.javaScriptThread;
-    if (javaScriptThread == null) return;
-    javaScriptThread.getHandler().sendEmptyMessage(HandlerWhat.DESTROY);
-    javaScriptThread.stopThread();
     this.javaScriptThread = null;
+    if (javaScriptThread == null) return;
+    Handler handler = javaScriptThread.getHandler();
+    if (handler != null) handler.sendEmptyMessage(HandlerWhat.DESTROY);
+    javaScriptThread.stopThread();
   }
 
   @Override
   public void invalidate() {
+    invalidated = true;
     destroy();
     super.invalidate();
   }

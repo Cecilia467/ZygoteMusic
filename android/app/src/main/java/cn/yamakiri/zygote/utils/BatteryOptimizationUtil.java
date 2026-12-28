@@ -49,7 +49,8 @@ public class BatteryOptimizationUtil {
     List<ResolveInfo> resolveInfos = pmgr.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY);
     if (resolveInfos.isEmpty()) {
       Log.w("BatteryOptimizationUtil", "No Activity found to handle ignore battery optimization intent");
-      return false;
+      // Package visibility filtering can hide Settings on Android 11+.
+      // Still try startActivity; a genuinely missing handler is caught below.
     }
 
     try {

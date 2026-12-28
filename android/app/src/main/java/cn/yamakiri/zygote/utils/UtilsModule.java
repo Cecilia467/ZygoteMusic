@@ -48,7 +48,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
 
   private MainActivity observingActivity;
   private int listenerCount;
-  private BroadcastReceiver screenOnOffReceiver;
+  private volatile BroadcastReceiver screenOnOffReceiver;
   private volatile boolean insetEventActive;
   private volatile boolean invalidated;
   @Nullable private double[] lastInsetsSnapshot;
@@ -198,6 +198,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     screenOnOffReceiver = new BroadcastReceiver() {
       @Override
       public void onReceive(Context context, Intent intent) {
+        if (invalidated || !reactContext.hasActiveReactInstance()) return;
         String strAction = intent.getAction();
 
         WritableMap params = Arguments.createMap();
@@ -293,8 +294,13 @@ public class UtilsModule extends ReactContextBaseJavaModule {
       installApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
       installApp.setData(contentUri);
       installApp.putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, reactContext.getApplicationInfo().packageName);
-      reactContext.startActivity(installApp);
-      promise.resolve(null);
+      try {
+        reactContext.startActivity(installApp);
+        promise.resolve(null);
+      } catch (Exception e) {
+        Log.e("Utils", "installApk startActivity failed: " + String.valueOf(e.getMessage()), e);
+        promise.reject("Utils", "installApk startActivity failed: " + String.valueOf(e.getMessage()), e);
+      }
     } else {
       // Old APIs do not handle content:// URIs, so use an old file:// style
       String cmd = "chmod 777 " + file;
@@ -304,12 +310,18 @@ public class UtilsModule extends ReactContextBaseJavaModule {
         // e.printStackTrace();
         Log.e("Utils", "installApk exception : " + e.getMessage(), e);
         promise.reject("Utils", e.getMessage());
+        return;
       }
       Intent intent = new Intent(Intent.ACTION_VIEW);
       intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
       intent.setDataAndType(Uri.parse("file://" + file), "application/vnd.android.package-archive");
-      reactContext.startActivity(intent);
-      promise.resolve(null);
+      try {
+        reactContext.startActivity(intent);
+        promise.resolve(null);
+      } catch (Exception e) {
+        Log.e("Utils", "installApk startActivity failed: " + String.valueOf(e.getMessage()), e);
+        promise.reject("Utils", "installApk startActivity failed: " + String.valueOf(e.getMessage()), e);
+      }
     }
   }
 
@@ -447,9 +459,9 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     String localeStr;
 
     if (!country.isEmpty()) {
-      localeStr = language.toLowerCase() + "_" + country.toLowerCase();
+      localeStr = language.toLowerCase(Locale.ROOT) + "_" + country.toLowerCase(Locale.ROOT);
     } else {
-      localeStr = language.toLowerCase();
+      localeStr = language.toLowerCase(Locale.ROOT);
     }
 
     promise.resolve(localeStr);

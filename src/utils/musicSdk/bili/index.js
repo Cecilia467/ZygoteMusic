@@ -10,6 +10,12 @@ const getBvid = (songInfo) => String(songInfo?.bvid ?? songInfo?.songmid ?? '').
 const bili = {
   musicSearch,
   hotSearch,
+  // Bilibili has no search-suggestion endpoint; keep the shape expected by the
+  // shared TipList so selecting this source never throws on `tipSearch.search`.
+  tipSearch: {
+    async search() { return [] },
+    cancelTipSearch() {},
+  },
   comment: {
     getComment() {
       return Promise.reject(new Error('bilibili comments are not supported'))
@@ -28,7 +34,11 @@ const bili = {
     if (img) return Promise.resolve(img)
     const bvid = getBvid(songInfo)
     if (!bvid) return Promise.reject(new Error('bilibili bvid missing'))
-    return getView(bvid).then(info => normalizeImageUrl(info?.pic))
+    return getView(bvid).then(info => {
+      const pic = normalizeImageUrl(info?.pic)
+      if (!pic) return Promise.reject(new Error('bilibili cover missing'))
+      return pic
+    })
   },
   getLyric(songInfo) {
     return {

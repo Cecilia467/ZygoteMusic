@@ -137,7 +137,9 @@ const handlePlayMusic = ({ data: _musicInfo }) => {
     typeUrl: {},
   }
   for (const type of musicInfo.types) {
-    musicInfo._types[type.type] = { size: type.size }
+    // Keep the per-quality hash: kugou needs `_types[quality].hash` to resolve
+    // anything above 128k, otherwise deeplink playback silently downgrades.
+    musicInfo._types[type.type] = type.hash == null ? { size: type.size } : { size: type.size, hash: type.hash }
   }
   musicInfo = toNewMusicInfo(musicInfo)
   const isPlaying = !!playerState.playMusicInfo.musicInfo

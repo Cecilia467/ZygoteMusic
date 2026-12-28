@@ -16,9 +16,11 @@ export default {
     let isLyricx = false
     for (const item of arr) {
       if (lrcSet.has(item.time)) {
-        if (lrc.length < 2) continue
+        if (!lrc.length) continue
         const tItem = lrc.pop()
-        tItem.time = lrc[lrc.length - 1].time
+        // First line duplicate: there is no earlier line to attach the
+        // translation to, keep it at the same timestamp instead of dropping it.
+        if (lrc.length) tItem.time = lrc[lrc.length - 1].time
         lrcT.push(tItem)
         lrc.push(item)
       } else {

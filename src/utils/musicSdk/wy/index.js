@@ -6,6 +6,7 @@ import musicSearch from './musicSearch'
 import songList from './songList'
 import hotSearch from './hotSearch'
 import comment from './comment'
+import tipSearch from './tipSearch'
 
 const wy = {
   leaderboard,
@@ -13,6 +14,7 @@ const wy = {
   songList,
   hotSearch,
   comment,
+  tipSearch,
   getMusicUrl(songInfo, type) {
     return apis('wy').getMusicUrl(songInfo, type)
   },
@@ -21,7 +23,11 @@ const wy = {
   },
   getPic(songInfo) {
     const requestObj = getMusicInfo(songInfo.songmid)
-    return requestObj.promise.then(info => info.al.picUrl)
+    return requestObj.promise.then(info => {
+      const picUrl = info?.al?.picUrl
+      if (!picUrl) return Promise.reject(new Error('Pic get failed'))
+      return picUrl
+    })
   },
   getMusicDetailPageUrl(songInfo) {
     return `https://music.163.com/#/song?id=${songInfo.songmid}`

@@ -46,7 +46,9 @@ const resolveKw = async(musicInfo: LX.Music.MusicInfoOnline, quality: LX.Quality
   if (!rawId) return null
   const rid = /^MUSIC_/i.test(rawId) ? rawId : `MUSIC_${rawId}`
   const attempts: Array<{ format: string, br?: string, type: LX.Quality }> = quality === 'flac' || quality === 'flac24bit'
-    ? [{ format: 'flac', type: quality }, { format: 'mp3', br: '320kmp3', type: '320k' }, { format: 'mp3', type: '128k' }]
+    // `format=flac` only yields a standard lossless stream; never report it as
+    // flac24bit (that made callers cache/label a normal flac as hi-res).
+    ? [{ format: 'flac', type: 'flac' }, { format: 'mp3', br: '320kmp3', type: '320k' }, { format: 'mp3', type: '128k' }]
     : quality === '320k'
       ? [{ format: 'mp3', br: '320kmp3', type: '320k' }, { format: 'mp3', type: '128k' }]
       : [{ format: 'mp3', type: '128k' }]

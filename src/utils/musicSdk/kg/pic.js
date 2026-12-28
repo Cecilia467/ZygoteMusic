@@ -2,6 +2,9 @@ import { httpFetch } from '../../request'
 
 export default {
   getPic(songInfo) {
+    // Legacy stored songs used a bare 32-char audioId as songmid; their
+    // `audioId` field may be absent after conversions, so fall back to songmid.
+    const audioId = String(songInfo.audioId ?? songInfo.songmid ?? '')
     const requestObj = httpFetch(
       'http://media.store.kugou.com/v1/get_res_privilege',
       {
@@ -22,7 +25,7 @@ export default {
             {
               album_audio_id:
                 songInfo.songmid.length == 32 // 修复歌曲ID存储变更导致图片获取失败的问题
-                  ? songInfo.audioId.split('_')[0]
+                  ? audioId.split('_')[0]
                   : songInfo.songmid,
               album_id: songInfo.albumId,
               hash: songInfo.hash,

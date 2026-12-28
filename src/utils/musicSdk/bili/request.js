@@ -33,10 +33,16 @@ const fetchBuvid = async(attempt = 0) => {
 
 const getBuvidCookie = () => {
   if (!buvidPromise) {
-    buvidPromise = fetchBuvid().catch(() => {
-      buvidPromise = null
+    const promise = fetchBuvid().then((value) => {
+      // Don't cache a failed (empty) fingerprint forever; the next request
+      // should be allowed to try again.
+      if (!value && buvidPromise === promise) buvidPromise = null
+      return value
+    }).catch(() => {
+      if (buvidPromise === promise) buvidPromise = null
       return ''
     })
+    buvidPromise = promise
   }
   return buvidPromise
 }

@@ -6,6 +6,7 @@ import pic from './pic'
 import lyric from './lyric'
 import hotSearch from './hotSearch'
 import comment from './comment'
+import tipSearch from './tipSearch'
 
 const kg = {
   leaderboard,
@@ -13,6 +14,7 @@ const kg = {
   musicSearch,
   hotSearch,
   comment,
+  tipSearch,
   getMusicUrl(songInfo, type) {
     return apis('kg').getMusicUrl(songInfo, type)
   },

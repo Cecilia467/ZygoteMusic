@@ -1,5 +1,4 @@
 import { httpFetch } from '../../request'
-import { weapi } from './utils/crypto'
 import { formatSingerName } from '../utils'
 
 export default {
@@ -9,19 +8,21 @@ export default {
   },
   tipSearchBySong(str) {
     this.cancelTipSearch()
-    this.requestObj = httpFetch('https://music.163.com/weapi/search/suggest/web', {
+    // /weapi/search/suggest/web now answers with an empty body; the public
+    // web-player endpoint accepts the same plain `s` form field.
+    this.requestObj = httpFetch('https://music.163.com/api/search/suggest/web', {
       method: 'POST',
       headers: {
-        referer: 'https://music.163.com/',
+        Referer: 'https://music.163.com/',
         origin: 'https://music.163.com/',
       },
-      form: weapi({
+      form: {
         s: str,
-      }),
+      },
     })
     return this.requestObj.promise.then(({ statusCode, body }) => {
-      if (statusCode != 200 || body.code != 200) return Promise.reject(new Error('请求失败'))
-      return body.result.songs
+      if (statusCode != 200 || !body || body.code != 200) return Promise.reject(new Error('请求失败'))
+      return body.result?.songs ?? []
     })
   },
   handleResult(rawData) {

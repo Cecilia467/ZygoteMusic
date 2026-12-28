@@ -15,8 +15,13 @@ export const resolveUrl = (baseUrl, uri) => {
   const origin = /^([a-z][a-z0-9+.-]*:\/\/[^/]+)/i.exec(base)?.[1] ?? ''
   if (value.startsWith('/')) return origin + value
   const cleanBase = base.split(/[?#]/)[0]
-  const dir = cleanBase.slice(0, cleanBase.lastIndexOf('/') + 1)
-  return dir + value.replace(/^\.\//, '')
+  // Work on the path part only: when the base URL has no path (e.g.
+  // `https://cdn.example`) `lastIndexOf('/')` would point inside the scheme
+  // and resolve the relative URL to `https://a.m3u8`.
+  const pathPart = origin ? cleanBase.slice(origin.length) : cleanBase
+  const slashIndex = pathPart.lastIndexOf('/')
+  const dir = slashIndex >= 0 ? pathPart.slice(0, slashIndex + 1) : (origin ? '/' : '')
+  return origin + dir + value.replace(/^\.\//, '')
 }
 
 const parseAttributes = (text) => {
@@ -87,7 +92,15 @@ export const selectM3u8Audio = (playlist) => {
   if (playlist.isMaster) {
     const audioMedia = playlist.media.filter(item => item.type.toUpperCase() === 'AUDIO' && item.url)
     if (audioMedia.length) {
-      const preferred = audioMedia.find(item => item.default) ?? audioMedia[0]
+      // Prefer the audio rendition belonging to the AUDIO group referenced by
+      // the best variant; picking the first/default media blindly can select a
+      // different language/group than the one the playlist is for.
+      const group = [...playlist.variants]
+        .sort((a, b) => b.bandwidth - a.bandwidth)
+        .find(item => item.audioGroup)?.audioGroup ?? ''
+      const grouped = group ? audioMedia.filter(item => item.groupId === group) : []
+      const candidates = grouped.length ? grouped : audioMedia
+      const preferred = candidates.find(item => item.default) ?? candidates[0]
       return { url: preferred.url, audioOnly: true, via: 'media' }
     }
     const audioOnlyVariants = playlist.variants.filter(item => !item.resolution)

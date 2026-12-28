@@ -1,5 +1,4 @@
 import { httpFetch } from '../../request'
-import { weapi } from './utils/crypto'
 import { dateFormat2 } from '../../index'
 
 const emojis = [
@@ -70,48 +69,10 @@ const applyEmoji = text => {
   return text
 }
 
-let cursorTools = {
-  cache: {},
-  getCursor(id, page, limit) {
-    let cacheData = this.cache[id]
-    if (!cacheData) cacheData = this.cache[id] = {}
-    let orderType
-    let cursor
-    let offset
-    if (page == 1) {
-      cacheData.page = 1
-      cursor = cacheData.cursor = cacheData.prevCursor = Date.now()
-      orderType = 1
-      offset = 0
-    } else if (cacheData.page) {
-      cursor = cacheData.cursor
-      if (page > cacheData.page) {
-        orderType = 1
-        offset = (page - cacheData.page - 1) * limit
-      } else if (page < cacheData.page) {
-        orderType = 0
-        offset = (cacheData.page - page - 1) * limit
-      } else {
-        cursor = cacheData.cursor = cacheData.prevCursor
-        offset = cacheData.offset
-        orderType = cacheData.orderType
-      }
-    }
-    return {
-      orderType,
-      cursor,
-      offset,
-    }
-  },
-  setCursor(id, cursor, orderType, offset, page) {
-    let cacheData = this.cache[id]
-    if (!cacheData) cacheData = this.cache[id] = {}
-    cacheData.prevCursor = cacheData.cursor
-    cacheData.cursor = cursor
-    cacheData.orderType = orderType
-    cacheData.offset = offset
-    cacheData.page = page
-  },
+const wyHeaders = {
+  'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
+  origin: 'https://music.163.com',
+  Referer: 'https://music.163.com/',
 }
 
 export default {
@@ -121,54 +82,29 @@ export default {
     if (this._requestObj) this._requestObj.cancelHttp()
 
     const id = 'R_SO_4_' + songmid
-
-    const cursorInfo = cursorTools.getCursor(songmid, page, limit)
-
-    this._requestObj = httpFetch('https://music.163.com/weapi/comment/resource/comments/get', {
-      method: 'post',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
-        origin: 'https://music.163.com',
-        Referer: 'http://music.163.com/',
-      },
-      form: weapi({
-        cursor: cursorInfo.cursor,
-        offset: cursorInfo.offset,
-        orderType: cursorInfo.orderType,
-        pageNo: page,
-        pageSize: limit,
-        rid: id,
-        threadId: id,
-      }),
+    const offset = limit * (page - 1)
+    // The encrypted /weapi endpoints answer HTTP 200 with an empty body now;
+    // the public web-player API still returns the same comment shape.
+    this._requestObj = httpFetch(`https://music.163.com/api/v1/resource/comments/${id}?offset=${offset}&limit=${limit}`, {
+      headers: wyHeaders,
     })
     const { body, statusCode } = await this._requestObj.promise
-    if (statusCode != 200 || body.code !== 200) throw new Error('获取评论失败')
-    cursorTools.setCursor(songmid, body.data.cursor, cursorInfo.orderType, cursorInfo.offset, page)
-    return { source: 'wy', comments: this.filterComment(body.data.comments), total: body.data.totalCount, page, limit, maxPage: Math.ceil(body.data.totalCount / limit) || 1 }
+    if (statusCode != 200 || !body || body.code !== 200) throw new Error('获取评论失败')
+    const total = body.total ?? 0
+    return { source: 'wy', comments: this.filterComment(body.comments ?? []), total, page, limit, maxPage: Math.ceil(total / limit) || 1 }
   },
   async getHotComment({ songmid }, page = 1, limit = 100) {
     if (this._requestObj2) this._requestObj2.cancelHttp()
 
     const id = 'R_SO_4_' + songmid
-
-    this._requestObj2 = httpFetch(`https://music.163.com/weapi/v1/resource/hotcomments/${id}`, {
-      method: 'post',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
-        origin: 'https://music.163.com',
-        Referer: 'http://music.163.com/',
-      },
-      form: weapi({
-        rid: id,
-        limit,
-        offset: limit * (page - 1),
-        beforeTime: Date.now().toString(),
-      }),
+    const offset = limit * (page - 1)
+    this._requestObj2 = httpFetch(`https://music.163.com/api/v1/resource/hotcomments/${id}?offset=${offset}&limit=${limit}`, {
+      headers: wyHeaders,
     })
     const { body, statusCode } = await this._requestObj2.promise
-    if (statusCode != 200 || body.code !== 200) throw new Error('获取热门评论失败')
+    if (statusCode != 200 || !body || body.code !== 200) throw new Error('获取热门评论失败')
     const total = body.total ?? 0
-    return { source: 'wy', comments: this.filterComment(body.hotComments), total, page, limit, maxPage: Math.ceil(total / limit) || 1 }
+    return { source: 'wy', comments: this.filterComment(body.hotComments ?? []), total, page, limit, maxPage: Math.ceil(total / limit) || 1 }
   },
   filterComment(rawList) {
     return rawList.map(item => {

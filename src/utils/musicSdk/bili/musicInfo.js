@@ -27,6 +27,9 @@ export const getView = async(bvid, { isRefresh = false } = {}) => {
       }
     }
   }
+  // A stale view still carries a usable cid/aid/cover; prefer it over failing
+  // playback/lyric entirely when every refresh attempt was rate-limited.
+  if (cached) return cached.data
   throw lastError ?? new Error('bilibili video info failed')
 }
 

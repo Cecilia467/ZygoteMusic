@@ -76,7 +76,9 @@ const parseTools = {
     let arr = interval.split(/:|\./)
     while (arr.length < 3) arr.unshift('0')
     const [m, s, ms] = arr
-    return parseInt(m) * 3600000 + parseInt(s) * 1000 + parseInt(ms)
+    // LRC timestamps use 2 or 3 fractional digits; normalise both to ms.
+    const msValue = ms ? parseInt(String(ms).padEnd(3, '0').slice(0, 3)) : 0
+    return parseInt(m) * 60000 + parseInt(s) * 1000 + msValue
   },
   fixTimeTag(lrc, targetlrc) {
     let lrcLines = lrc.split('\n')
@@ -119,21 +121,26 @@ const parseTools = {
       let lines = this.parseHeaderInfo(ylrc)
       if (lines) {
         const result = this.parseLyric(lines)
+        // YRC lines are already converted to `[mm:ss.xxx]text` by
+        // parseHeaderInfo, so `parseLyric` cannot re-parse them and
+        // `result.lyric` stays empty. Use the converted lines as the timing
+        // base for translations/romanisation instead.
+        const timeRxp = /^\[[\d:.]+\]/
+        const headers = lines.filter(l => timeRxp.test(l)).join('\n')
+        const baseLrc = headers || result.lyric
         if (ytlrc) {
           const lines = this.parseHeaderInfo(ytlrc)
           if (lines) {
-            info.tlyric = this.fixTimeTag(result.lyric, lines.join('\n'))
+            info.tlyric = this.fixTimeTag(baseLrc, lines.join('\n'))
           }
         }
         if (yrlrc) {
           const lines = this.parseHeaderInfo(yrlrc)
           if (lines) {
-            info.rlyric = this.fixTimeTag(result.lyric, lines.join('\n'))
+            info.rlyric = this.fixTimeTag(baseLrc, lines.join('\n'))
           }
         }
 
-        const timeRxp = /^\[[\d:.]+\]/
-        const headers = lines.filter(l => timeRxp.test(l)).join('\n')
         info.lyric = `${headers}\n${result.lyric}`
         return info
       }

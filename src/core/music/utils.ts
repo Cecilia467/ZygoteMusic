@@ -353,7 +353,8 @@ export const getOnlineOtherSourcePicUrl = async({ musicInfos, onToggleSource, is
     reqPromise = Promise.reject(err)
   }
   // retryedSource.includes(musicInfo.source)
-  return reqPromise.then((url: string) => {
+  return reqPromise.then(async(url: string) => {
+    if (typeof url != 'string' || !url) throw new Error('Pic get failed')
     return { musicInfo, url, isFromCache: false }
     // eslint-disable-next-line @typescript-eslint/promise-function-async
   }).catch((err: any) => {
@@ -382,7 +383,8 @@ export const handleGetOnlinePicUrl = async({ musicInfo, isRefresh, onToggleSourc
   } catch (err) {
     reqPromise = Promise.reject(err)
   }
-  return reqPromise.then((url: string) => {
+  return reqPromise.then(async(url: string) => {
+    if (typeof url != 'string' || !url) throw new Error('Pic get failed')
     return { musicInfo, url, isFromCache: false }
   }).catch(async(err: any) => {
     console.log(err)

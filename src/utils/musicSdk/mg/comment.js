@@ -59,7 +59,7 @@ export default {
     const { body, statusCode } = await this._requestObj3.promise
     if (statusCode != 200 || body.code !== '000000') throw new Error('获取回复评论失败')
     const total = parseInt(body.data.replyTotalCount)
-    return { source: 'mg', comments: this.filterComment(body.data.mainCommentItem.replyComments), total, page, limit, maxPage: Math.ceil(total / limit) || 1 }
+    return { source: 'mg', comments: this.filterComment(body.data.mainCommentItem?.replyComments ?? []), total, page, limit, maxPage: Math.ceil(total / limit) || 1 }
   },
   filterComment(rawList) {
     return rawList.map(item => ({
@@ -72,7 +72,7 @@ export default {
       userId: item.user.userId,
       likedCount: item.opNumItem.thumbNum,
       replyNum: item.replyTotalCount,
-      reply: item.replyComments.map(c => ({
+      reply: (item.replyComments ?? []).map(c => ({
         id: c.replyId,
         text: c.replyInfo,
         time: c.replyTime,

@@ -85,8 +85,14 @@ export default {
     let list
     const trackIds = body.playlist.trackIds ?? []
     const privileges = body.privileges ?? []
-    if (trackIds.length == privileges.length) {
-      list = this.filterListDetail(body)
+    const tracks = body.playlist.tracks ?? []
+    if (trackIds.length == privileges.length && tracks.length == trackIds.length) {
+      // Slice by page even when the detail response already carries every
+      // track; previously page was ignored and page 2 returned page 1 again.
+      list = this.filterListDetail({
+        playlist: { tracks: tracks.slice(rangeStart, limit * page) },
+        privileges: privileges.slice(rangeStart, limit * page),
+      })
     } else {
       try {
         list = (await musicDetailApi.getList(trackIds.slice(rangeStart, limit * page).map(trackId => trackId.id))).list

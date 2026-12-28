@@ -98,57 +98,49 @@ const parseTools = {
     }
     return Math.round(ms)
   },
-  fixRlrcTimeTag(rlrc, lrc) {
-    const rlrcLines = rlrc.split('\n')
-    let lrcLines = lrc.split('\n')
-    let newLrc = []
-    rlrcLines.forEach((line) => {
+  /**
+   * Re-tag translation/romanisation lines with the timestamps of the matching
+   * lyric lines. Unmatched target lines must NOT consume lyric lines: a single
+   * early credit line (e.g. 00:00) used to discard every remaining lyric line
+   * and drop the whole translation. Both lists are time-ordered, so scan
+   * forward with a cursor and leave the cursor untouched when no line matches.
+   */
+  fixTimeTagByLines(targetlrc, lrc) {
+    const targetLines = targetlrc.split('\n')
+    const lrcLines = lrc.split('\n')
+    let pointer = 0
+    const newLrc = []
+    for (const line of targetLines) {
       const result = this.rxps.lineTime2.exec(line)
-      if (!result) return
+      if (!result) continue
       const words = line.replace(this.rxps.lineTime2, '')
-      if (!words.trim()) return
+      if (!words.trim()) continue
       const t1 = this.getIntv(result[1])
-
-      while (lrcLines.length) {
-        const lrcLine = lrcLines.shift()
-        const lrcLineResult = this.rxps.lineTime2.exec(lrcLine)
+      let matched = -1
+      for (let i = pointer; i < lrcLines.length; i++) {
+        const lrcLineResult = this.rxps.lineTime2.exec(lrcLines[i])
         if (!lrcLineResult) continue
         const t2 = this.getIntv(lrcLineResult[1])
         if (Math.abs(t1 - t2) < 100) {
-          newLrc.push(line.replace(this.rxps.lineTime2, lrcLineResult[0]))
+          matched = i
           break
         }
+        // This lyric line is already later than the target; later targets are
+        // even later, so nothing from here on can match.
+        if (t2 - t1 >= 100) break
       }
-    })
+      if (matched < 0) continue
+      const lrcLineResult = this.rxps.lineTime2.exec(lrcLines[matched])
+      newLrc.push(line.replace(this.rxps.lineTime2, lrcLineResult[0]))
+      pointer = matched + 1
+    }
     return newLrc.join('\n')
   },
+  fixRlrcTimeTag(rlrc, lrc) {
+    return this.fixTimeTagByLines(rlrc, lrc)
+  },
   fixTlrcTimeTag(tlrc, lrc) {
-    const tlrcLines = tlrc.split('\n')
-    let lrcLines = lrc.split('\n')
-    let newLrc = []
-    tlrcLines.forEach((line) => {
-      const result = this.rxps.lineTime2.exec(line)
-      if (!result) return
-      const words = line.replace(this.rxps.lineTime2, '')
-      if (!words.trim()) return
-      let time = result[1]
-      if (time.includes('.')) {
-        time += ''.padStart(3 - time.split('.')[1].length, '0')
-      }
-      const t1 = this.getIntv(time)
-
-      while (lrcLines.length) {
-        const lrcLine = lrcLines.shift()
-        const lrcLineResult = this.rxps.lineTime2.exec(lrcLine)
-        if (!lrcLineResult) continue
-        const t2 = this.getIntv(lrcLineResult[1])
-        if (Math.abs(t1 - t2) < 100) {
-          newLrc.push(line.replace(this.rxps.lineTime2, lrcLineResult[0]))
-          break
-        }
-      }
-    })
-    return newLrc.join('\n')
+    return this.fixTimeTagByLines(tlrc, lrc)
   },
   parse(lrc, tlrc, rlrc) {
     const info = {

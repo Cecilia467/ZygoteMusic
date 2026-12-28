@@ -73,6 +73,7 @@ export const searchMusic = async({ name, singer, source: s, limit = 25 }) => {
 
 export const findMusic = async(musicInfo) => {
   const { name, singer, albumName, interval, source: s } = musicInfo
+  const rawMusicName = String(name ?? '')
 
   const lists = await searchMusic({ name, singer, source: s, limit: 25 })
 
@@ -114,13 +115,22 @@ export const findMusic = async(musicInfo) => {
   const fAlbumName = filterStr(albumName).toLowerCase()
   const fInterval = getIntv(interval)
   const isEqualsInterval = (intv) => Math.abs((fInterval || intv) - (intv || fInterval)) <= 5
-  const isEqualsVersionMusicNameChar = (name) => {
+  // Version markers such as "live"/"demo"/"mix" are plain substrings of
+  // unrelated titles ("Alive", "Demons", "Remix"). English markers must be
+  // delimited as words; CJK markers can stay substring matches.
+  const hasVersionMarker = (rawName, char) => {
+    if (!rawName) return false
+    if (!/^[a-z0-9 ]+$/.test(char)) return rawName.toLowerCase().includes(char)
+    const pattern = char.split(' ').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s._-]+')
+    return new RegExp(`(?:^|[^a-z0-9])${pattern}(?:$|[^a-z0-9])`, 'i').test(rawName)
+  }
+  const isEqualsVersionMusicNameChar = (rawName = '') => {
     for (const char of versionChars) {
-      if (name.includes(char) != fMusicName.includes(char)) return false
+      if (hasVersionMarker(rawName, char) != hasVersionMarker(rawMusicName, char)) return false
     }
     return true
   }
-  const isIncludesName = (name) => (fMusicName.includes(name) || name.includes(fMusicName)) && isEqualsVersionMusicNameChar(name)
+  const isIncludesName = (name, rawName = '') => (fMusicName.includes(name) || name.includes(fMusicName)) && isEqualsVersionMusicNameChar(rawName)
   const isIncludesSinger = (singer) => fSinger ? (fSinger.includes(singer) || singer.includes(fSinger)) : true
   const isEqualsAlbum = (album) => fAlbumName ? fAlbumName == album : true
 
@@ -140,11 +150,11 @@ export const findMusic = async(musicInfo) => {
     }
     for (const item of source.list) {
       if (item.name == null) continue
-      if (item.fSinger == fSinger && isIncludesName(item.fMusicName)) return item
+      if (item.fSinger == fSinger && isIncludesName(item.fMusicName, item.name)) return item
     }
     for (const item of source.list) {
       if (item.name == null) continue
-      if (isEqualsAlbum(item.fAlbumName) && isIncludesSinger(item.fSinger) && isIncludesName(item.fMusicName)) return item
+      if (isEqualsAlbum(item.fAlbumName) && isIncludesSinger(item.fSinger) && isIncludesName(item.fMusicName, item.name)) return item
     }
     return null
   }).filter(s => s)

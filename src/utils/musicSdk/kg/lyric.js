@@ -61,7 +61,9 @@ export default {
       intv += (intvArr.pop()) * unit
       unit *= 60
     }
-    return parseInt(intv)
+    // `interval` is `mm:ss`; Kugou's lyric search expects `timelength` in
+    // milliseconds (same unit as `_interval` from search results).
+    return parseInt(intv) * 1000
   },
   searchLyric(name, hash, time, tryNum = 0) {
     let requestObj = httpFetch(`http://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=${encodeURIComponent(name)}&hash=${hash}&timelength=${time}&lrctxt=1`, {

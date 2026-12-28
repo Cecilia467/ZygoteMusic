@@ -41,7 +41,7 @@ export default {
     if (this._requestObj3) this._requestObj3.cancelHttp()
 
     songmid = songmid.length == 32 // 修复歌曲ID存储变更导致图片获取失败的问题
-      ? audioId.split('_')[0]
+      ? String(audioId ?? songmid).split('_')[0]
       : songmid
 
     this._requestObj3 = httpFetch(`http://comment.service.kugou.com/index.php?r=commentsv2/getReplyWithLike&code=fc4be23b4e972707f36b8a828a93ba8a&p=${page}&pagesize=${limit}&ver=1.01&clientver=8373&kugouid=687373022&need_show_image=1&appid=1001&childrenid=${songmid}&tid=${replyId}`, {

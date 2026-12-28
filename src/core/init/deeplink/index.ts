@@ -14,6 +14,23 @@ const getGlobalObject = (): any => {
   return global as any
 }
 
+/** Parse a `k=v&k2=v2` query string, keeping `=` inside values. */
+export const parseLinkQuery = (search: string): Record<string, string> => {
+  const params: Record<string, string> = {}
+  for (const param of search.split('&')) {
+    if (!param) continue
+    // Split only on the first `=`: values may legitimately contain `=`
+    // (e.g. a `url=https://...?id=123` query parameter).
+    const index = param.indexOf('=')
+    if (index < 0) {
+      params[param] = ''
+      continue
+    }
+    params[param.slice(0, index)] = param.slice(index + 1)
+  }
+  return params
+}
+
 const handleLinkAction = async(link: string) => {
   // console.log(link)
   const [url, search] = link.split('?')
@@ -26,10 +43,7 @@ const handleLinkAction = async(link: string) => {
     paths: [],
   }
   if (search) {
-    for (const param of search.split('&')) {
-      const [key, value] = param.split('=')
-      params[key] = value
-    }
+    Object.assign(params, parseLinkQuery(search))
     if (params.data) params.data = JSON.parse(decodeURIComponent(params.data))
   }
   params.paths = paths.map(p => decodeURIComponent(p))

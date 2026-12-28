@@ -27,7 +27,7 @@ export const dataVerify = (rules, data) => {
   const newData = {}
   for (const rule of rules) {
     const val = data[rule.key]
-    if (rule.required && val == null) throw new Error(rule.key + ' missing')
+    if (rule.required && (val == null || (typeof val == 'string' && !val.trim()))) throw new Error(rule.key + ' missing')
     if (val != null) {
       if (rule.types && !rule.types.includes(typeof val)) throw new Error(rule.key + ' type no match')
       if (rule.max && String(val).length > rule.max) throw new Error(rule.key + ' max length no match')

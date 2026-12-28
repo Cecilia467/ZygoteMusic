@@ -98,13 +98,15 @@ test('F-17: setupPlayer failure resets isIniting and allows a later retry', asyn
   assert.equal(calls.filter(([name]) => name === 'setupPlayer').length, 2, '失败后再次点播必须重试 setupPlayer')
 })
 
-test('F-17: migratePlayerCache failure also resets isIniting', async() => {
+test('F-17: migratePlayerCache failure does not block player setup', async() => {
   reset()
   migrateImpl = async() => { throw new Error('migrate boom') }
-  await assert.rejects(() => plugin.initial(options), /migrate boom/)
+  // 缓存迁移失败只是告警：播放器仍必须完成 setup，否则用户会完全无法播放
+  await plugin.initial(options)
   assert.equal(global.lx.playerStatus.isIniting, false)
-  assert.equal(global.lx.playerStatus.isInitialized, false)
-  assert.equal(calls.filter(([name]) => name === 'setupPlayer').length, 0)
+  assert.equal(global.lx.playerStatus.isInitialized, true)
+  assert.equal(calls.filter(([name]) => name === 'setupPlayer').length, 1)
+  assert.equal(calls.filter(([name]) => name === 'setVolume').length, 1)
 })
 
 test('F-17: concurrent initial() calls share one in-flight promise and one setupPlayer', async() => {

@@ -17,7 +17,12 @@ const initial = async({ volume, playRate, cacheSize, isHandleAudioFocus, isEnabl
   initPromise = (async() => {
     try {
       console.log('Cache Size', cacheSize * 1024)
-      await migratePlayerCache()
+      try {
+        await migratePlayerCache()
+      } catch (err) {
+        // 缓存迁移只是尽力而为：旧缓存目录无法移动不应让整个播放器初始化失败
+        console.warn('migrate player cache failed', err)
+      }
       await TrackPlayer.setupPlayer({
         maxCacheSize: cacheSize * 1024,
         maxBuffer: 1000,

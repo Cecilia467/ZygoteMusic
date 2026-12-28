@@ -16,22 +16,14 @@ export default memo(function Horizontal({ componentId }: { componentId: string }
   const hasMusic = !!musicInfo.id
 
   useEffect(() => {
-    screenkeepAwake()
-    const appstateListener = AppState.addEventListener('change', (state) => {
-      switch (state) {
-        case 'active':
-          if (!commonState.componentIds.comment) screenkeepAwake()
-          break
-        case 'background':
-          screenUnkeepAwake()
-          break
-      }
-    })
-
-    const handleComponentIdsChange = (ids: CommonState['componentIds']) => {
-      if (ids.comment) screenUnkeepAwake()
-      else if (AppState.currentState == 'active') screenkeepAwake()
+    const syncScreen = () => {
+      // 没有选中歌曲、评论页在前台或应用不在前台时不常亮
+      if (hasMusic && !commonState.componentIds.comment && AppState.currentState === 'active') screenkeepAwake()
+      else screenUnkeepAwake()
     }
+    syncScreen()
+    const appstateListener = AppState.addEventListener('change', syncScreen)
+    const handleComponentIdsChange = (_ids: CommonState['componentIds']) => { syncScreen() }
 
     global.state_event.on('componentIdsUpdated', handleComponentIdsChange)
 
@@ -40,7 +32,7 @@ export default memo(function Horizontal({ componentId }: { componentId: string }
       appstateListener.remove()
       screenUnkeepAwake()
     }
-  }, [])
+  }, [hasMusic])
 
   return (
     <View className="flex-1 flex-row">

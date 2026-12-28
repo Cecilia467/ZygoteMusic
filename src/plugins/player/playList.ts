@@ -1,4 +1,4 @@
-import TrackPlayer, { State } from 'react-native-track-player'
+import TrackPlayer from 'react-native-track-player'
 import BackgroundTimer from 'react-native-background-timer'
 import { defaultUrl } from '@/config'
 import settingState from '@/store/setting/state'
@@ -95,7 +95,11 @@ export const getCurrentTrack = async() => {
 }
 
 export const updateMetaData = async(musicInfo: LX.Player.MusicInfo, isPlay: boolean, force = false) => {
-  if (!force && isPlay == state.isPlaying) {
+  // 播放状态以事件传入的 isPlay 为准并同步记录；旧实现比较的是 updateMetaInfo 里异步采样的
+  // state.isPlaying，快速暂停→播放时第二次调用会被误判为“状态未变”而跳过，通知栏停在暂停。
+  const playStateChanged = isPlay != state.isPlaying
+  state.isPlaying = isPlay
+  if (!force && !playStateChanged) {
     const duration = await TrackPlayer.getDuration()
     if (state.prevDuration != duration) {
       state.prevDuration = duration
@@ -187,14 +191,19 @@ export const playMusic = async(musicInfo: LX.Player.PlayMusic, url: string, time
 }
 
 let prevArtwork: string | undefined
+let prevArtworkId: string | null = null
 const updateMetaInfo = async(mInfo: LX.Player.MusicInfo) => {
   const isShowNotificationImage = settingState.setting['player.isShowNotificationImage']
-  state.isPlaying = await TrackPlayer.getState() == State.Playing
+  if (prevArtworkId !== mInfo.id) {
+    // 切歌后不再沿用上一首的封面；否则无封面的新歌会一直显示上一首的图
+    prevArtworkId = mInfo.id
+    prevArtwork = undefined
+  }
   let artwork = isShowNotificationImage ? mInfo.pic ?? prevArtwork : undefined
   if (mInfo.pic) prevArtwork = mInfo.pic
   let title: string
   let artist: string
-  if (playerState.lastLyric == null) {
+  if (!playerState.lastLyric) {
     title = mInfo.name ?? 'Unknow'
     artist = mInfo.singer ?? 'Unknow'
   } else {

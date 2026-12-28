@@ -26,6 +26,13 @@ export const useDrag = (onSetProgress: (progress: number) => void, onDragState: 
     info.current.isDraging = false
     onDragState(false)
   }, [onDragState, onSetProgress])
+  const onDragCancel = useCallback(() => {
+    // 手势被系统/父级终止：不 seek，只复位拖动状态，避免 isDraging 残留影响后续拖动
+    info.current.isDraging = false
+    info.current.dragProgress = info.current.dragStartProgress
+    setDragProgress(info.current.dragProgress)
+    onDragState(false)
+  }, [onDragState, setDragProgress])
   const onDrag = useCallback((offsetX: number) => {
     if (!info.current.isDraging) return
 
@@ -43,6 +50,7 @@ export const useDrag = (onSetProgress: (progress: number) => void, onDragState: 
     onLayout,
     onDragStart,
     onDragEnd,
+    onDragCancel,
     onDrag,
   }
 }

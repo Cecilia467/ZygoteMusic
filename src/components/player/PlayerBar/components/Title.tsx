@@ -10,7 +10,7 @@ import { formatMusicName } from '@/utils/tools'
 import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
 
-export default function Title() {
+export default function Title({ isHome }: { isHome: boolean }) {
   const musicInfo = usePlayerMusicInfo()
   const downloadFileName = useSettingValue('download.fileName')
   const t = useI18n()
@@ -21,6 +21,7 @@ export default function Title() {
   }
 
   const handleLongPress = () => {
+    if (!isHome) return
     const listId = playerState.playMusicInfo.listId
     if (!listId || listId == LIST_IDS.DOWNLOAD) return
     global.app_event.jumpListPosition()

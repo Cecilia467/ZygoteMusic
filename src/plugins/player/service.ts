@@ -58,10 +58,15 @@ const registerPlaybackService = async() => {
       case TPState.None:
         break
       case TPState.Ready:
-      case TPState.Stopped:
       case TPState.Paused:
         global.app_event.playerPause()
         global.app_event.pause()
+        break
+      case TPState.Stopped:
+        global.app_event.playerPause()
+        global.app_event.pause()
+        // 播完退出只在曲目真正停止时退出；Buffering/Connecting/Paused 不得让等待中的退出提前发生
+        if (global.lx.isPlayedStop) return handleExitApp('Timeout Exit')
         break
       case TPState.Playing:
         global.app_event.playerPlaying()
@@ -77,7 +82,6 @@ const registerPlaybackService = async() => {
       default:
         break
     }
-    if (global.lx.isPlayedStop) return handleExitApp('Timeout Exit')
   })
   TrackPlayer.addEventListener(TPEvent.PlaybackTrackChanged, async info => {
     const selection = playerState.playMusicInfo

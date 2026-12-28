@@ -59,6 +59,10 @@ export default () => {
   const handlePlaying = () => {
     setStatusText('')
     clearLoadingTimeout()
+    // 已正常起播：清掉错误路径排下的自动切歌与重试/超时计数，避免恢复后的歌曲被切走或后续偶发错误直接跳歌
+    clearDelayNextTimeout()
+    retryNum = 0
+    prevTimeoutId = null
   }
 
   const handleEmpied = () => {

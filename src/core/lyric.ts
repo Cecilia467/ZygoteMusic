@@ -72,6 +72,8 @@ export const clearLyric = () => {
 
 export const seek = (position: number) => {
   if (!playerState.playMusicInfo.musicInfo || !Number.isFinite(position) || position < 0) return
+  // 拖动进度会让先前 play() 发出的异步 getPosition() 结果过期；递增请求号避免迟到结果把歌词时间轴拉回拖动前
+  ++playRequest
   const time = position * 1000
   if (playerState.isPlay) {
     // Both lyric renderers advance by wall clock; re-base them on the seek target

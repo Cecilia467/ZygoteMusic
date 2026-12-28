@@ -11,9 +11,9 @@ const result = lyric => ({ lyric, rawlrcInfo: { lyric } })
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
 function deferred() {
-  let resolve
-  const promise = new Promise(done => { resolve = done })
-  return { promise, resolve }
+  let done
+  const promise = new Promise(resolve => { done = resolve })
+  return { promise, resolve: done }
 }
 
 async function setup() {
@@ -117,7 +117,12 @@ async function setup() {
   await init(setting)
 
   return {
-    appEvent, state, setting, lyric, player, frames,
+    appEvent,
+    state,
+    setting,
+    lyric,
+    player,
+    frames,
     setLyricResult: fn => { lyricResult = fn },
     setArtworkResult: fn => { imports['@/core/music'].getPicPath = fn },
     setPosition: fn => { position = fn },
@@ -209,6 +214,21 @@ test('changing or clearing selection invalidates old lyric data and a pending na
   assert.equal(app.line().text, 'Other song')
   app.clearSelection()
   assert.equal(app.line().text, '')
+})
+
+test('seeking while playing invalidates a pending native clock read from an earlier play event', async() => {
+  const app = await setup()
+  await app.restore(9)
+  const stalePosition = deferred()
+  app.setPosition(() => stalePosition.promise)
+  app.state.isPlay = true
+  app.appEvent.emit('play')
+  await tick()
+  app.appEvent.emit('setProgress', 25)
+  assert.equal(app.line().text, 'Later line')
+  stalePosition.resolve(5)
+  await tick()
+  assert.equal(app.line().text, 'Later line', '迟到位置不得把歌词时间轴拉回拖动前')
 })
 
 test('a late lyric fetch for a restored selection cannot overwrite lyrics after reselecting the same song', async() => {

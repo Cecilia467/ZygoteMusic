@@ -33,13 +33,17 @@ export const setPlayListId = (listId: string | null) => {
 export const updatePlayIndex = (removedQueueIndex = -1) => {
   const { listId, musicInfo, isTempPlay } = playerState.playMusicInfo
   const indexInfo = getPlayIndex(listId, musicInfo, isTempPlay)
-  // A temporary song or empty selection still needs the predecessor's position in the source list.
-  if ((isTempPlay || !musicInfo) && removedQueueIndex >= 0 && removedQueueIndex <= playerState.playInfo.playerPlayIndex) {
+  // A temporary song resolves its anchor by id inside getPlayIndex; only an empty selection
+  // still needs the removed-entry adjustment.
+  if (!musicInfo && removedQueueIndex >= 0 && removedQueueIndex <= playerState.playInfo.playerPlayIndex) {
     indexInfo.playerPlayIndex = Math.max(-1, playerState.playInfo.playerPlayIndex - 1)
   }
   playerActions.updatePlayIndex(indexInfo.playIndex, indexInfo.playerPlayIndex)
   return indexInfo
 }
+
+// 临时播放（稍后播放）时记录锚点歌曲 id：锚点歌单在播放期间增删歌曲后仍能重新定位
+let tempPlayAnchorId: string | null = null
 
 
 export const getPlayIndex = (listId: string | null, musicInfo: LX.Download.ListItem | LX.Music.MusicInfo | null, isTempPlay: boolean): {
@@ -53,6 +57,17 @@ export const getPlayIndex = (listId: string | null, musicInfo: LX.Download.ListI
   let playerPlayIndex = -1
   if (playerList.length) {
     playerPlayIndex = Math.min(playInfo.playerPlayIndex, playerList.length - 1)
+  }
+  if (isTempPlay) {
+    if (tempPlayAnchorId != null) {
+      const anchorIndex = playerList.findIndex(m => m.id == tempPlayAnchorId)
+      if (anchorIndex > -1) playerPlayIndex = anchorIndex
+      else {
+        // 锚点歌曲已从歌单删除：把它视为在被删位置消失，下一首应从它原来的后继开始
+        tempPlayAnchorId = null
+        playerPlayIndex = Math.max(-1, Math.min(playInfo.playerPlayIndex, playerList.length) - 1)
+      }
+    }
   }
 
   const list = getList(listId)
@@ -121,6 +136,16 @@ const setPlayerMusicInfo = (musicInfo: LX.Music.MusicInfo | LX.Download.ListItem
  * @param isTempPlay 是否临时播放
  */
 export const setPlayMusicInfo = (listId: string | null, musicInfo: LX.Download.ListItem | LX.Music.MusicInfo | null, isTempPlay = false, keepQueuePosition = false) => {
+  if (isTempPlay && musicInfo) {
+    if (tempPlayAnchorId == null) {
+      // 临时歌曲开始播放时，当前 playerPlayIndex 指向被它打断的锚点歌曲
+      const anchorList = getList(playerState.playInfo.playerListId)
+      const anchor = anchorList[playerState.playInfo.playerPlayIndex]
+      if (anchor) tempPlayAnchorId = anchor.id
+    }
+  } else {
+    tempPlayAnchorId = null
+  }
   playerActions.setPlayMusicInfo(listId, musicInfo, isTempPlay)
   // 之前歌曲加载失败的封面地址只应对当时那首歌生效，切歌后允许重新尝试
   playerActions.setLoadErrorPicUrl('')

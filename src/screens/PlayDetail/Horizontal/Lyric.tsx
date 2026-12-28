@@ -80,6 +80,8 @@ export default () => {
   const scrollInfoRef = useRef<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
   const listLayoutInfoRef = useRef<{ spaceHeight: number, lineHeights: number[] }>({ spaceHeight: 0, lineHeights: [] })
   const scrollCancelRef = useRef<(() => void) | null>(null)
+  // scrollToIndex 对未测量行会同步失败；记录同一 index 的连续重试次数，避免无限空转
+  const scrollRetryRef = useRef({ index: -1, count: 0 })
   const [listHeight, setListHeight] = useState(0)
   const listHeightRef = useRef(0)
   const anchorOffsetRef = useRef(-1)
@@ -197,14 +199,16 @@ export default () => {
 
   useEffect(() => {
     listLayoutInfoRef.current.lineHeights = []
-    lineRef.current.prevLine = 0
-    lineRef.current.line = 0
     if (!flatListRef.current) return
-    flatListRef.current.scrollToOffset({
-      offset: 0,
-      animated: false,
-    })
-    if (!lyricLines.length) return
+    scrollRetryRef.current = { index: -1, count: 0 }
+    if (!lyricLines.length) {
+      // 歌词被清空（切歌）：回到顶部；重新加载的歌词会再触发本 effect 并按当前行定位
+      flatListRef.current.scrollToOffset({
+        offset: 0,
+        animated: false,
+      })
+      return
+    }
     playLineRef.current?.updateLyricLines(lyricLines)
     requestAnimationFrame(() => {
       if (isFirstSetLrc.current) {
@@ -216,7 +220,9 @@ export default () => {
       } else {
         if (delayScrollTimeout.current) clearTimeout(delayScrollTimeout.current)
         delayScrollTimeout.current = setTimeout(() => {
-          handleScrollToActive(0)
+          delayScrollTimeout.current = null
+          // 歌词行数组变化（翻译/罗马音切换、重新拉取）时保持当前行，不要跳回第一行
+          if (!isPauseScrollRef.current) handleScrollToActive()
         }, 100)
       }
     })
@@ -227,6 +233,7 @@ export default () => {
     if (line < 0) return
     lineRef.current.prevLine = lineRef.current.line
     lineRef.current.line = line
+    scrollRetryRef.current = { index: -1, count: 0 }
     if (!flatListRef.current || isPauseScrollRef.current) return
 
     if (line - lineRef.current.prevLine != 1) {
@@ -234,9 +241,11 @@ export default () => {
       return
     }
 
+    // 旧定时器必须先取消：否则连续换行时只有最后一个可被取消，旧定时器可能在用户拖动时自动滚动
+    if (delayScrollTimeout.current) clearTimeout(delayScrollTimeout.current)
     delayScrollTimeout.current = setTimeout(() => {
       delayScrollTimeout.current = null
-      handleScrollToActive()
+      if (!isPauseScrollRef.current) handleScrollToActive()
     }, 600)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [line])
@@ -250,7 +259,15 @@ export default () => {
   }, [isShowLyricProgressSetting])
 
   const handleScrollToIndexFailed: FlatListType['onScrollToIndexFailed'] = (info) => {
+    if (scrollRetryRef.current.index !== info.index) scrollRetryRef.current = { index: info.index, count: 0 }
+    scrollRetryRef.current.count++
+    // VirtualizedList 对未测量 index 只回调失败、不滚动；先按平均行高滚到附近让目标行被渲染测量
+    try {
+      flatListRef.current?.scrollToOffset({ offset: Math.max(0, info.averageItemLength * info.index), animated: false })
+    } catch {}
+    if (scrollRetryRef.current.count > 8) return
     void wait().then(() => {
+      if (scrollRetryRef.current.index !== info.index) return
       handleScrollToActive(info.index)
     })
   }

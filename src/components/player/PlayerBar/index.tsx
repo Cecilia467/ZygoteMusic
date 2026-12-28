@@ -36,7 +36,7 @@ export default memo(({ isHome = false }: { isHome?: boolean }) => {
       >
         <Pic isHome={isHome} />
         <View className="min-w-0 flex-1">
-          <Title />
+          <Title isHome={isHome} />
           <PlayInfo isHome={isHome} />
         </View>
         <ControlBtn />

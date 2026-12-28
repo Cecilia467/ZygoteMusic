@@ -1,11 +1,29 @@
-import { playNext } from '@/core/player/player'
-import { updatePlayIndex } from '@/core/player/playInfo'
+import { getNextPlayMusicInfo, playNext, resetRandomNextMusicInfo } from '@/core/player/player'
+import { setPlayMusicInfo, updatePlayIndex } from '@/core/player/playInfo'
+import { removeTempPlayList } from '@/core/player/tempPlayList'
+import { setStop } from '@/plugins/player'
 import { throttleBackgroundTimer } from '@/utils/tools'
 import playerState from '@/store/player/state'
 
 const changedListIds = new Set<string | null>()
 
 export default () => {
+  // 暂停中删除当前歌曲：只把选择推进到下一首并卸载旧资源，保持暂停，不自动起播
+  const selectNextWhilePaused = async() => {
+    const selection = playerState.playMusicInfo
+    const next = await getNextPlayMusicInfo()
+    // 等待期间用户可能已经切歌：只有仍是那首被删歌曲时才推进
+    if (!next || selection !== playerState.playMusicInfo) return
+    resetRandomNextMusicInfo()
+    // 稍后播放的歌曲直接成为选中项时，要像 playNext 一样把它从临时队列取出，避免播完后又重播
+    if (next.isTempPlay) removeTempPlayList(0)
+    setPlayMusicInfo(next.listId, next.musicInfo, next.isTempPlay)
+    try {
+      await setStop()
+    } catch (err) {
+      console.warn('stop after paused removal failed', err)
+    }
+  }
   const throttleListChange = throttleBackgroundTimer(() => {
     const isSkip = !changedListIds.has(playerState.playInfo.playerListId) && !changedListIds.has(playerState.playMusicInfo.listId)
     changedListIds.clear()
@@ -14,7 +32,9 @@ export default () => {
     const { playIndex } = updatePlayIndex()
     if (playIndex < 0 && playerState.playMusicInfo.musicInfo) { // 歌曲被移除
       if (!playerState.playMusicInfo.isTempPlay) {
-        void playNext(true)
+        // 仅正在播放时自动续播；暂停中删除当前歌曲不应擅自开始播放下一首
+        if (playerState.isPlay) void playNext(true)
+        else void selectNextWhilePaused()
       }
     }
   })

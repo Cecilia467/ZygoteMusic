@@ -164,7 +164,10 @@ export const setMusicUrl = async(musicInfo: LX.Music.MusicInfo | LX.Download.Lis
       return
     }
     // 返回 null 表示请求被取消/停止，并非解析失败，静默结束；空串才是解析失败
-    if (url == null) return
+    if (url == null) {
+      releaseGettingUrl()
+      return
+    }
     // 解析成功后立刻释放全局标记：装载/起播阶段的 PlaybackState 事件必须能进入，
     // 否则 play 事件会被 service.ts 的 gettingUrlId 闸门吞掉，界面永远停在 loading
     releaseGettingUrl()
@@ -175,6 +178,8 @@ export const setMusicUrl = async(musicInfo: LX.Music.MusicInfo | LX.Download.Lis
     await setResource(musicInfo, url, playerState.progress.nowPlayTime)
     if (!isCurrent()) return
     clearLoadTimeout()
+    // 本次装载已成功（可能是失败后的手动重试）：取消先前失败排下的自动切歌，避免恢复播放后又被切走
+    clearDelayNextTimeout()
   } catch (err: any) {
     if (!isCurrent()) {
       releaseGettingUrl()
@@ -384,7 +389,9 @@ const getQueueNeighbor = (direction: 1 | -1, isAutoToggle: boolean): LX.Player.P
   const mode = settingState.setting['player.togglePlayMethod']
   if (isAutoToggle && mode == 'none') return null
   if (isAutoToggle && mode == 'singleLoop' && playMusicInfo.musicInfo && !playMusicInfo.isTempPlay) {
-    return { listId, musicInfo: playMusicInfo.musicInfo, isTempPlay: false }
+    // 只有当前歌曲仍在队列中且未完成时才重复播放；歌曲被删除/完成时继续走常规下一首扫描
+    const current = source.find(track => track.id == playMusicInfo.musicInfo?.id)
+    if (current && !completedQueueIds.has(current.id)) return { listId, musicInfo: current, isTempPlay: false }
   }
 
   const active = source.filter(track => !completedQueueIds.has(track.id))
@@ -399,10 +406,13 @@ const getQueueNeighbor = (direction: 1 | -1, isAutoToggle: boolean): LX.Player.P
 
   if (mode == 'random') {
     const historyIndex = playedList.findIndex(entry => entry.listId == listId && entry.musicInfo.id == anchorMusic?.id)
-    for (let index = historyIndex + direction; index >= 0 && index < playedList.length; index += direction) {
-      const entry = playedList[index]
-      const track = canPlayList.find(track => track.id == entry.musicInfo.id)
-      if (entry.listId == listId && track) return info(track)
+    // 当前歌曲不在播放历史里时没有可用的邻接位置，不能从 historyIndex+1=0 开始把最旧的已播歌曲当成下一首
+    if (historyIndex > -1) {
+      for (let index = historyIndex + direction; index >= 0 && index < playedList.length; index += direction) {
+        const entry = playedList[index]
+        const track = canPlayList.find(track => track.id == entry.musicInfo.id)
+        if (entry.listId == listId && track) return info(track)
+      }
     }
     const cached = randomNextMusicInfo.info
     if (direction == 1 && cached?.listId == listId && canPlayList.some(track => track.id == cached.musicInfo.id)) return cached
@@ -475,7 +485,10 @@ export const finishCurrentTrack = async() => {
  */
 const getPlayedListNeighbor = (direction: 1 | -1, currentListId: string, currentList: Array<{ id: string }>, currentId?: string): LX.Player.PlayMusicInfo | null => {
   const playedList = playerState.playedList
-  let index = playedList.findIndex(m => m.musicInfo.id === currentId) + direction
+  const currentIndex = currentId == null ? -1 : playedList.findIndex(m => m.musicInfo.id === currentId)
+  // 当前歌曲不在历史里时无法确定邻接位置，直接放弃；旧实现会从 index 0 开始误取最旧的已播歌曲
+  if (currentIndex < 0) return null
+  let index = currentIndex + direction
   const removedIndexes: number[] = []
   let neighbor: LX.Player.PlayMusicInfo | null = null
   while (index > -1 && index < playedList.length) {
@@ -547,6 +560,10 @@ export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | n
       nextIndex = playerIndex === filteredList.length - 1 ? -1 : playerIndex + 1
       break
     case 'singleLoop':
+      // 与 playNext 一致：当前歌曲仍在候选中才重复，否则前进到下一首
+      if (playMusicInfo.isTempPlay || filteredList[playerIndex]?.id !== playMusicInfo.musicInfo?.id) {
+        nextIndex = playerIndex === filteredList.length - 1 ? 0 : playerIndex + 1
+      }
       break
     default:
       return null
@@ -598,7 +615,11 @@ export const playNext = async(isAutoToggle = false): Promise<void> => {
   if (playMusicInfo.musicInfo == null) return handleToggleStop()
 
   const currentListId = playInfo.playerListId
-  if (!currentListId) return handleToggleStop()
+  if (!currentListId) {
+    // 空播放器直接启动“稍后播放”时没有锚点歌单：队列播完保留当前选择，不要停播并清空播放器
+    if (playMusicInfo.isTempPlay) return
+    return handleToggleStop()
+  }
   const currentList = getList(currentListId)
 
   const playedList = playerState.playedList
@@ -654,6 +675,10 @@ export const playNext = async(isAutoToggle = false): Promise<void> => {
       nextIndex = playerIndex === filteredList.length - 1 ? -1 : playerIndex + 1
       break
     case 'singleLoop':
+      // 仅当当前歌曲仍在候选列表里时才重复播放；当前歌曲被删除（或不在候选中）时前进到下一首
+      if (playMusicInfo.isTempPlay || filteredList[playerIndex]?.id !== playMusicInfo.musicInfo.id) {
+        nextIndex = playerIndex === filteredList.length - 1 ? 0 : playerIndex + 1
+      }
       break
     default:
       nextIndex = -1
@@ -682,7 +707,10 @@ export const playPrev = async(isAutoToggle = false): Promise<void> => {
   const playInfo = playerState.playInfo
 
   const currentListId = playInfo.playerListId
-  if (!currentListId) return handleToggleStop()
+  if (!currentListId) {
+    if (playMusicInfo.isTempPlay) return
+    return handleToggleStop()
+  }
   const currentList = getList(currentListId)
 
   const playedList = playerState.playedList
@@ -753,6 +781,8 @@ export const playPrev = async(isAutoToggle = false): Promise<void> => {
  */
 export const play = () => {
   if (playerState.playMusicInfo.musicInfo == null) return
+  // 用户主动恢复播放：清掉失败路径排下的自动切歌，避免刚恢复又被切走
+  clearDelayNextTimeout()
   if (isEmpty()) {
     if (createGettingUrlId(playerState.playMusicInfo.musicInfo) != global.lx.gettingUrlId) void setMusicUrl(playerState.playMusicInfo.musicInfo)
     return

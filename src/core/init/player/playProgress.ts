@@ -88,7 +88,10 @@ export default () => {
     setMaxplayTime(duration)
     const { listId, musicInfo } = selection
     if (listId && musicInfo && 'source' in musicInfo && !musicInfo.interval) {
-      void updateListMusics([{ id: listId, musicInfo: { ...musicInfo, interval: formatPlayTime2(duration) } }])
+      const interval = formatPlayTime2(duration)
+      // 同步写回当前播放对象：否则每次 Buffering→Playing 的 play 事件都会重复写一次列表
+      musicInfo.interval = interval
+      void updateListMusics([{ id: listId, musicInfo: { ...musicInfo, interval } }])
     }
   }
 

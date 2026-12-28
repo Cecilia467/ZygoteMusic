@@ -53,14 +53,14 @@ export default function Progress({ progress, duration, buffered, full }: Progres
   const seek = useCallback((fraction: number) => {
     if (Number.isFinite(fraction) && durationRef.current > 0) global.app_event.setProgress(fraction * durationRef.current)
   }, [])
-  const { onLayout, onDragStart, onDrag, onDragEnd } = useDrag(seek, setDragging, setDragProgress)
+  const { onLayout, onDragStart, onDrag, onDragEnd, onDragCancel } = useDrag(seek, setDragging, setDragProgress)
   const panResponder = useRef(PanResponder.create({
     onStartShouldSetPanResponderCapture: () => true,
     onMoveShouldSetPanResponderCapture: () => true,
     onPanResponderGrant: (event, gesture) => { onDragStart(gesture.dx, event.nativeEvent.locationX) },
     onPanResponderMove: (_event, gesture) => { onDrag(gesture.dx) },
     onPanResponderRelease: onDragEnd,
-    onPanResponderTerminate: () => { setDragging(false) },
+    onPanResponderTerminate: () => { onDragCancel() },
   })).current
 
   return (

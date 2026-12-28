@@ -6,8 +6,11 @@ import { updateNowPlayingTitles } from '@/plugins/player/utils'
 import { setLastLyric } from '@/core/player/playInfo'
 
 const updateRemoteLyric = async(lrc?: string) => {
-  setLastLyric(lrc)
-  if (lrc == null) {
+  // 空行（前奏/间奏或清空歌词）不应把通知标题写成空字符串；没有歌词时回退歌名
+  let lyric: string | undefined
+  if (lrc) lyric = lrc
+  setLastLyric(lyric)
+  if (lyric == null) {
     void updateNowPlayingTitles({
       title: playerState.musicInfo.name,
       artist: playerState.musicInfo.singer ?? '',
@@ -15,7 +18,7 @@ const updateRemoteLyric = async(lrc?: string) => {
     })
   } else {
     void updateNowPlayingTitles({
-      title: lrc,
+      title: lyric,
       artist: `${playerState.musicInfo.name}${playerState.musicInfo.singer ? ` - ${playerState.musicInfo.singer}` : ''}`,
       album: playerState.musicInfo.album ?? '',
     })

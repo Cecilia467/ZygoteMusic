@@ -93,6 +93,8 @@ export function useBufferProgress() {
     let preBuffered = 0
     let duration = 0
     let interval: ReturnType<typeof setInterval> | null = null
+    // 每次曲目/状态重置都递增：丢弃切换前仍在途的缓冲采样，避免把旧歌时长写进新歌
+    let generation = 0
 
     const clearItv = () => {
       if (!interval) return
@@ -100,12 +102,13 @@ export function useBufferProgress() {
       interval = null
     }
     const updateBuffer = async() => {
+      const sampleGeneration = generation
       const buffered = await (duration ? TrackPlayer.getBufferedPosition() : Promise.all([TrackPlayer.getBufferedPosition(), TrackPlayer.getDuration()]).then(([buffered, _duration]) => {
         duration = _duration
         return buffered
       }))
       // After the asynchronous code is executed, if the component has been uninstalled, do not update the status
-      if (isUnmounted) return
+      if (isUnmounted || sampleGeneration !== generation) return
       if (buffered > 0 && buffered == duration) clearItv()
       if (buffered == preBuffered) return
       preBuffered = buffered
@@ -116,12 +119,14 @@ export function useBufferProgress() {
       switch (data.state) {
         case State.None:
         case State.Stopped:
+          generation++
           clearItv()
           duration = 0
           preBuffered = 0
           setProgress(0)
           break
         case State.Buffering:
+          generation++
           clearItv()
           duration = 0
           // The buffered position restarts for a new track; force the next sample to be published.
@@ -136,7 +141,10 @@ export function useBufferProgress() {
     void TrackPlayer.getState().then((state) => {
       if (isUnmounted) return
       clearItv()
-      if (state == State.Buffering) interval = setInterval(updateBuffer, 1000)
+      if (state == State.Buffering) {
+        generation++
+        interval = setInterval(updateBuffer, 1000)
+      }
     })
     return () => {
       isUnmounted = true

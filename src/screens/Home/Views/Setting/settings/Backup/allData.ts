@@ -63,7 +63,14 @@ const validateV2Music = (listId: string, music: unknown, index: number) => {
   if (typeof music.id !== 'string' || !music.id) throw new Error(`${where} is missing a valid "id"`)
   if (typeof music.name !== 'string' || !music.name) throw new Error(`${where} is missing a valid "name"`)
   if (typeof music.source !== 'string' || !music.source) throw new Error(`${where} is missing a valid "source"`)
-  if (music.source === 'local') return
+  if (music.source === 'local') {
+    // Local songs have no quality map, but they still need a meta object and a
+    // playable filePath. Accepting them without meta makes the imported list
+    // crash while rendering (meta.albumName) or playing (meta.filePath).
+    if (!isPlainObject(music.meta)) throw new Error(`${where} is missing a valid "meta"`)
+    if (typeof music.meta.filePath !== 'string' || !music.meta.filePath.trim()) throw new Error(`${where} is missing a valid "meta.filePath"`)
+    return
+  }
   // fixNewMusicInfoQuality() dereferences meta._qualitys for online tracks; a
   // missing block would otherwise make the whole list get skipped silently.
   if (!isPlainObject(music.meta)) throw new Error(`${where} is missing a valid "meta"`)

@@ -11,6 +11,10 @@ import { LIST_IDS } from '@/config/constant'
 
 export const userLists: LX.List.UserListInfo[] = []
 export const allMusicList = new Map<string, LX.Music.MusicInfo[]>()
+// First load of a list must be shared: two concurrent operations on a list that
+// is not cached yet would otherwise read two different arrays and the later
+// writer would discard the earlier operation's changes.
+const listLoadingPromises = new Map<string, Promise<LX.Music.MusicInfo[]>>()
 
 export const setUserLists = (lists: LX.List.UserListInfo[]) => {
   userLists.splice(0, userLists.length, ...lists)
@@ -196,8 +200,19 @@ export const getListMusicSync = (id: string | null) => {
 export const getListMusics = async(listId: string): Promise<LX.Music.MusicInfo[]> => {
   if (!listId) return []
   if (allMusicList.has(listId)) return allMusicList.get(listId)!
-  const list = await getListMusicsFromStore(listId)
-  return setMusicList(listId, list)
+  let promise = listLoadingPromises.get(listId)
+  if (!promise) {
+    promise = getListMusicsFromStore(listId).then(list => {
+      // Another path (e.g. list_data_overwrite) may have populated the cache
+      // while this read was in flight; never replace newer in-memory data.
+      if (allMusicList.has(listId)) return allMusicList.get(listId)!
+      return setMusicList(listId, list)
+    }).finally(() => {
+      if (listLoadingPromises.get(listId) === promise) listLoadingPromises.delete(listId)
+    })
+    listLoadingPromises.set(listId, promise)
+  }
+  return promise
 }
 
 export const listMusicOverwrite = async(listId: string, musicInfos: LX.Music.MusicInfo[]): Promise<string[]> => {

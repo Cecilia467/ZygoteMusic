@@ -44,7 +44,8 @@ let isConsoleInstalled = false
 
 let flushTimer: ReturnType<typeof setTimeout> | null = null
 let pendingLines: string[] = []
-let isWriting = false
+let writePromise: Promise<void> | null = null
+let isClearing = false
 
 const originalConsole = {
   log: console.log.bind(console),
@@ -90,19 +91,17 @@ const scheduleFlush = () => {
 }
 
 const flushPending = async(): Promise<void> => {
-  if (!isInitialized || isWriting || !pendingLines.length) return
+  if (!isInitialized || isClearing || writePromise != null || !pendingLines.length) return
   const chunk = pendingLines.join('\n') + '\n'
   pendingLines = []
-  isWriting = true
-  try {
-    await appendFile(logPath, chunk)
-  } catch (err) {
+  const promise = appendFile(logPath, chunk).catch((err) => {
     originalConsole.error('write log failed', err)
-  } finally {
-    // eslint-disable-next-line require-atomic-updates
-    isWriting = false
-    if (pendingLines.length) scheduleFlush()
-  }
+  }).finally(() => {
+    if (writePromise === promise) writePromise = null
+    if (pendingLines.length && !isClearing) scheduleFlush()
+  })
+  writePromise = promise
+  await promise
 }
 
 const appendMessage = (level: LogLevel, text: string) => {
@@ -195,7 +194,13 @@ export const getRecentLogs = () => memoryLogs.slice(-100).reverse().map(formatLi
 
 export const getLogs = async() => {
   try {
-    if (isInitialized) await flushPending()
+    if (isInitialized) {
+      await flushPending()
+      // `flushPending` returns immediately when another append is already in
+      // flight; wait for it so the freshly produced log lines are included.
+      if (writePromise) await writePromise
+      if (pendingLines.length) await flushPending()
+    }
     return await readFile(logPath)
   } catch (err) {
     originalConsole.error('read log failed', err)
@@ -210,11 +215,19 @@ export const clearLogs = async() => {
     clearTimeout(flushTimer)
     flushTimer = null
   }
+  isClearing = true
   try {
+    // An append started before the clear must finish before the file is
+    // truncated; otherwise its old chunk lands after the truncate and the
+    // cleared log appears again.
+    if (writePromise) await writePromise
     await unlink(logPath)
     await writeFile(logPath, '')
   } catch (err) {
     originalConsole.error('clear log failed', err)
+  } finally {
+    isClearing = false
+    if (pendingLines.length) scheduleFlush()
   }
 }
 

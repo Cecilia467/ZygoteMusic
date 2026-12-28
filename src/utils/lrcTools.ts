@@ -1,16 +1,23 @@
 const timeFieldExp = /^(?:\[[\d:.]+\])+/g
-const timeExp = /\d{1,3}(:\d{1,3}){0,2}(?:\.\d{1,3})/g
+// LRC timestamps may omit the fractional part (`[mm:ss]`) and use 1-3 fraction
+// digits. Parse every label into milliseconds so `[00:02.5]` and `[00:02.50]`
+// (and labels with/without milliseconds) compare equal.
+const timeExp = /\d{1,3}(?::\d{1,3}){0,2}(?:\.\d{1,3})?/g
 
-const t_rxp_1 = /^0+(\d+)/
-const t_rxp_2 = /:0+(\d+)/g
-const t_rxp_3 = /\.0+(\d+)/
-const formatTimeLabel = (label: string) => {
-  return label.replace(t_rxp_1, '$1')
-    .replace(t_rxp_2, ':$1')
-    .replace(t_rxp_3, '.$1')
+const parseTimeLabel = (label: string): number | null => {
+  const match = /^(\d{1,3})(?::(\d{1,3}))?(?::(\d{1,3}))?(?:\.(\d{1,3}))?$/.exec(label)
+  if (!match) return null
+  const groups = [match[1], match[2], match[3]]
+    .filter((value): value is string => value != null)
+    .map(value => parseInt(value, 10))
+  // 1 group: seconds; 2 groups: mm:ss; 3 groups: hh:mm:ss
+  let seconds = 0
+  for (const value of groups) seconds = seconds * 60 + value
+  const fraction = match[4] ? parseInt(match[4].padEnd(3, '0').slice(0, 3), 10) : 0
+  return seconds * 1000 + fraction
 }
 
-const filterExtendedLyricLabel = (lrcTimeLabels: Set<string>, extendedLyric: string) => {
+const filterExtendedLyricLabel = (lrcTimeLabels: Set<number>, extendedLyric: string) => {
   const extendedLines = extendedLyric.split(/\r\n|\n|\r/)
   const lines: string[] = []
   for (let i = 0; i < extendedLines.length; i++) {
@@ -26,9 +33,9 @@ const filterExtendedLyricLabel = (lrcTimeLabels: Set<string>, extendedLyric: str
     let times = timeField.match(timeExp)
     if (times == null) continue
 
-    const newTimes = times.filter(time => {
-      const timeStr = formatTimeLabel(time)
-      return lrcTimeLabels.has(timeStr)
+    const newTimes = times.filter((time) => {
+      const timeMs = parseTimeLabel(time)
+      return timeMs != null && lrcTimeLabels.has(timeMs)
     })
     if (newTimes.length != times.length) {
       if (!newTimes.length) continue
@@ -42,7 +49,7 @@ const filterExtendedLyricLabel = (lrcTimeLabels: Set<string>, extendedLyric: str
 
 const parseLrcTimeLabel = (lrc: string) => {
   const lines = lrc.split(/\r\n|\n|\r/)
-  const linesSet = new Set<string>()
+  const linesSet = new Set<number>()
   const length = lines.length
   for (let i = 0; i < length; i++) {
     const line = lines[i].trim()
@@ -55,8 +62,9 @@ const parseLrcTimeLabel = (lrc: string) => {
       if (text) {
         const times = timeField.match(timeExp)
         if (times == null) continue
-        for (let time of times) {
-          linesSet.add(formatTimeLabel(time))
+        for (const time of times) {
+          const timeMs = parseTimeLabel(time)
+          if (timeMs != null) linesSet.add(timeMs)
         }
       }
     }

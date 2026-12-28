@@ -4,7 +4,6 @@ import { getData, removeData, saveData } from '@/plugins/storage'
 import migrateSetting from './migrateSetting'
 import settingState from '@/store/setting/state'
 import { migrateMetaData, migrateListData } from './migrate'
-import { exitApp, tipDialog } from '@/utils/tools'
 
 // 业务相关工具方法
 
@@ -93,22 +92,26 @@ export const initSetting = async() => {
         await migrateListData()
         await migrateMetaData()
       } catch (err: any) {
-        void tipDialog({
-          title: '数据迁移失败 (Failed to migrate data)',
-          message: `请截图并记录错误信息以便排查。为防止数据丢失，应用将停止运行。错误信息：\n${(err.stack ?? err.message) as string}`,
-          btnText: '退出',
-          bgClose: false,
-        }).then(() => {
-          exitApp()
-        })
-        throw err
+        // Do not show a dialog here: app.ts already wraps init() and shows the
+        // boot log/error in a single blocking "初始化失败" dialog. Showing a
+        // second dialog while the first is pending made showAlert() auto-cancel
+        // the outer one and exit the app before the user could read it.
+        const detail = (err?.stack ?? err?.message ?? String(err)) as string
+        const error = new Error(`数据迁移失败 (Failed to migrate data)：${detail}`)
+        error.stack = `${error.message}\n${detail}`
+        throw error
       }
+      // Persist the migrated settings before deleting the old key so a crash
+      // or write failure can never leave neither key behind.
+      const updatedSetting = updateSetting(setting, true)
+      await saveData(storageDataPrefix.setting, updatedSetting.setting)
       await removeData(storageDataPrefixOld.setting)
+      return updatedSetting
     }
   }
 
   const updatedSetting = updateSetting(setting, true)
-  void saveData(storageDataPrefix.setting, updatedSetting.setting)
+  await saveData(storageDataPrefix.setting, updatedSetting.setting)
 
   return updatedSetting
 }

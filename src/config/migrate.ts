@@ -12,12 +12,19 @@ interface OldUserListInfo {
   sourceListId?: string
   locationUpdateTime?: number
   list: any[]
+  /** The list was already written in the current (v2) array format. */
+  isNewFormat?: boolean
+}
+
+interface OldListInfo {
+  list: any[]
+  isNewFormat?: boolean
 }
 
 
 export const getAllListData = async(): Promise<{
-  defaultList?: { list: any[] }
-  loveList?: { list: any[] }
+  defaultList?: OldListInfo
+  loveList?: OldListInfo
   tempList?: { list: any[] }
   userList?: OldUserListInfo[]
 }> => {
@@ -34,16 +41,39 @@ export const getAllListData = async(): Promise<{
     }
   }
   const listData = await getDataMultiple(listKeys) as Array<[string, any]>
+  // On a retry after a partially completed migration, list keys already hold
+  // v2 arrays. Their metadata lives in the new `@user_list` key (written by
+  // saveUserList); use it when rebuilding the user list infos instead of
+  // treating arrays as old-format objects or converting them twice.
+  const savedUserLists = await getData<LX.List.UserListInfo[]>(storageDataPrefix.userList) ?? []
   for (const [key, value] of listData) {
+    if (value == null) continue
     switch (key) {
       case defaultListKey:
-        defaultList = value
+        defaultList = Array.isArray(value) ? { list: value, isNewFormat: true } : value
         break
       case loveListKey:
-        loveList = value
+        loveList = Array.isArray(value) ? { list: value, isNewFormat: true } : value
         break
       default:
-        userList.push(value)
+        if (Array.isArray(value)) {
+          const id = key.slice(storageDataPrefixOld.list.length)
+          // The temp list is an internal list, not a user list. It is already
+          // in the current format and must not become a user list on retry.
+          if (id === LIST_IDS.TEMP) break
+          const saved = savedUserLists.find(list => list.id == id)
+          userList.push({
+            id: saved?.id ?? id,
+            name: saved?.name ?? id,
+            source: saved?.source,
+            sourceListId: saved?.sourceListId,
+            locationUpdateTime: saved?.locationUpdateTime ?? undefined,
+            list: value,
+            isNewFormat: true,
+          })
+        } else {
+          userList.push(value)
+        }
         break
     }
   }
@@ -74,20 +104,28 @@ export const getAllListData = async(): Promise<{
  */
 export const migrateListData = async() => {
   const playList = await getAllListData()
+  const convertList = (list: any[], isNewFormat?: boolean) => {
+    if (!Array.isArray(list)) throw new Error('Invalid music list')
+    // Never run toNewMusicInfo() on a list that was already migrated: it has
+    // no old `songmid`/`types` fields and would collapse every song id to
+    // `${source}_undefined` and drop quality metadata.
+    return filterMusicList(isNewFormat ? list : list.map(m => toNewMusicInfo(m)))
+  }
   let listDataAll: LX.List.ListDataFull = {
     defaultList: [],
     loveList: [],
     userList: [],
     tempList: [],
   }
-  if (playList.defaultList) listDataAll.defaultList = filterMusicList(playList.defaultList.list.map(m => toNewMusicInfo(m)))
-  if (playList.loveList) listDataAll.loveList = filterMusicList(playList.loveList.list.map(m => toNewMusicInfo(m)))
+  if (playList.defaultList) listDataAll.defaultList = convertList(playList.defaultList.list, playList.defaultList.isNewFormat)
+  if (playList.loveList) listDataAll.loveList = convertList(playList.loveList.list, playList.loveList.isNewFormat)
   if (playList.userList) {
     listDataAll.userList = playList.userList.map(l => {
+      const { list, isNewFormat, ...listInfo } = l
       return {
-        ...l,
-        locationUpdateTime: l.locationUpdateTime ?? null,
-        list: filterMusicList(l.list.map(m => toNewMusicInfo(m))),
+        ...listInfo,
+        locationUpdateTime: listInfo.locationUpdateTime ?? null,
+        list: convertList(list, isNewFormat),
       }
     })
   }
@@ -118,7 +156,10 @@ const migratePlayInfo = async() => {
   const playInfo = await getData<any>(storageDataPrefixOld.playInfo)
   if (playInfo == null) return
   if (playInfo.list !== undefined) delete playInfo.list
-  if (playInfo.maxTime) playInfo.maxTime = timeStr2Intv(playInfo.maxTime as string)
+  // Old versions stored maxTime as "mm:ss"; tolerate already-numeric values
+  // instead of throwing and aborting the whole migration.
+  const maxTime: unknown = playInfo.maxTime
+  if (typeof maxTime === 'string' && maxTime) playInfo.maxTime = timeStr2Intv(maxTime)
   await saveData(storageDataPrefix.playInfo, playInfo)
 }
 /**
@@ -128,4 +169,3 @@ const migratePlayInfo = async() => {
 export const migrateMetaData = async() => {
   await migratePlayInfo()
 }
-

@@ -22,7 +22,10 @@ export default memo(() => {
     })
     setApiSource('')
     setFontSize(1)
-    const deviceLanguage = (await getDeviceLanguage()).toLowerCase()
+    let deviceLanguage = ''
+    try {
+      deviceLanguage = String(await getDeviceLanguage() ?? '').toLowerCase()
+    } catch {}
     const lang = global.i18n.availableLocales.includes(deviceLanguage as I18n['locale'])
       ? deviceLanguage as I18n['locale']
       : 'en_us'

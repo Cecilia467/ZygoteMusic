@@ -10,9 +10,11 @@ export const getRandom = (min: number, max: number): number => Math.floor(Math.r
 
 export const sizeFormate = (size: number): string => {
   // https://gist.github.com/thomseddon/3511330
-  if (!size) return '0 B'
-  let units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
+  if (!Number.isFinite(size) || size <= 0) return '0 B'
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB', 'EiB']
   let number = Math.floor(Math.log(size) / Math.log(1024))
+  if (number < 0) number = 0
+  if (number >= units.length) number = units.length - 1
   return `${(size / Math.pow(1024, Math.floor(number))).toFixed(2)} ${units[number]}`
 }
 
@@ -46,23 +48,31 @@ const numFix = (n: number): string => n < 10 ? (`0${n}`) : n.toString()
 export const dateFormat = (_date: number | string | Date, format = 'Y-M-D h:m:s') => {
   const date = toDateObj(_date)
   if (!date) return ''
-  return format
-    .replace('Y', date.getFullYear().toString())
-    .replace('M', numFix(date.getMonth() + 1))
-    .replace('D', numFix(date.getDate()))
-    .replace('h', numFix(date.getHours()))
-    .replace('m', numFix(date.getMinutes()))
-    .replace('s', numFix(date.getSeconds()))
+  const tokens: Record<string, string> = {
+    Y: date.getFullYear().toString(),
+    M: numFix(date.getMonth() + 1),
+    D: numFix(date.getDate()),
+    h: numFix(date.getHours()),
+    m: numFix(date.getMinutes()),
+    s: numFix(date.getSeconds()),
+  }
+  // Replace every placeholder in one pass. Repeated tokens (e.g. YYYY-MM-DD)
+  // must all be expanded, and already-substituted digits must not be re-scanned.
+  // Collapse repeated placeholders (YYYY/MM/DD/...) to one value; replacing
+  // character-by-character would turn YYYY into four copies of the year.
+  return format.replace(/Y+|M+|D+|h+|m+|s+/g, token => tokens[token[0]] ?? token)
 }
 
 
 export const formatPlayTime = (time: number) => {
+  if (!Number.isFinite(time) || time < 0) return '--/--'
   let m = Math.trunc(time / 60)
   let s = Math.trunc(time % 60)
   return m == 0 && s == 0 ? '--/--' : numFix(m) + ':' + numFix(s)
 }
 
 export const formatPlayTime2 = (time: number) => {
+  if (!Number.isFinite(time) || time < 0) return '00:00'
   let m = Math.trunc(time / 60)
   let s = Math.trunc(time % 60)
   return numFix(m) + ':' + numFix(s)

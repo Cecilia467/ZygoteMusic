@@ -109,18 +109,20 @@ export const scrollTo = (element: ScrollElement<FlatList<any>>, info: NativeSynt
   }
   if (delay) {
     let scrollCancelFn: Noop = noop
-    cancelFn = () => {
-      if (element.lx_scrollDelayTimeout == null) {
-        scrollCancelFn()
-      } else {
-        clearTimeout(element.lx_scrollDelayTimeout)
-        element.lx_scrollDelayTimeout = undefined
-      }
-    }
-    element.lx_scrollDelayTimeout = setTimeout(() => {
-      element.lx_scrollDelayTimeout = undefined
+    const timer = setTimeout(() => {
+      // Only clear the field if it still belongs to this delayed scroll.
+      if (element.lx_scrollDelayTimeout === timer) element.lx_scrollDelayTimeout = undefined
       scrollCancelFn = handleScrollY(element, info, to, duration, fn)
     }, delay)
+    element.lx_scrollDelayTimeout = timer
+    cancelFn = () => {
+      if (element.lx_scrollDelayTimeout === timer) {
+        clearTimeout(timer)
+        element.lx_scrollDelayTimeout = undefined
+      } else if (element.lx_scrollDelayTimeout == null) {
+        scrollCancelFn()
+      }
+    }
   } else {
     cancelFn = handleScrollY(element, info, to, duration, fn) ?? noop
   }

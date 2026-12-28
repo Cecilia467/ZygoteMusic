@@ -48,13 +48,55 @@ const handleGetData = async<T>(partKeys: string): Promise<T> => {
   })
 }
 
+const getPartKeysFromValue = (value: string | null): string[] => {
+  if (!value) return []
+  if (partKeyPrefixRxp.test(value)) return value.replace(partKeyPrefixRxp, '').split(keySplit)
+  if (partKeyArrPrefixRxp.test(value)) {
+    try {
+      const keys = JSON.parse(value.replace(partKeyArrPrefixRxp, '')) as unknown
+      return Array.isArray(keys) ? keys.filter((key): key is string => typeof key === 'string') : []
+    } catch {
+      return []
+    }
+  }
+  return []
+}
+
+// Read the part keys referenced by the current values without touching them.
+// New values are written first; old parts are removed only after setMany
+// succeeds, so a failed write can no longer lose the previous value.
+const getOldPartKeys = async(keys: readonly string[]): Promise<string[]> => {
+  try {
+    const entries = await getStorageEntries(keys)
+    const partKeys: string[] = []
+    for (const [, value] of entries) partKeys.push(...getPartKeysFromValue(value))
+    return partKeys
+  } catch (e: any) {
+    log.error('storage error[getOldPartKeys]:', e.message)
+    return []
+  }
+}
+
+const removeStaleParts = async(oldPartKeys: string[], datas: Array<[string, string]>) => {
+  if (!oldPartKeys.length) return
+  const newKeys = new Set(datas.map(([key]) => key))
+  const staleKeys = oldPartKeys.filter(key => !newKeys.has(key))
+  if (!staleKeys.length) return
+  try {
+    await AsyncStorage.removeMany(staleKeys)
+  } catch (e: any) {
+    log.error('storage error[removeStaleParts]:', e.message)
+  }
+}
+
 export const saveData = async(key: string, value: any) => {
   const datas: Array<[string, string]> = []
   buildData(key, value, datas)
 
   try {
-    await removeData(key)
+    const oldPartKeys = await getOldPartKeys([key])
     await AsyncStorage.setMany(Object.fromEntries(datas))
+    await removeStaleParts(oldPartKeys, datas)
   } catch (e: any) {
     log.error('storage error[saveData]:', key, e.message)
     throw e
@@ -157,8 +199,9 @@ export const saveDataMultiple = async(datas: Array<[string, any]>) => {
     buildData(key, value, allData)
   }
   try {
-    await removeDataMultiple(datas.map(k => k[0]))
+    const oldPartKeys = await getOldPartKeys(datas.map(k => k[0]))
     await AsyncStorage.setMany(Object.fromEntries(allData))
+    await removeStaleParts(oldPartKeys, allData)
   } catch (e: any) {
     log.error('storage error[saveDataMultiple]:', e.message)
     throw e

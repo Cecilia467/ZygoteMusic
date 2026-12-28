@@ -38,7 +38,7 @@ const getAllLists = async() => {
 
   return lists
 }
-const importOldListData = async(lists: any[], strict: boolean = false) => {
+const importOldListData = async(lists: any[]) => {
   if (!Array.isArray(lists)) throw new Error('Invalid playList')
   const allLists = await getAllLists()
   const errors: string[] = []
@@ -63,15 +63,15 @@ const importOldListData = async(lists: any[], strict: boolean = false) => {
       errors.push(getErrorMessage(err))
     }
   }
-  // All-data imports are strict: report failure instead of silently skipping a
-  // malformed list and claiming success. Nothing has been written yet at this
-  // point, so aborting leaves the existing lists untouched.
-  if (strict && errors.length) throw new Error(`Failed to import ${errors.length} list(s): ${errors[0]}`)
+  // Report failure instead of silently skipping a malformed list and claiming
+  // success. Nothing has been written yet at this point, so aborting leaves
+  // the existing lists untouched.
+  if (errors.length) throw new Error(`Failed to import ${errors.length} list(s): ${errors[0]}`)
   const defaultList = allLists.shift()!.list
   const loveList = allLists.shift()!.list
   await overwriteListFull({ defaultList, loveList, userList: allLists as LX.List.UserListInfoFull[] })
 }
-const importNewListData = async(lists: Array<LX.List.MyDefaultListInfoFull | LX.List.MyLoveListInfoFull | LX.List.UserListInfoFull>, strict: boolean = false) => {
+const importNewListData = async(lists: Array<LX.List.MyDefaultListInfoFull | LX.List.MyLoveListInfoFull | LX.List.UserListInfoFull>) => {
   if (!Array.isArray(lists)) throw new Error('Invalid playList')
   const allLists = await getAllLists()
   const errors: string[] = []
@@ -96,9 +96,9 @@ const importNewListData = async(lists: Array<LX.List.MyDefaultListInfoFull | LX.
       errors.push(getErrorMessage(err))
     }
   }
-  // See importOldListData: strict mode is used by "All data" restore so a
-  // malformed backup list cannot be dropped while reporting success.
-  if (strict && errors.length) throw new Error(`Failed to import ${errors.length} list(s): ${errors[0]}`)
+  // See importOldListData: a malformed backup list must not be dropped while
+  // reporting success, for both list-only and All-data imports.
+  if (errors.length) throw new Error(`Failed to import ${errors.length} list(s): ${errors[0]}`)
   const defaultList = allLists.shift()!.list
   const loveList = allLists.shift()!.list
   await overwriteListFull({ defaultList, loveList, userList: allLists as LX.List.UserListInfoFull[] })
@@ -122,30 +122,32 @@ export const handleImportListPart = async(listData: LX.ConfigFile.MyListInfoPart
     })
     if (confirm) {
       listData.name = targetList.name
-      void overwriteList(listData).then(() => {
+      try {
+        await overwriteList(listData)
         toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
-      }).catch((err) => {
+      } catch (err) {
         log.error(err)
         toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
-      })
+      }
       return
     }
     listData.id += `__${Date.now()}`
   }
   const userList = listData as LX.List.UserListInfoFull
-  void createList({
-    name: userList.name,
-    id: userList.id,
-    list: userList.list,
-    source: userList.source,
-    sourceListId: userList.sourceListId,
-    position: Math.max(position, -1),
-  }).then(() => {
+  try {
+    await createList({
+      name: userList.name,
+      id: userList.id,
+      list: userList.list,
+      source: userList.source,
+      sourceListId: userList.sourceListId,
+      position: Math.max(position, -1),
+    })
     toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
-  }).catch((err) => {
+  } catch (err) {
     log.error(err)
     toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
-  })
+  }
 }
 
 const showConfirm = async() => {
@@ -182,12 +184,12 @@ const importParsedPlayList = async(configData: any): Promise<boolean> => {
     case 'playListPart':
       configData.data.list = filterMusicList((configData.data as LX.ConfigFile.MyListInfoPart['data']).list.map(m => toNewMusicInfo(m)))
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      void handleImportListPart(configData.data)
+      await handleImportListPart(configData.data)
       return true
     case 'playListPart_v2':
       configData.data.list = filterMusicList((configData.data as LX.ConfigFile.MyListInfoPart['data']).list).map(m => fixNewMusicInfoQuality(m))
       // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-      void handleImportListPart(configData.data)
+      await handleImportListPart(configData.data)
       return true
     default:
       // Unknown/unsupported file: show the tip only; never report a successful
@@ -326,10 +328,10 @@ export const applyAllDataBackup = async(raw: unknown): Promise<ImportAllDataResu
     if (parsed.defaultList) {
       await overwriteListMusics(LIST_IDS.DEFAULT, filterMusicList(parsed.defaultList.list.map(m => toNewMusicInfo(m))))
     }
-    if (parsed.playList.length) await importOldListData(parsed.playList, true)
+    if (parsed.playList.length) await importOldListData(parsed.playList)
   } else {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-    await importNewListData(parsed.playList, true)
+    await importNewListData(parsed.playList)
   }
 
   // 3. Settings: known primitive keys only, pact flag preserved. Language and

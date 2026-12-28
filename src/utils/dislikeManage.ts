@@ -20,7 +20,12 @@ const updateDislikeInfo = (rules: string) => {
   const list: string[] = []
   for (const item of rules.split('\n')) {
     if (!item) continue
-    let [name, singer] = item.split(SPLIT_CHAR.DISLIKE_NAME)
+    // Split only on the first separator; the rest is part of the singer name.
+    // Legacy unescaped rules may still contain '@' in either part, so normalize
+    // it to the alias after splitting as well.
+    const separatorIndex = item.indexOf(SPLIT_CHAR.DISLIKE_NAME)
+    let name = separatorIndex < 0 ? item : item.slice(0, separatorIndex)
+    let singer = separatorIndex < 0 ? '' : item.slice(separatorIndex + 1)
     if (name) {
       name = name.replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS).toLocaleLowerCase().trim()
       if (singer) {
@@ -42,7 +47,8 @@ const updateDislikeInfo = (rules: string) => {
 }
 
 export const addDislikeInfo = async(infos: LX.Dislike.DislikeMusicInfo[]) => {
-  updateDislikeInfo(dislikeInfo.rules + '\n' + infos.map(info => `${info.name ?? ''}${SPLIT_CHAR.DISLIKE_NAME}${info.singer ?? ''}`).join('\n'))
+  const escape = (value?: string | null) => String(value ?? '').replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS)
+  updateDislikeInfo(dislikeInfo.rules + '\n' + infos.map(info => `${escape(info.name)}${SPLIT_CHAR.DISLIKE_NAME}${escape(info.singer)}`).join('\n'))
   return dislikeInfo
 }
 

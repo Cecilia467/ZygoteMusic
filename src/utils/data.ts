@@ -28,29 +28,40 @@ const downloadListKey = storageDataPrefix.downloadList
 // const defaultListKey = listPrefix + 'default'
 // const loveListKey = listPrefix + 'love'
 
-let listPosition: LX.List.ListPositionInfo
-let listPrevSelectId: string
-let listUpdateInfo: LX.List.ListUpdateInfo
+// Async cache loaders below share one in-flight promise and only assign the
+// cache when it has not been written in the meantime. A plain
+// `cache ??= await getData(...)` would overwrite a newer value (e.g. a list
+// switch or search history change) with the stale disk result.
+let listPosition: LX.List.ListPositionInfo | undefined
+let listPositionPromise: Promise<void> | null = null
+let listPrevSelectId: string | undefined
+let listPrevSelectIdPromise: Promise<void> | null = null
+let listUpdateInfo: LX.List.ListUpdateInfo | undefined
+let listUpdateInfoPromise: Promise<void> | null = null
 
-let searchSetting: typeof DEFAULT_SETTING['search']
-let songListSetting: typeof DEFAULT_SETTING['songList']
-let leaderboardSetting: typeof DEFAULT_SETTING['leaderboard']
-let searchHistoryList: string[]
+let searchSetting: typeof DEFAULT_SETTING['search'] | undefined
+let searchSettingPromise: Promise<void> | null = null
+let songListSetting: typeof DEFAULT_SETTING['songList'] | undefined
+let songListSettingPromise: Promise<void> | null = null
+let leaderboardSetting: typeof DEFAULT_SETTING['leaderboard'] | undefined
+let leaderboardSettingPromise: Promise<void> | null = null
+let searchHistoryList: string[] | undefined
+let searchHistoryListPromise: Promise<void> | null = null
 
 const saveListPositionThrottle = throttle(() => {
-  void saveData(listScrollPositionKey, listPosition)
+  void saveData(listScrollPositionKey, listPosition ?? {})
 }, 1000)
 const saveSearchSettingThrottle = throttle(() => {
-  void saveData(searchSettingKey, searchSetting)
+  void saveData(searchSettingKey, searchSetting ?? DEFAULT_SETTING.search)
 }, 1000)
 const saveSearchHistoryThrottle = throttle(() => {
-  void saveData(searchHistoryListKey, searchHistoryList)
+  void saveData(searchHistoryListKey, searchHistoryList ?? [])
 }, 1000)
 const saveSongListSettingThrottle = throttle(() => {
-  void saveData(songListSettingKey, songListSetting)
+  void saveData(songListSettingKey, songListSetting ?? DEFAULT_SETTING.songList)
 }, 1000)
 const saveLeaderboardSettingThrottle = throttle(() => {
-  void saveData(leaderboardSettingKey, leaderboardSetting)
+  void saveData(leaderboardSettingKey, leaderboardSetting ?? DEFAULT_SETTING.leaderboard)
 }, 1000)
 
 export const getFontSize = async() => (await getData<number>(fontSizeKey) ?? 1)
@@ -58,32 +69,37 @@ export const saveFontSize = async(size: number) => {
   await saveData(fontSizeKey, size)
 }
 
-const initPosition = async() => {
-  // eslint-disable-next-line require-atomic-updates
-  listPosition ??= await getData(listScrollPositionKey) ?? {}
+const initPosition = async(): Promise<LX.List.ListPositionInfo> => {
+  if (listPosition) return listPosition
+  listPositionPromise ??= (async() => {
+    const data = await getData<LX.List.ListPositionInfo>(listScrollPositionKey)
+    if (!listPosition) listPosition = data ?? {}
+  })().finally(() => { listPositionPromise = null })
+  await listPositionPromise
+  return listPosition ??= {}
 }
 export const getListPosition = async(id: string): Promise<number> => {
-  await initPosition()
-  return listPosition[id] ?? 0
+  const position = await initPosition()
+  return position[id] ?? 0
 }
 export const saveListPosition = async(id: string, position?: number) => {
-  await initPosition()
-  listPosition[id] = position ?? 0
+  const data = await initPosition()
+  data[id] = position ?? 0
   saveListPositionThrottle()
 }
 export const removeListPosition = async(id: string) => {
-  await initPosition()
-  delete listPosition[id]
+  const data = await initPosition()
+  delete data[id]
   saveListPositionThrottle()
 }
 export const overwriteListPosition = async(ids: string[]) => {
-  await initPosition()
+  const data = await initPosition()
   const removedIds = []
-  for (const id of Object.keys(listPosition)) {
+  for (const id of Object.keys(data)) {
     if (ids.includes(id)) continue
     removedIds.push(id)
   }
-  for (const id of removedIds) delete listPosition[id]
+  for (const id of removedIds) delete data[id]
   saveListPositionThrottle()
 }
 
@@ -91,9 +107,16 @@ const saveListPrevSelectIdThrottle = throttle(() => {
   void saveData(listPrevSelectIdKey, listPrevSelectId)
 }, 200)
 export const getListPrevSelectId = async() => {
-  // eslint-disable-next-line require-atomic-updates
-  listPrevSelectId ??= await getData(listPrevSelectIdKey) ?? LIST_IDS.DEFAULT
-  return listPrevSelectId || LIST_IDS.DEFAULT
+  if (listPrevSelectId === undefined) {
+    listPrevSelectIdPromise ??= (async() => {
+      const id = await getData<string>(listPrevSelectIdKey)
+      // A list switch may have happened while the disk read was in flight.
+      if (listPrevSelectId === undefined) listPrevSelectId = id ?? LIST_IDS.DEFAULT
+    })().finally(() => { listPrevSelectIdPromise = null })
+    await listPrevSelectIdPromise
+  }
+  if (!listPrevSelectId) return LIST_IDS.DEFAULT
+  return listPrevSelectId
 }
 export const saveListPrevSelectId = (id: string) => {
   listPrevSelectId = id
@@ -104,13 +127,17 @@ const saveListUpdateInfoThrottle = throttle(() => {
   void saveData(listUpdateInfoKey, listUpdateInfo)
 }, 1000)
 
-const initListUpdateInfo = async() => {
-  // eslint-disable-next-line require-atomic-updates
-  listUpdateInfo ??= await getData(listUpdateInfoKey) ?? {}
+const initListUpdateInfo = async(): Promise<LX.List.ListUpdateInfo> => {
+  if (listUpdateInfo) return listUpdateInfo
+  listUpdateInfoPromise ??= (async() => {
+    const data = await getData<LX.List.ListUpdateInfo>(listUpdateInfoKey)
+    if (!listUpdateInfo) listUpdateInfo = data ?? {}
+  })().finally(() => { listUpdateInfoPromise = null })
+  await listUpdateInfoPromise
+  return listUpdateInfo ??= {}
 }
 export const getListUpdateInfo = async() => {
-  await initListUpdateInfo()
-  return listUpdateInfo
+  return initListUpdateInfo()
 }
 export const saveListUpdateInfo = async(info: LX.List.ListUpdateInfo) => {
   await initListUpdateInfo()
@@ -118,17 +145,17 @@ export const saveListUpdateInfo = async(info: LX.List.ListUpdateInfo) => {
   saveListUpdateInfoThrottle()
 }
 export const setListAutoUpdate = async(id: string, enable: boolean) => {
-  await initListUpdateInfo()
-  const targetInfo = listUpdateInfo[id] ?? { updateTime: 0, isAutoUpdate: false }
+  const info = await initListUpdateInfo()
+  const targetInfo = info[id] ?? { updateTime: 0, isAutoUpdate: false }
   targetInfo.isAutoUpdate = enable
-  listUpdateInfo[id] = targetInfo
+  info[id] = targetInfo
   saveListUpdateInfoThrottle()
 }
 export const setListUpdateTime = async(id: string, time: number) => {
-  await initListUpdateInfo()
-  const targetInfo = listUpdateInfo[id] ?? { updateTime: 0, isAutoUpdate: false }
+  const info = await initListUpdateInfo()
+  const targetInfo = info[id] ?? { updateTime: 0, isAutoUpdate: false }
   targetInfo.updateTime = time
-  listUpdateInfo[id] = targetInfo
+  info[id] = targetInfo
   saveListUpdateInfoThrottle()
 }
 // export const setListUpdateInfo = (id, { updateTime, isAutoUpdate }) => {
@@ -136,22 +163,23 @@ export const setListUpdateTime = async(id: string, time: number) => {
 //   saveListUpdateInfo()
 // }
 export const removeListUpdateInfo = async(id: string) => {
-  await initListUpdateInfo()
-  delete listUpdateInfo[id]
+  const info = await initListUpdateInfo()
+  delete info[id]
   saveListUpdateInfoThrottle()
 }
 export const overwriteListUpdateInfo = async(ids: string[]) => {
-  await initListUpdateInfo()
+  const info = await initListUpdateInfo()
   const removedIds = []
-  for (const id of Object.keys(listUpdateInfo)) {
+  for (const id of Object.keys(info)) {
     if (ids.includes(id)) continue
     removedIds.push(id)
   }
-  for (const id of removedIds) delete listUpdateInfo[id]
+  for (const id of removedIds) delete info[id]
   saveListUpdateInfoThrottle()
 }
 
-let ignoreVersion: string | null
+let ignoreVersion: string | null | undefined
+let ignoreVersionPromise: Promise<void> | null = null
 export const saveIgnoreVersion = (version: string | null) => {
   ignoreVersion = version
   if (version == null) {
@@ -162,12 +190,18 @@ export const saveIgnoreVersion = (version: string | null) => {
 }
 // 获取忽略更新的版本号
 export const getIgnoreVersion = async() => {
-  // eslint-disable-next-line require-atomic-updates
-  if (ignoreVersion === undefined) ignoreVersion = (await getData<string | null>(ignoreVersionKey)) ?? null
-  return ignoreVersion
+  if (ignoreVersion === undefined) {
+    ignoreVersionPromise ??= (async() => {
+      const version = await getData<string | null>(ignoreVersionKey)
+      if (ignoreVersion === undefined) ignoreVersion = version ?? null
+    })().finally(() => { ignoreVersionPromise = null })
+    await ignoreVersionPromise
+  }
+  return ignoreVersion ?? null
 }
 
-let ignoreVersionFailTipTime: number | null
+let ignoreVersionFailTipTime: number | null | undefined
+let ignoreVersionFailTipTimePromise: Promise<void> | null = null
 export const saveIgnoreVersionFailTipTime = (time: number | null) => {
   ignoreVersionFailTipTime = time
   if (time == null) {
@@ -178,58 +212,83 @@ export const saveIgnoreVersionFailTipTime = (time: number | null) => {
 }
 // 获取忽略更新的版本号
 export const getIgnoreVersionFailTipTime = async() => {
-  // eslint-disable-next-line require-atomic-updates
-  if (ignoreVersionFailTipTime === undefined) ignoreVersionFailTipTime = (await getData<number | null>(ignoreVersionFailTipTimeKey))
+  if (ignoreVersionFailTipTime === undefined) {
+    ignoreVersionFailTipTimePromise ??= (async() => {
+      const time = await getData<number | null>(ignoreVersionFailTipTimeKey)
+      if (ignoreVersionFailTipTime === undefined) ignoreVersionFailTipTime = time
+    })().finally(() => { ignoreVersionFailTipTimePromise = null })
+    await ignoreVersionFailTipTimePromise
+  }
   return ignoreVersionFailTipTime ?? 0
 }
 
 export const getSearchSetting = async() => {
-  // eslint-disable-next-line require-atomic-updates
-  searchSetting ??= await getData(searchSettingKey) ?? { ...DEFAULT_SETTING.search }
-  return { ...searchSetting }
+  if (!searchSetting) {
+    searchSettingPromise ??= (async() => {
+      const data = await getData<Partial<typeof DEFAULT_SETTING['search']>>(searchSettingKey)
+      if (!searchSetting) searchSetting = { ...DEFAULT_SETTING.search, ...(data ?? {}) }
+    })().finally(() => { searchSettingPromise = null })
+    await searchSettingPromise
+  }
+  return { ...(searchSetting ?? DEFAULT_SETTING.search) }
 }
 export const saveSearchSetting = async(setting: Partial<typeof DEFAULT_SETTING['search']>) => {
-  if (!searchSetting) await getSearchSetting()
+  const current = await getSearchSetting()
   let requiredSave = false
-  if (setting.source && searchSetting.source != setting.source) requiredSave = true
-  if (setting.type && searchSetting.type != setting.type) requiredSave = true
-  if (setting.temp_source && searchSetting.temp_source != setting.temp_source) requiredSave = true
+  if (setting.source && current.source != setting.source) requiredSave = true
+  if (setting.type && current.type != setting.type) requiredSave = true
+  if (setting.temp_source && current.temp_source != setting.temp_source) requiredSave = true
 
   if (!requiredSave) return
-  searchSetting = Object.assign(searchSetting, setting)
+  searchSetting = Object.assign(current, setting)
   saveSearchSettingThrottle()
 }
 
 export const getSearchHistory = async() => {
-  // eslint-disable-next-line require-atomic-updates
-  searchHistoryList ??= await getData(searchHistoryListKey) ?? []
-  return [...searchHistoryList]
+  if (!searchHistoryList) {
+    searchHistoryListPromise ??= (async() => {
+      const list = await getData<string[]>(searchHistoryListKey)
+      // Clearing/adding history while the initial read is in flight must win.
+      if (!searchHistoryList) searchHistoryList = Array.isArray(list) ? list : []
+    })().finally(() => { searchHistoryListPromise = null })
+    await searchHistoryListPromise
+  }
+  return [...(searchHistoryList ?? [])]
 }
-export const saveSearchHistory = async(historyList: typeof searchHistoryList) => {
-  // if (!searchHistoryList) await getSearchHistory()
+export const saveSearchHistory = async(historyList: string[]) => {
   searchHistoryList = historyList
   saveSearchHistoryThrottle()
 }
 
 export const getSongListSetting = async() => {
-  // eslint-disable-next-line require-atomic-updates
-  songListSetting ??= await getData(songListSettingKey) ?? { ...DEFAULT_SETTING.songList }
-  return { ...songListSetting }
+  if (!songListSetting) {
+    songListSettingPromise ??= (async() => {
+      const data = await getData<Partial<typeof DEFAULT_SETTING['songList']>>(songListSettingKey)
+      if (!songListSetting) songListSetting = { ...DEFAULT_SETTING.songList, ...(data ?? {}) }
+    })().finally(() => { songListSettingPromise = null })
+    await songListSettingPromise
+  }
+  return { ...(songListSetting ?? DEFAULT_SETTING.songList) }
 }
 export const saveSongListSetting = async(setting: Partial<typeof DEFAULT_SETTING['songList']>) => {
-  if (!songListSetting) await getSongListSetting()
-  songListSetting = Object.assign(songListSetting, setting)
+  const current = await getSongListSetting()
+  songListSetting = Object.assign(current, setting)
   saveSongListSettingThrottle()
 }
 
 export const getLeaderboardSetting = async() => {
-  // eslint-disable-next-line require-atomic-updates
-  leaderboardSetting ??= await getData(leaderboardSettingKey) ?? { ...DEFAULT_SETTING.leaderboard }
-  return { ...leaderboardSetting }
+  if (!leaderboardSetting) {
+    leaderboardSettingPromise ??= (async() => {
+      const data = await getData<Partial<typeof DEFAULT_SETTING['leaderboard']>>(leaderboardSettingKey)
+      if (!leaderboardSetting) leaderboardSetting = { ...DEFAULT_SETTING.leaderboard, ...(data ?? {}) }
+    })().finally(() => { leaderboardSettingPromise = null })
+    await leaderboardSettingPromise
+  }
+  return { ...(leaderboardSetting ?? DEFAULT_SETTING.leaderboard) }
 }
 export const saveLeaderboardSetting = async(setting: Partial<typeof DEFAULT_SETTING['leaderboard']>) => {
-  if (!leaderboardSetting) await getLeaderboardSetting()
-  leaderboardSetting = Object.assign(leaderboardSetting, setting)
+  const current = await getLeaderboardSetting()
+  leaderboardSetting = Object.assign(current, setting)
   saveLeaderboardSettingThrottle()
 }
 
@@ -299,7 +358,9 @@ export const removeListMusics = async(ids: string[]): Promise<void> => {
   // delaySaveListScrollPosition(global.lx.listScrollPosition)
 }
 
-export const qualitys = ['128k', '320k', 'flac', 'flac24bit']
+// Must cover every quality that can be persisted by saveMusicUrl, otherwise
+// cached URLs for 192k/ape/wav are invisible to has/clearMusicUrlByMusic.
+export const qualitys = ['128k', '192k', '320k', 'flac', 'flac24bit', 'ape', 'wav']
 export const hasMusicUrlByMusic = async(musicInfo: LX.Music.MusicInfo) => {
   return getDataMultiple(qualitys.map(q => `${storageDataPrefix.musicUrl}${musicInfo.id}_${q}`)).then((urls) => {
     return urls.some(([, url]) => !!url)
@@ -318,7 +379,11 @@ export const clearMusicUrl = async(keys?: string[]) => {
 export const getLyric = async(musicInfo: LX.Music.MusicInfo) => getData<LX.Music.LyricInfo>(`${storageDataPrefix.lyric}${musicInfo.id}`).then(lrcInfo => lrcInfo ?? { lyric: '' })
 export const saveLyric = async(musicInfo: LX.Music.MusicInfo, lyricInfo: LX.Music.LyricInfo) => saveData(`${storageDataPrefix.lyric}${musicInfo.id}`, lyricInfo)
 export const clearLyric = async(keys?: string[]) => {
-  if (!keys) keys = (await getAllKeys()).filter(key => key.startsWith(storageDataPrefix.lyric))
+  if (!keys) {
+    // `_edited` holds user-edited lyrics, not a cache; clearing cached raw
+    // lyrics must never delete them.
+    keys = (await getAllKeys()).filter(key => key.startsWith(storageDataPrefix.lyric) && !key.endsWith('_edited'))
+  }
   await removeDataMultiple(keys)
 }
 export const saveEditedLyric = async(musicInfo: LX.Music.MusicInfo, lyricInfo: LX.Music.LyricInfo) => saveData(`${storageDataPrefix.lyric}${musicInfo.id}_edited`, lyricInfo)
@@ -384,7 +449,7 @@ export const getMetaCache = async() => {
 
   for (const key of keys) {
     if (key.startsWith(storageDataPrefix.musicOtherSource)) info.otherSourceKeys.push(key)
-    else if (key.startsWith(storageDataPrefix.lyric)) info.lyricKeys.push(key)
+    else if (key.startsWith(storageDataPrefix.lyric) && !key.endsWith('_edited')) info.lyricKeys.push(key)
   }
 
   return info
@@ -398,26 +463,37 @@ export const getPlayInfo = async() => {
   return getData<LX.Player.SavedPlayInfo | null>(playInfoStorageKey)
 }
 
-let selectedManagedFolder: string | null = ''
+let selectedManagedFolder: string | null | undefined
+let selectedManagedFolderPromise: Promise<void> | null = null
 export const setSelectedManagedFolder = async(uri: string) => {
   selectedManagedFolder = uri
   return saveData(selectedManagedFolderPrefix, uri)
 }
-export const getSelectedManagedFolder = async() => {
-  if (selectedManagedFolder != '') return selectedManagedFolder
-  let uri = await getData<string>(selectedManagedFolderPrefix)
-  if (selectedManagedFolder != uri) selectedManagedFolder = uri
-  return selectedManagedFolder
+export const getSelectedManagedFolder = async(): Promise<string | null> => {
+  if (selectedManagedFolder !== undefined) return selectedManagedFolder
+  selectedManagedFolderPromise ??= (async() => {
+    const uri = await getData<string>(selectedManagedFolderPrefix)
+    // Selecting a download folder while the initial read is in flight wins.
+    if (selectedManagedFolder === undefined) selectedManagedFolder = uri ?? null
+  })().finally(() => { selectedManagedFolderPromise = null })
+  await selectedManagedFolderPromise
+  return selectedManagedFolder ?? null
 }
 
-let downloadList: LX.Download.ListItem[] | null = null
+let downloadList: LX.Download.ListItem[] | undefined
+let downloadListPromise: Promise<void> | null = null
 const saveDownloadListThrottle = throttle(() => {
-  void saveData(downloadListKey, downloadList)
+  void saveData(downloadListKey, downloadList ?? [])
 }, 1000)
 export const getDownloadList = async(): Promise<LX.Download.ListItem[]> => {
-  // eslint-disable-next-line require-atomic-updates
-  downloadList ??= await getData<LX.Download.ListItem[]>(downloadListKey) ?? []
-  return downloadList
+  if (!downloadList) {
+    downloadListPromise ??= (async() => {
+      const list = await getData<LX.Download.ListItem[]>(downloadListKey)
+      if (!downloadList) downloadList = Array.isArray(list) ? list : []
+    })().finally(() => { downloadListPromise = null })
+    await downloadListPromise
+  }
+  return downloadList ?? []
 }
 export const saveDownloadList = (list: LX.Download.ListItem[]) => {
   downloadList = list
@@ -429,6 +505,7 @@ export const saveDownloadListImmediate = async(list: LX.Download.ListItem[]) => 
 }
 
 let userApis: LX.UserApi.UserApiInfo[] = []
+let userApisLoaded = false
 // 音源列表的读写串行化，避免批量导入时与读取操作的异步交错导致条目丢失
 let userApiTask: Promise<unknown> = Promise.resolve()
 const queueUserApiTask = async <T>(task: () => Promise<T>): Promise<T> => {
@@ -466,8 +543,15 @@ const loadUserApiList = async(): Promise<LX.UserApi.UserApiInfo[]> => {
 }
 export const getUserApiList = async() => queueUserApiTask(async() => {
   userApis = await loadUserApiList()
+  userApisLoaded = true
   return [...userApis]
 })
+const ensureUserApiListLoaded = async() => {
+  if (userApisLoaded) return
+  userApis = await loadUserApiList()
+  // eslint-disable-next-line require-atomic-updates
+  userApisLoaded = true
+}
 export const getUserApiScript = async(id: string): Promise<string> => {
   const script = await getData<string>(`${userApiPrefix}${id}`) ?? ''
   return script
@@ -507,6 +591,7 @@ export interface AddUserApiOptions {
 }
 
 export const addUserApi = async(script: string, options: AddUserApiOptions = {}): Promise<LX.UserApi.UserApiInfo> => queueUserApiTask(async() => {
+  await ensureUserApiListLoaded()
   // Scripts saved by Windows editors or fetched from a CDN may start with a UTF-8 BOM
   // and/or blank lines. Normalise those before looking for the /* ... */ metadata block,
   // otherwise valid local/online imports were rejected as "无效的自定义源文件".
@@ -604,6 +689,7 @@ export const importUserApiList = async(items: ImportUserApiItem[]): Promise<Impo
   const prepared = [...preparedMap.values()]
   if (!prepared.length) {
     userApis = current
+    userApisLoaded = true
     return { list: [...userApis], added: 0, updated: 0 }
   }
 
@@ -626,11 +712,12 @@ export const importUserApiList = async(items: ImportUserApiItem[]): Promise<Impo
   // Scripts first, then the index; only update the cache after both succeeded.
   await saveDataMultiple([...scripts, [userApiPrefix, nextList]])
   userApis = nextList
+  userApisLoaded = true
   return { list: [...userApis], added, updated }
 })
 
 export const removeUserApi = async(ids: string[]): Promise<LX.UserApi.UserApiInfo[]> => queueUserApiTask(async() => {
-  if (!userApis) return []
+  await ensureUserApiListLoaded()
   const removeIds = new Set(ids)
   const _ids: string[] = []
   for (let index = userApis.length - 1; index > -1; index--) {
@@ -644,6 +731,7 @@ export const removeUserApi = async(ids: string[]): Promise<LX.UserApi.UserApiInf
   return [...userApis]
 })
 export const setUserApiAllowShowUpdateAlert = async(id: string, enable: boolean) => queueUserApiTask(async() => {
+  await ensureUserApiListLoaded()
   const targetApi = userApis?.find(api => api.id == id)
   if (!targetApi) return
   targetApi.allowShowUpdateAlert = enable

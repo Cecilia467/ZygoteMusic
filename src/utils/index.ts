@@ -11,8 +11,10 @@ export function compareVer(currentVer: string, targetVer: string): -1 | 0 | 1 {
   // replacing them with a negative number based on charcode of each character
   const fix = (s: string) => `.${s.toLowerCase().charCodeAt(0) - 2147483647}.`
 
-  const currentVerArr: Array<string | number> = ('' + currentVer).replace(/[^0-9.]/g, fix).split('.')
-  const targetVerArr: Array<string | number> = ('' + targetVer).replace(/[^0-9.]/g, fix).split('.')
+  // Build metadata (`+...`) and a leading `v` do not affect precedence.
+  const normalize = (ver: string) => ('' + ver).trim().replace(/^v/i, '').split('+')[0]
+  const currentVerArr: Array<string | number> = normalize(currentVer).replace(/[^0-9.]/g, fix).split('.')
+  const targetVerArr: Array<string | number> = normalize(targetVer).replace(/[^0-9.]/g, fix).split('.')
   let c = Math.max(currentVerArr.length, targetVerArr.length)
   for (let i = 0; i < c; i++) {
     // convert to integer the most efficient way
@@ -43,6 +45,10 @@ export const toNewMusicInfo = (oldMusicInfo: any): LX.Music.MusicInfo => {
   if (oldMusicInfo.source == 'local') {
     meta.filePath = oldMusicInfo.filePath ?? oldMusicInfo.songmid ?? ''
     meta.ext = oldMusicInfo.ext ?? /\.(\w+)$/.exec(meta.filePath as string)?.[1] ?? ''
+    // Current local songs use the file path as their id (buildLocalMusicInfo /
+    // buildLocalMusicInfoByFilePath). Keep imported/migrated local songs on the
+    // same id so duplicate checks and lyric/url caches match existing entries.
+    newInfo.id = meta.filePath as string
   } else {
     // 旧版/导入数据可能缺少音质字段；拷贝一份，避免转换时修改原始数据
     const qualitys = Array.isArray(oldMusicInfo.types) ? oldMusicInfo.types.map((quality: any) => ({ ...quality })) : []
@@ -189,7 +195,9 @@ export const deduplicationList = <T extends LX.Music.MusicInfo>(list: T[]): T[] 
  * 时间格式化
  */
 export const dateFormat2 = (time: number): string => {
-  let differ = Math.trunc((Date.now() - time) / 1000)
+  // A clock skew can make server timestamps slightly newer than Date.now();
+  // never render a negative "N seconds ago".
+  let differ = Math.max(0, Math.trunc((Date.now() - time) / 1000))
   if (differ < 60) {
     return global.i18n.t('date_format_second', { num: differ })
   } else if (differ < 3600) {

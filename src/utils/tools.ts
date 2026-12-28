@@ -15,8 +15,16 @@ import { isHorizontalMode } from './layoutMode'
 
 
 // https://stackoverflow.com/a/47349998
-export const getDeviceLanguage = async() => {
-  return getSystemLocales()
+export const getDeviceLanguage = async(): Promise<string | null> => {
+  const locale = await getSystemLocales()
+  if (!locale) return locale
+  const normalized = String(locale).trim().toLowerCase().replace(/-/g, '_')
+  if (!normalized) return ''
+  // The app ships zh_cn / zh_tw / en_us. Map the other Chinese system locales
+  // to the closest available translation instead of falling back to English.
+  if (normalized === 'zh' || normalized === 'zh_cn' || normalized === 'zh_sg' || normalized === 'zh_hans' || normalized.startsWith('zh_hans_')) return 'zh_cn'
+  if (normalized === 'zh_tw' || normalized === 'zh_hk' || normalized === 'zh_mo' || normalized === 'zh_hant' || normalized.startsWith('zh_hant_')) return 'zh_tw'
+  return normalized
 }
 
 
@@ -112,7 +120,9 @@ export const handleSaveFile = async(path: string, data: any) => {
   }
 }
 export const handleReadFile = async<T = unknown>(path: string): Promise<T> => {
-  let isJSON = path.endsWith('.json')
+  // The system picker matches extensions case-insensitively, so an uppercase
+  // `.JSON` file must be read as plain JSON too instead of being ungzipped.
+  let isJSON = path.toLowerCase().endsWith('.json')
   let data
   if (isJSON) {
     data = await readFile(path)
@@ -251,13 +261,27 @@ export const resetIgnoringBatteryOptimizationCheck = async() => {
 }
 
 export const formatMusicName = (format: string, name: string, singer: string) => {
-  return format.replace('歌手', singer).replace('歌名', name)
+  // Use a function replacer so `$&`/`$'`/`$$` inside a song/singer name are
+  // kept literally, and replace all placeholders in a single pass so a value
+  // containing the other placeholder (e.g. singer "歌名...") is not rewritten.
+  const values: Record<string, string> = {
+    歌手: String(singer ?? ''),
+    歌名: String(name ?? ''),
+  }
+  return String(format ?? '').replace(/歌手|歌名/g, token => values[token] ?? token)
 }
 
 export const shareMusic = (shareType: LX.ShareType, downloadFileName: LX.AppSetting['download.fileName'], musicInfo: LX.Music.MusicInfo) => {
   const name = musicInfo.name
   const singer = musicInfo.singer
-  const detailUrl = musicInfo.source == 'local' ? '' : musicSdk[musicInfo.source]?.getMusicDetailPageUrl(toOldMusicInfo(musicInfo)) ?? ''
+  // `musicSdk.xm` exists but has no detail-page method; optional chaining on
+  // the SDK object alone does not guard a missing method.
+  const sdk = musicInfo.source == 'local'
+    ? null
+    : musicSdk[musicInfo.source] as { getMusicDetailPageUrl?: (info: any) => string } | undefined
+  const detailUrl = typeof sdk?.getMusicDetailPageUrl === 'function'
+    ? sdk.getMusicDetailPageUrl(toOldMusicInfo(musicInfo)) ?? ''
+    : ''
   const musicTitle = formatMusicName(downloadFileName, name, singer)
   switch (shareType) {
     case 'system':

@@ -123,6 +123,9 @@ export const exitApp = (reason: string) => {
 }
 
 export const setFontSize = (size: number) => {
+  // `global.lx.fontSize` is read by setSpText/scaleSize*; keep it in sync so
+  // the new size applies immediately instead of only after the next app start.
+  global.lx.fontSize = size
   commonActions.setFontSize(size)
   void saveFontSize(size)
 }

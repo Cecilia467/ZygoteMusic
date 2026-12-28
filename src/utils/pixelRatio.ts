@@ -5,7 +5,7 @@
  * width:375
  * height:667
  */
-import { Dimensions, PixelRatio } from 'react-native'
+import { Dimensions, Keyboard, PixelRatio } from 'react-native'
 import { windowSizeTools } from './windowSizeTools'
 
 // 高保真的宽度和高度
@@ -13,6 +13,15 @@ const designWidth = 375.0
 const designHeight = 667.0
 const maxTextScale = 1.3
 const maxLayoutScale = 3.1
+
+// Only the IME may legitimately reduce the usable window height for typography.
+// Split-screen / freeform windows must keep their own height.
+let keyboardVisible = false
+try {
+  const keyboard = Keyboard as typeof Keyboard | undefined
+  keyboard?.addListener?.('keyboardDidShow', () => { keyboardVisible = true })
+  keyboard?.addListener?.('keyboardDidHide', () => { keyboardVisible = false })
+} catch {}
 
 interface Metrics {
   pixelRatio: number
@@ -36,9 +45,12 @@ const getMetrics = (): Metrics => {
   // Keyboard opening shrinks the Android window height. Typography and layout
   // scale must follow the physical display, not the keyboard-resized window,
   // otherwise every TextInput/Text shrinks and the page reflows on focus.
-  const display = Dimensions.get('screen')
-  const displayHeight = display && Number.isFinite(display.height) ? display.height : 0
-  let screenH = Math.max(size.height, displayHeight)
+  let screenH = size.height
+  if (keyboardVisible) {
+    const display = Dimensions.get('screen')
+    const displayHeight = display && Number.isFinite(display.height) ? display.height : 0
+    screenH = Math.max(size.height, displayHeight)
+  }
   if (screenW > screenH) {
     const temp = screenW
     screenW = screenH

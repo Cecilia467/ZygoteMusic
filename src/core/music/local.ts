@@ -139,7 +139,7 @@ export const getPicUrl = async({ musicInfo, listId, isRefresh, skipFilePic, onTo
 
 export const parseLyric = (lrc: string): LX.Music.LyricInfo => {
   // 仅清理旧版本写入的扩展标签，避免已下载文件把标签行显示为歌词乱码
-  const legacyTagRxp = /(?:^|\n\s*)\[(?:awlrc|xyplayer):[^\]]+]/i
+  const legacyTagRxp = /(?:^|\n\s*)\[(?:awlrc|xyplayer):[^\]]+]/gi
   return { lyric: lrc.replace(legacyTagRxp, '').trim() }
 }
 

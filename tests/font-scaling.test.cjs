@@ -23,8 +23,15 @@ function loadPixelRatio({ width = 360, height = 800, density = 3, fontScale = 1.
     fontScale,
     fallback: { width: 360, height: 800 },
   }
+  const keyboardListeners = {}
   const reactNative = {
     Dimensions: { get: () => state.fallback },
+    Keyboard: {
+      addListener(event, listener) {
+        keyboardListeners[event] = listener
+        return { remove() {} }
+      },
+    },
     PixelRatio: {
       getFontScale: () => state.fontScale,
       get: () => state.density,
@@ -41,7 +48,15 @@ function loadPixelRatio({ width = 360, height = 800, density = 3, fontScale = 1.
     },
   }
   vm.runInNewContext(transpile('utils/pixelRatio.ts'), context, { filename: 'pixelRatio.ts' })
-  return { api: context.exports, state, context }
+  return {
+    api: context.exports,
+    state,
+    context,
+    keyboard: {
+      show: () => keyboardListeners.keyboardDidShow?.(),
+      hide: () => keyboardListeners.keyboardDidHide?.(),
+    },
+  }
 }
 
 function loadText() {
@@ -154,12 +169,13 @@ test('window metrics are read live and uninitialized windows cannot collapse tex
 })
 
 test('opening the keyboard does not shrink typography or layout metrics', () => {
-  const { api, state } = loadPixelRatio({ width: 400, height: 800 })
+  const { api, state, keyboard } = loadPixelRatio({ width: 400, height: 800 })
   const textSize = api.getTextSize(14)
   const width = api.scaleSizeW(100)
   const height = api.scaleSizeH(44)
   assert.equal(textSize, 14)
   // Android adjustResize reports a shorter window while the IME is visible.
+  keyboard.show()
   state.height = 480
   assert.equal(api.getTextSize(14), textSize, 'keyboard must not change text size')
   assert.equal(api.scaleSizeW(100), width, 'keyboard must not change horizontal metrics')
@@ -167,7 +183,18 @@ test('opening the keyboard does not shrink typography or layout metrics', () => 
   // A real orientation/window change still updates the metrics.
   state.width = 320
   state.height = 640
+  keyboard.hide()
   assert.equal(api.getTextSize(14), 11)
+})
+
+test('split-screen and small windows keep their own metrics instead of the full display height', () => {
+  const { api, state } = loadPixelRatio({ width: 400, height: 400 })
+  assert.equal(api.getTextSize(14), 8)
+  assert.equal(api.scaleSizeW(100), 59)
+  assert.equal(api.scaleSizeH(44), 26)
+  // A split-screen window may later grow; metrics follow the real window.
+  state.height = 800
+  assert.equal(api.getTextSize(14), 14)
 })
 
 test('Text and Input opt out of native font scaling while explicit sizes still honor the app factor', () => {

@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'r
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
-import { useActiveListId, useListFetching } from '@/store/list/hook'
+import { useActiveListId, useListFetching, useMyList } from '@/store/list/hook'
 import listState from '@/store/list/state'
 import { getListPrevSelectId } from '@/utils/data'
 import { setActiveList } from '@/core/list'
@@ -23,6 +23,7 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
   const currentListId = useActiveListId()
   const fetching = useListFetching(currentListId)
   const langId = useSettingValue('common.langId')
+  const allList = useMyList()
   const currentListName = useMemo(() => {
     switch (currentListId) {
       case LIST_IDS.TEMP:
@@ -32,10 +33,10 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
       case LIST_IDS.LOVE:
         return global.i18n.t('list_name_love')
       default:
-        return listState.allList.find(l => l.id === currentListId)?.name ?? ''
+        return allList.find(l => l.id === currentListId)?.name ?? ''
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentListId, langId])
+  }, [currentListId, langId, allList])
   const [visibleBar, setVisibleBar] = useState(true)
 
   useImperativeHandle(ref, () => ({
@@ -50,6 +51,8 @@ export default forwardRef<ActiveListType, ActiveListProps>(({ onShowSearchBar, o
 
   useEffect(() => {
     void getListPrevSelectId().then((id) => {
+      // 初始读取是异步的；用户已经手动切过列表时不能再把 activeListId 切回上次保存的列表。
+      if (listState.activeListId) return
       setActiveList(id)
     })
   }, [])

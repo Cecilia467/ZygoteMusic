@@ -19,6 +19,7 @@ export type List = NonNullable<InitState['sourceList'][keyof InitState['sourceLi
 export default forwardRef<HotSearchType, ListProps>(({ onSearch, onContentChange }, ref) => {
   const [list, setList] = useState<List>([])
   const t = useI18n()
+  const requestSeqRef = useRef(0)
 
   const isUnmountedRef = useRef(false)
   useEffect(() => {
@@ -33,9 +34,13 @@ export default forwardRef<HotSearchType, ListProps>(({ onSearch, onContentChange
 
   useImperativeHandle(ref, () => ({
     show(source) {
+      const seq = ++requestSeqRef.current
       void getList(source).then((list) => {
-        if (isUnmountedRef.current) return
+        if (isUnmountedRef.current || seq !== requestSeqRef.current) return
         setList(list)
+      }).catch(() => {
+        if (isUnmountedRef.current || seq !== requestSeqRef.current) return
+        setList([])
       })
     },
   }), [])

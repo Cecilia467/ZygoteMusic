@@ -38,7 +38,9 @@ export default () => {
 
   const hancelMultiSelect = useCallback(() => {
     if (isShowSearchBarModeBar.current) {
-      multipleModeBarRef.current?.setVisibleBar(false)
+      // 搜索模式下进入多选时，选择栏必须可见；此前误把 setVisibleBar(false) 当成“隐藏搜索栏”，
+      // 导致长按后 MultipleModeBar 因 visibleBar=false 直接返回 null。
+      multipleModeBarRef.current?.setVisibleBar(true)
     } else activeListRef.current?.setVisibleBar(false)
     isShowMultipleModeBar.current = true
     multipleModeBarRef.current?.show()

@@ -32,7 +32,7 @@ export default forwardRef<SearchInputType, SearchInputProps>(({ onChangeText, on
     onChangeText(text.trim())
   }
   const handleSubmit = useCallback<NonNullable<InputProps['onSubmitEditing']>>(({ nativeEvent: { text } }) => {
-    onSubmit(text)
+    onSubmit(text.trim())
   }, [onSubmit])
 
   return (

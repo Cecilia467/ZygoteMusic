@@ -4,8 +4,16 @@ import { deduplicationList, toNewMusicInfo } from '@/utils'
 import musicSdk from '@/utils/musicSdk'
 
 
-interface DetailPageCache { data: ListDetailInfo, sourcePage: number }
-type LimitDetailCache = Map<string, DetailPageCache | ListDetailInfo['list']>
+interface DetailPageCache {
+  data: ListDetailInfo
+  /** 已消费到的源站页号（下一次从 sourcePage + 1 继续取） */
+  sourcePage: number
+  /** 已从源站取回、但还没凑满当前本地页的剩余歌曲 */
+  pending: LX.Music.MusicInfoOnline[]
+  /** 源站总页数；total/limit 缺失时用 Infinity 表示未知，直到遇到空页 */
+  sourceTotalPage: number
+}
+type LimitDetailCache = Map<string, DetailPageCache>
 type CacheValue = LimitDetailCache | ListInfo
 
 const cache = new Map<string, CacheValue>()
@@ -28,7 +36,10 @@ export const getSortList = (source: LX.OnlineSource) => {
  */
 export const getTags = async<T extends LX.OnlineSource>(source: T) => {
   if (songlistState.tags[source]) return songlistState.tags[source] as TagInfo<T>
-  const info = await (musicSdk[source]?.songList.getTags() as Promise<TagInfo<T>>)
+  const songList = musicSdk[source]?.songList
+  if (!songList?.getTags) throw new Error('source not found: ' + source)
+  const info = await (songList.getTags() as Promise<TagInfo<T>>)
+  if (!info) throw new Error('empty tag info: ' + source)
   songlistActions.setTags(info, source)
   return info
 }
@@ -69,12 +80,17 @@ export const clearList = () => {
  * @returns
  */
 export const getList = async(source: LX.OnlineSource, tabId: string, sortId: string, page: number, isRefresh = false): Promise<ListInfo> => {
-  let pageKey = `slist__${source}__${sortId}__${tabId}__${page}`
+  const keyPrefix = `slist__${source}__${sortId}__${tabId}__`
+  const pageKey = `${keyPrefix}${page}`
 
-  let listCache = cache.get(pageKey) as ListInfo
-  if (listCache) {
-    if (isRefresh) cache.delete(pageKey)
-    else return listCache
+  if (isRefresh) {
+    // 刷新第 1 页后，后续“加载更多”不能继续命中刷新前的第 2..N 页旧缓存。
+    for (const key of [...cache.keys()]) {
+      if (key.startsWith(keyPrefix)) cache.delete(key)
+    }
+  } else {
+    const listCache = cache.get(pageKey) as ListInfo | undefined
+    if (listCache) return listCache
   }
 
   return musicSdk[source]?.songList.getList(sortId, tabId, page).then((result: ListInfo) => {
@@ -93,80 +109,86 @@ export const getList = async(source: LX.OnlineSource, tabId: string, sortId: str
  * @param page 页数
  * @returns
  */
+const getPageKey = (source: LX.OnlineSource, id: string, page: number) => `sdetail__${source}__${id}__${page}`
+
+/**
+ * 生成本地第 page 页（每页 30 首）。本地分页不再假设源站每页恰好 30 首：
+ * 不足 30 首的源页会继续向后取，直到凑满当前页或源站耗尽；多出的歌曲留给下一页。
+ * 这样 bd 排行榜（每源页 20 首）等源站页大小小于 30 的场景不会出现尾页不可达/全量截断。
+ */
 const getListDetailLimit = async(source: LX.OnlineSource, id: string, page: number): Promise<ListDetailInfo> => {
   const listKey = `sdetail__${source}__${id}`
-  const prevPageKey = `sdetail__${source}__${id}__${page - 1}`
-  const tempListKey = `sdetail__${source}__${id}__temp`
-
   let listCache = cache.get(listKey) as LimitDetailCache
   if (!listCache) cache.set(listKey, listCache = new Map())
-  let sourcePage = 0
-  {
-    const prevPageData = listCache.get(prevPageKey) as DetailPageCache
-    if (prevPageData) sourcePage = prevPageData.sourcePage
-  }
 
-  return musicSdk[source]?.songList.getListDetail(id, sourcePage + 1).then((result: ListDetailInfo) => {
-    if (listCache !== cache.get(listKey)) return
-    result.list = deduplicationList(result.list.map(m => toNewMusicInfo(m)) as LX.Music.MusicInfoOnline[])
-    const sourceTotalPage = result.limit ? Math.ceil(result.total / result.limit) : 1
-    const pageKey = `sdetail__${source}__${id}__${page}`
-    let p = page
-    const tempList = listCache.get(tempListKey) as ListDetailInfo['list']
-    // 本次实际请求的音源页编号（先自增再写缓存：拼接 temp 时也要记录正确值，
-    // 否则下一页会重复请求同一个音源页，F-14）
-    sourcePage++
-    if (tempList) {
-      listCache.delete(tempListKey)
-      listCache.set(`sdetail__${source}__${id}__${p}`, {
-        data: {
-          ...result,
-          list: [...tempList, ...result.list.splice(0, LIST_LOAD_LIMIT - tempList.length)],
-          page: p,
-          limit: LIST_LOAD_LIMIT,
-        },
-        sourcePage,
-      })
-      p++
-    }
-    do {
-      if (result.list.length < LIST_LOAD_LIMIT && sourcePage < sourceTotalPage) {
-        const restList = result.list.splice(0, LIST_LOAD_LIMIT)
-        if (p == page) {
-          // 当前音源页的数据不足一页（过滤/去重后常见），而当前请求的页还没有数据：
-          // 直接作为当前页写入缓存并返回，否则后面读取 pageKey 得到 undefined.data 抛错（F-14）
-          listCache.set(pageKey, {
-            data: {
-              ...result,
-              list: restList,
-              page,
-              limit: LIST_LOAD_LIMIT,
-            },
-            sourcePage,
-          })
-        } else {
-          // 暂存不足一页的歌曲，等下一次请求时与新的音源页拼接成一整页
-          listCache.set(tempListKey, restList)
-        }
+  // 如果前面缺页（例如直接请求第 2 页），先按顺序补齐，保证 sourcePage/pending 连续。
+  let startPage = 1
+  while (startPage < page && listCache.has(getPageKey(source, id, startPage))) startPage++
+
+  for (let p = startPage; p <= page; p++) {
+    const pageKey = getPageKey(source, id, p)
+    if (listCache.has(pageKey)) continue
+
+    const prev = p > 1 ? listCache.get(getPageKey(source, id, p - 1)) : undefined
+    let sourcePage = prev?.sourcePage ?? 0
+    let sourceTotalPage = prev?.sourceTotalPage ?? Infinity
+    const pending = prev?.pending ? [...prev.pending] : []
+    let baseResult: ListDetailInfo | null = null
+    let exhausted = false
+
+    while (pending.length < LIST_LOAD_LIMIT && !exhausted) {
+      if (sourcePage >= sourceTotalPage) {
+        exhausted = true
         break
       }
-      listCache.set(`sdetail__${source}__${id}__${p}`, {
-        data: {
-          ...result,
-          list: result.list.splice(0, LIST_LOAD_LIMIT),
-          page: p,
-          limit: LIST_LOAD_LIMIT,
-        },
-        sourcePage,
-      })
-      p++
-    } while (result.list.length > 0)
+      const nextSourcePage = sourcePage + 1
+      const result = await (musicSdk[source]?.songList.getListDetail(id, nextSourcePage) as Promise<ListDetailInfo> | undefined)
+      if (listCache !== cache.get(listKey)) throw new Error('songlist cache refreshed')
+      if (!result) throw new Error('source not found')
+      sourcePage = nextSourcePage
+      baseResult = result
+      if (result.total > 0 && result.limit > 0) {
+        sourceTotalPage = Math.ceil(result.total / result.limit)
+      }
+      const mapped = deduplicationList(result.list.map(m => toNewMusicInfo(m)) as LX.Music.MusicInfoOnline[])
+      if (!mapped.length) {
+        // 源站声称还有页但返回空页，视为已耗尽，避免无限请求。
+        sourceTotalPage = sourcePage
+        exhausted = true
+        break
+      }
+      pending.push(...mapped)
+    }
 
-    const pageCache = listCache.get(pageKey) as DetailPageCache | undefined
-    // 兜底：保证被请求的页一定有返回值，避免上层 catch 后把整个列表标记为加载失败
-    if (pageCache) return pageCache.data
-    return { ...result, list: [], page, limit: LIST_LOAD_LIMIT }
-  }) ?? Promise.reject(new Error('source not found'))
+    // 只有整页凑满 30 首才允许从“后面还有数据”推断下一页；否则按 total 计算。
+    const list = pending.splice(0, LIST_LOAD_LIMIT)
+    const fallback = prev?.data
+    const base = baseResult ?? fallback
+    if (!base) throw new Error('songlist page base missing')
+    const total = base.total ?? 0
+    const maxPage = total > 0
+      ? Math.max(1, Math.ceil(total / LIST_LOAD_LIMIT))
+      : p + (list.length >= LIST_LOAD_LIMIT ? 1 : 0)
+    const data: ListDetailInfo = {
+      ...base,
+      list,
+      page: p,
+      limit: LIST_LOAD_LIMIT,
+      maxPage,
+      total,
+      key: null,
+    }
+    listCache.set(pageKey, {
+      data,
+      sourcePage,
+      pending,
+      sourceTotalPage,
+    })
+  }
+
+  const pageCache = listCache.get(getPageKey(source, id, page))
+  if (pageCache) return pageCache.data
+  throw new Error('songlist page cache missing')
 }
 
 /**
@@ -203,7 +225,7 @@ export const getListDetail = async(id: string, source: LX.OnlineSource, page: nu
     cache.set(listKey, listCache = new Map())
   }
 
-  let pageCache = listCache.get(pageKey) as DetailPageCache
+  const pageCache = listCache.get(pageKey)
   if (pageCache) return pageCache.data
 
   return getListDetailLimit(source, id, page)
@@ -225,21 +247,22 @@ export const getListDetailAll = async(source: LX.OnlineSource, id: string, isRef
   }
 
   const loadData = async(page: number): Promise<ListDetailInfo> => {
-    const pageKey = `sdetail__${source}__${id}__${page}`
-    let pageCache = listCache.get(pageKey) as DetailPageCache
+    const pageKey = getPageKey(source, id, page)
+    const pageCache = listCache.get(pageKey)
     if (pageCache) return pageCache.data
     return getListDetailLimit(source, id, page)
   }
-  return loadData(1).then(async result => {
-    if (result.total <= result.limit) return result.list
-
-    let maxPage = Math.ceil(result.total / result.limit)
-    const loadDetail = async(loadPage = 2): Promise<LX.Music.MusicInfoOnline[]> => {
-      return loadPage == maxPage
-        ? loadData(loadPage).then(result => result.list)
-        // eslint-disable-next-line @typescript-eslint/promise-function-async
-        : loadData(loadPage).then(result1 => loadDetail(++loadPage).then(result2 => [...result1.list, ...result2]))
-    }
-    return loadDetail().then(result2 => [...result.list, ...result2])
-  }).then(list => deduplicationList(list))
+  const first = await loadData(1)
+  const pages: ListDetailInfo[] = [first]
+  let maxPage = Math.max(1, first.maxPage || 1)
+  let page = 1
+  while (page < maxPage) {
+    page++
+    const result = await loadData(page)
+    if (!result.list.length) break
+    pages.push(result)
+    // total 未知时，当前页满页会由 core 返回 page + 1，循环继续直到短页/空页。
+    if (result.maxPage > maxPage) maxPage = result.maxPage
+  }
+  return deduplicationList(pages.flatMap(result => result.list))
 }

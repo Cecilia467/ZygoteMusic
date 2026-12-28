@@ -44,17 +44,24 @@ export const handleCollect = async(id: string, name: string, source: LX.OnlineSo
       confirmButtonText: global.i18n.t('confirm_button_text'),
     })
     if (!confirm) return
-    void syncSourceList(targetList)
+    void syncSourceList(targetList).catch(() => {
+      toast(global.i18n.t('list_update_error', { name: targetList.name }))
+    })
     return
   }
 
-  const list = await getListDetailAll(id)
-  await createList({
-    name,
-    id: `${source}_${toMD5(listId)}`,
-    list,
-    source,
-    sourceListId: listId,
-  })
-  toast(global.i18n.t('collect_success'))
+  try {
+    const list = await getListDetailAll(id)
+    await createList({
+      name,
+      id: `${source}_${toMD5(listId)}`,
+      list,
+      source,
+      sourceListId: listId,
+    })
+    toast(global.i18n.t('collect_success'))
+  } catch (err) {
+    console.warn('collect leaderboard failed', err)
+    toast(global.i18n.t('list_update_error', { name }))
+  }
 }

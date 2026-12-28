@@ -1,12 +1,12 @@
 export type SearchType = 'music' | 'songlist'
 
 export interface InitState {
-  temp_source: 'kw'
+  temp_source: LX.OnlineSource
   searchType: SearchType
   searchText: string
   tipListInfo: {
     text: string
-    source: 'kw'
+    source: LX.OnlineSource
     list: string[]
   }
   historyList: string[]

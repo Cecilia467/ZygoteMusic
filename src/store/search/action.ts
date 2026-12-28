@@ -1,6 +1,9 @@
 import state, { type InitState } from './state'
 
 export default {
+  setTempSource(source: LX.OnlineSource) {
+    state.temp_source = source
+  },
   setSearchType(type: InitState['searchType']) {
     state.searchType = type
   },

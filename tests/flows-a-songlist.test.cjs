@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { loadTs, esmDefault, flush } = require('./flows-a-helpers.cjs')
+const { loadTs, esmDefault } = require('./flows-a-helpers.cjs')
 
 const ids = list => Array.from(list, item => item.id)
 const mkSongs = (prefix, count, offset = 0) => Array.from({ length: count }, (_, index) => ({
@@ -64,7 +64,7 @@ function createSonglistEnv({ pages, total, limit = 30 }) {
   return { core, requests }
 }
 
-test('F-14: 源页过滤/去重后不足 30 首且仍有后续页时，当前页正常返回并写入缓存，后续页不重复请求源页', async() => {
+test('F-14: 源页不足 30 首时会向后补齐本地页，尾页可达且全量不截断', async() => {
   const env = createSonglistEnv({
     total: 90,
     pages: {
@@ -73,38 +73,47 @@ test('F-14: 源页过滤/去重后不足 30 首且仍有后续页时，当前页
       3: mkSongs('p3', 40),
     },
   })
-  // 第 1 页：源页只有 20 首（< 30）但 total 表明还有 2 个源页；旧实现会读取 undefined.data 抛错
+  // 第 1 页：源页 1 只有 20 首，继续取源页 2 的 10 首凑满本地 30 首。
   const page1 = await env.core.getListDetail('list1', 'mg', 1)
   assert.equal(page1.page, 1)
   assert.equal(page1.limit, 30)
-  assert.equal(page1.list.length, 20)
-  assert.deepEqual(ids(page1.list), mkSongs('p1', 20).map(song => song.id))
-  assert.deepEqual(env.requests.map(req => req.page), [1])
+  assert.equal(page1.list.length, 30)
+  assert.equal(page1.maxPage, 3)
+  assert.deepEqual(ids(page1.list), [
+    ...mkSongs('p1', 20).map(song => song.id),
+    ...mkSongs('p2', 10).map(song => song.id),
+  ])
+  assert.deepEqual(env.requests.map(req => req.page), [1, 2])
 
-  // 第 2 页必须请求源页 2（sourcePage 自增后写缓存），不能重复请求源页 1
+  // 第 2 页：源页 2 剩余 20 首 + 源页 3 前 10 首。
   const page2 = await env.core.getListDetail('list1', 'mg', 2)
   assert.equal(page2.page, 2)
   assert.equal(page2.list.length, 30)
-  assert.deepEqual(env.requests.map(req => req.page), [1, 2])
+  assert.deepEqual(ids(page2.list), [
+    ...mkSongs('p2', 20, 10).map(song => song.id),
+    ...mkSongs('p3', 10).map(song => song.id),
+  ])
+  assert.deepEqual(env.requests.map(req => req.page), [1, 2, 3])
 
-  // 第 3 页请求源页 3
+  // 第 3 页直接消费源页 3 剩余的 30 首，不再新增源页请求。
   const page3 = await env.core.getListDetail('list1', 'mg', 3)
   assert.equal(page3.page, 3)
   assert.equal(page3.list.length, 30)
+  assert.deepEqual(ids(page3.list), mkSongs('p3', 30, 10).map(song => song.id))
   assert.deepEqual(env.requests.map(req => req.page), [1, 2, 3])
 
   // 已缓存的页不再触发请求
   const cached1 = await env.core.getListDetail('list1', 'mg', 1)
-  assert.equal(cached1.list.length, 20)
+  assert.equal(cached1.list.length, 30)
   assert.deepEqual(env.requests.map(req => req.page), [1, 2, 3])
 
-  // 取全量：复用缓存，20 + 30 + 30（第 3 源页 40 首只取本地一页 30 首）
+  // 取全量：复用缓存，30 + 30 + 30 = 90，不能丢掉最后一页。
   const all = await env.core.getListDetailAll('mg', 'list1')
-  assert.equal(all.length, 80)
+  assert.equal(all.length, 90)
   assert.deepEqual(env.requests.map(req => req.page), [1, 2, 3])
 })
 
-test('F-14: 源页去重后不足 30 首（首源页 30 条去重为 28 条）不崩溃，分页与全量结果正确', async() => {
+test('F-14: 源页去重后不足 30 首时向后补齐，本地页与全量结果正确', async() => {
   const rawPage1 = [...mkSongs('p1', 28), ...mkSongs('p1', 2)]
   const env = createSonglistEnv({
     total: 80,
@@ -115,21 +124,34 @@ test('F-14: 源页去重后不足 30 首（首源页 30 条去重为 28 条）�
     },
   })
   const page1 = await env.core.getListDetail('list1', 'mg', 1)
-  assert.equal(page1.list.length, 28)
+  // 源页 1 去重后 28 首，补源页 2 前 2 首。
+  assert.equal(page1.list.length, 30)
   assert.equal(page1.page, 1)
-  assert.deepEqual(env.requests.map(req => req.page), [1])
+  assert.deepEqual(ids(page1.list), [
+    ...mkSongs('p1', 28).map(song => song.id),
+    ...mkSongs('p2', 2).map(song => song.id),
+  ])
+  assert.deepEqual(env.requests.map(req => req.page), [1, 2])
 
   const page2 = await env.core.getListDetail('list1', 'mg', 2)
   assert.equal(page2.list.length, 30)
   assert.equal(page2.page, 2)
-  assert.deepEqual(env.requests.map(req => req.page), [1, 2])
+  assert.deepEqual(ids(page2.list), [
+    ...mkSongs('p2', 28, 2).map(song => song.id),
+    ...mkSongs('p3', 2).map(song => song.id),
+  ])
+  assert.deepEqual(env.requests.map(req => req.page), [1, 2, 3])
+
+  const page3 = await env.core.getListDetail('list1', 'mg', 3)
+  assert.equal(page3.list.length, 18)
+  assert.deepEqual(ids(page3.list), mkSongs('p3', 18, 2).map(song => song.id))
 
   const all = await env.core.getListDetailAll('mg', 'list1')
   assert.equal(all.length, 78)
   assert.deepEqual(env.requests.map(req => req.page), [1, 2, 3])
 })
 
-test('F-14: total/limit 声称两页但首页仅 10 首时，第 1 页返回 10 首，第 2 页取源页 2 并凑齐 30 首', async() => {
+test('F-14: total/limit 声称两页但首页仅 10 首时，本地第 1 页向后补齐 30 首', async() => {
   const env = createSonglistEnv({
     total: 50,
     pages: {
@@ -138,14 +160,22 @@ test('F-14: total/limit 声称两页但首页仅 10 首时，第 1 页返回 10 
     },
   })
   const page1 = await env.core.getListDetail('list1', 'mg', 1)
-  assert.equal(page1.list.length, 10)
+  assert.equal(page1.list.length, 30)
   assert.equal(page1.page, 1)
+  assert.equal(page1.maxPage, 2)
+  assert.deepEqual(ids(page1.list), [
+    ...mkSongs('p1', 10).map(song => song.id),
+    ...mkSongs('p2', 20).map(song => song.id),
+  ])
+  assert.deepEqual(env.requests.map(req => req.page), [1, 2])
+
   const page2 = await env.core.getListDetail('list1', 'mg', 2)
-  assert.equal(page2.list.length, 30)
+  assert.equal(page2.list.length, 20)
   assert.equal(page2.page, 2)
+  assert.deepEqual(ids(page2.list), mkSongs('p2', 20, 20).map(song => song.id))
   assert.deepEqual(env.requests.map(req => req.page), [1, 2])
   const all = await env.core.getListDetailAll('mg', 'list1')
-  assert.equal(all.length, 40)
+  assert.equal(all.length, 50)
 })
 
 test('F-14: 单个源页返回超过 30 首时，余量暂存并与下一源页拼接；temp 缓存记录正确的 sourcePage 不重复请求源页', async() => {

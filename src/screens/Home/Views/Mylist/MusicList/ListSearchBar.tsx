@@ -8,6 +8,8 @@ import { useI18n } from '@/lang'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 
+const clearSearchLabels = { zh_cn: '清除搜索', zh_tw: '清除搜尋', en_us: 'Clear search' }
+
 interface SearchInputProps {
   onSearch: (keywork: string) => void
 }
@@ -30,6 +32,7 @@ const SearchInput = forwardRef<SearchInputType, SearchInputProps>(({ onSearch },
       value={text}
       style={styles.input}
       clearBtn
+      clearButtonLabel={clearSearchLabels[global.i18n.locale]}
       ref={ref}
     />
   )
@@ -84,8 +87,8 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
           duration: 200,
           useNativeDriver: true,
         }),
-      ]).start(() => {
-        setAnimatPlayed(true)
+      ]).start(({ finished }) => {
+        if (finished) setAnimatPlayed(true)
       })
     })
   }, [animFade, animTranslateY])
@@ -103,7 +106,7 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
         duration: 200,
         useNativeDriver: true,
       }),
-    ]).start(finished => {
+    ]).start(({ finished }) => {
       if (!finished) return
       setVisible(false)
       setAnimatPlayed(true)

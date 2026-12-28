@@ -9,7 +9,7 @@ import { getSearchSetting, saveSearchSetting } from '@/utils/data'
 import { createStyle } from '@/utils/tools'
 import TipList, { type TipListType } from './TipList'
 import List, { type ListType } from './List'
-import { addHistoryWord } from '@/core/search/search'
+import { addHistoryWord, setTempSource } from '@/core/search/search'
 
 
 interface SearchInfo {
@@ -30,28 +30,38 @@ export default () => {
   const listRef = useRef<ListType>(null)
   const layoutHeightRef = useRef<number>(0)
   const searchInfo = useRef<SearchInfo>({ source: 'kw', searchType: 'music' })
+  // 输入框当前关键词的同步副本。来源/类型切换必须沿用它，而不是被 500ms 提示防抖改写的
+  // searchState.searchText，否则切换时可能搜到上一次的旧词。
+  const queryTextRef = useRef(searchState.searchText)
+  // 初始读取搜索设置是异步的；用户先切类型/来源后，迟到的初始设置不能覆盖用户选择。
+  const settingLoadSeqRef = useRef(0)
   const [searchType, setSearchType] = useState<SearchType | null>(null)
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
     let active = true
+    const seq = ++settingLoadSeqRef.current
     void getSearchSetting().then(info => {
-      if (!active) return
+      if (!active || seq !== settingLoadSeqRef.current) return
       const source = getAvailableSource(info.type, info.source)
+      setTempSource(source)
       searchInfo.current = { source, searchType: info.type }
       setSearchType(info.type)
       headerBarRef.current?.setSourceList(sourcesByType[info.type], source)
-      headerBarRef.current?.setText(searchState.searchText)
-      listRef.current?.loadList(searchState.searchText, source, info.type)
+      const text = queryTextRef.current
+      headerBarRef.current?.setText(text)
+      listRef.current?.loadList(text, source, info.type)
     })
 
     const handleTypeChange = (type: SearchType) => {
+      settingLoadSeqRef.current += 1
       const source = getAvailableSource(type, searchInfo.current.source)
+      setTempSource(source)
       searchInfo.current = { source, searchType: type }
       setSearchType(type)
       headerBarRef.current?.setSourceList(sourcesByType[type], source)
       void saveSearchSetting({ type, source })
-      listRef.current?.loadList(searchState.searchText, source, type)
+      listRef.current?.loadList(queryTextRef.current, source, type)
     }
     global.app_event.on('searchTypeChanged', handleTypeChange)
 
@@ -71,11 +81,14 @@ export default () => {
   }
 
   const handleSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
+    settingLoadSeqRef.current += 1
     searchInfo.current.source = source
+    setTempSource(source)
     void saveSearchSetting({ source })
-    listRef.current?.loadList(searchState.searchText, source, searchInfo.current.searchType)
+    listRef.current?.loadList(queryTextRef.current, source, searchInfo.current.searchType)
   }
   const handleTipSearch: HeaderBarProps['onTipSearch'] = (text) => {
+    queryTextRef.current = text
     if (timeoutRef.current) clearTimeout(timeoutRef.current)
     timeoutRef.current = setTimeout(() => {
       timeoutRef.current = null
@@ -90,12 +103,14 @@ export default () => {
     searchTipListRef.current?.hide()
   }
   const handleSearch: HeaderBarProps['onSearch'] = (text) => {
+    const keyword = text.trim()
+    queryTextRef.current = keyword
     handleHideTipList()
-    searchTipListRef.current?.search(text, layoutHeightRef.current)
-    headerBarRef.current?.setText(text)
+    searchTipListRef.current?.search(keyword, layoutHeightRef.current)
+    headerBarRef.current?.setText(keyword)
     headerBarRef.current?.blur()
-    void addHistoryWord(text)
-    listRef.current?.loadList(text, searchInfo.current.source, searchInfo.current.searchType)
+    void addHistoryWord(keyword)
+    listRef.current?.loadList(keyword, searchInfo.current.source, searchInfo.current.searchType)
   }
   const handleShowTipList: HeaderBarProps['onShowTipList'] = () => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current)

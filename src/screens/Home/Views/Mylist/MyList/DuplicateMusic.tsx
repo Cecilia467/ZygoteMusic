@@ -133,6 +133,17 @@ const List = ({ listId }: { listId: string }) => {
     const selectedList = dataRef.current[1]
     const list = dataRef.current[0]
     if (selectedList.length) {
+      // 成对重复项中只选了一项时，handleRemoveList 会把另一项也一并从弹窗移除（它不再是重复项）；
+      // 计算这些“连带移除”的 id，持久化时与 UI 保持一致，避免弹窗显示已删除而列表里仍残留。
+      const preview = [...list]
+      const extraIds: string[] = []
+      for (const item of selectedList) {
+        const idx = preview.indexOf(item)
+        if (idx < 0) continue
+        for (const removed of handleRemoveList(preview, idx)) {
+          if (!selectedList.includes(removed)) extraIds.push(removed.musicInfo.id)
+        }
+      }
       handleRemove(listId, list[index].musicInfo, selectedList.map(m => m.musicInfo), () => {
         let newList = [...list]
         for (const item of selectedList) {
@@ -142,11 +153,10 @@ const List = ({ listId }: { listId: string }) => {
         }
         setList(dataRef.current[0] = newList)
         setSelectedList(dataRef.current[1] = [])
-      })
+      }, extraIds)
       return
     }
     let newList = [...list]
-    let curItem = list[index]
     const rmItem = handleRemoveList(newList, index)
     let newSelectList = [...selectedList]
     for (const item of rmItem) {
@@ -157,7 +167,8 @@ const List = ({ listId }: { listId: string }) => {
     setSelectedList(dataRef.current[1] = newSelectList)
 
     requestAnimationFrame(() => {
-      void removeListMusics(listId, [curItem.musicInfo.id])
+      // rmItem 是本次从重复弹窗移除的全部条目（成对重复项会同时移除两项），持久化必须删同一批 id。
+      void removeListMusics(listId, rmItem.map(item => item.musicInfo.id))
     })
     setList(dataRef.current[0] = newList)
   }, [listId])

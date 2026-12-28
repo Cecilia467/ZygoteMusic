@@ -24,6 +24,9 @@ export default () => {
   const boardsListRef = useRef<BoardsListType>(null)
   const headerBarRef = useRef<HeaderBarType>(null)
   const boundInfo = useRef<{ source: LX.OnlineSource, id: string | null }>({ source: 'kw', id: null })
+  const boardNameRef = useRef('')
+  // 来源/榜单加载的请求序号：旧来源的迟到响应不得覆盖新来源，也不得覆盖用户刚选的榜单。
+  const sourceRequestSeqRef = useRef(0)
 
   const handleBoundChange = (source: LX.OnlineSource, id: string) => {
     musicListRef.current?.loadList(source, id)
@@ -32,15 +35,26 @@ export default () => {
       boardId: id,
     })
   }
+  const resetHeaderToCurrent = () => {
+    headerBarRef.current?.setBound(
+      boundInfo.current.source,
+      boundInfo.current.id ?? '',
+      boardNameRef.current || 'Unknown',
+    )
+  }
   const onBoundChange: BoardsListProps['onBoundChange'] = (id) => {
+    // 用户在当前榜单列表里点选，取消尚未完成的来源切换，避免旧来源响应稍后覆盖。
+    sourceRequestSeqRef.current += 1
     boundInfo.current.id = id
-    void getBoardsList(boundInfo.current.source).then(list => {
-      requestAnimationFrame(() => {
-        const bound = list.find(l => l.id == id)
-        headerBarRef.current?.setBound(boundInfo.current.source, id, bound?.name ?? 'Unknown')
-      })
-    })
-    handleBoundChange(boundInfo.current.source, id)
+    const source = boundInfo.current.source
+    headerBarRef.current?.setBound(source, id, boardNameRef.current || 'Unknown')
+    handleBoundChange(source, id)
+    void getBoardsList(source).then(list => {
+      if (boundInfo.current.source !== source || boundInfo.current.id !== id) return
+      const bound = list.find(l => l.id == id)
+      boardNameRef.current = bound?.name ?? ''
+      headerBarRef.current?.setBound(source, id, bound?.name ?? 'Unknown')
+    }).catch(() => {})
     requestAnimationFrame(() => {
       drawer.current?.closeDrawer()
     })
@@ -59,20 +73,38 @@ export default () => {
     })
   }
   const onSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
-    boundInfo.current.source = source
+    const previousSource = boundInfo.current.source
+    const seq = ++sourceRequestSeqRef.current
+    // 在榜单列表/头部真正切换成功前不更新 boundInfo.source，失败或用户点旧榜单时仍保持一致。
     void getBoardsList(source).then(list => {
+      if (seq !== sourceRequestSeqRef.current) return
       const first = list[0]
-      if (!first) return
+      if (!first) {
+        resetHeaderToCurrent()
+        return
+      }
       const id = first.id
-      const name = first.name
+      const name = first.name ?? ''
+      boundInfo.current.source = source
       boundInfo.current.id = id
+      boardNameRef.current = name
       requestAnimationFrame(() => {
+        if (seq !== sourceRequestSeqRef.current) return
         boardsListRef.current?.setList(list, id)
-        headerBarRef.current?.setBound(source, id, name ?? 'Unknown')
+        headerBarRef.current?.setBound(source, id, name || 'Unknown')
         requestAnimationFrame(() => {
+          if (seq !== sourceRequestSeqRef.current) return
           handleBoundChange(source, id)
         })
       })
+    }).catch(() => {
+      if (seq !== sourceRequestSeqRef.current) return
+      // 拉取失败：回滚来源选择器到仍有效的旧来源/旧榜单，避免出现新来源配旧榜单的错配。
+      headerBarRef.current?.setBound(
+        previousSource,
+        boundInfo.current.id ?? '',
+        boardNameRef.current || 'Unknown',
+      )
     })
   }
 
@@ -93,17 +125,25 @@ export default () => {
     }
     global.state_event.on('navActiveIdUpdated', handleFixDrawer)
 
-
-    void getLeaderboardSetting().then(({ source, boardId }) => {
+    const seq = ++sourceRequestSeqRef.current
+    void getLeaderboardSetting().then(async({ source, boardId }) => {
+      if (seq !== sourceRequestSeqRef.current) return
       boundInfo.current.source = source
       boundInfo.current.id = boardId
-      void getBoardsList(source).then(list => {
+      try {
+        const list = await getBoardsList(source)
+        if (seq !== sourceRequestSeqRef.current) return
         const bound = list.find(l => l.id == boardId)
+        boardNameRef.current = bound?.name ?? ''
         boardsListRef.current?.setList(list, boardId)
         headerBarRef.current?.setBound(source, boardId, bound?.name ?? 'Unknown')
-      })
+      } catch {
+        if (seq !== sourceRequestSeqRef.current) return
+        headerBarRef.current?.setBound(source, boardId, 'Unknown')
+      }
+      if (seq !== sourceRequestSeqRef.current) return
       musicListRef.current?.loadList(source, boardId)
-    })
+    }).catch(() => {})
 
     return () => {
       global.state_event.off('navActiveIdUpdated', handleFixDrawer)

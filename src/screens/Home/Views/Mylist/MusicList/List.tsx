@@ -13,6 +13,7 @@ import ListItem from './ListItem'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { createStyle, getRowInfo } from '@/utils/tools'
+import { useWindowSize } from '@/utils/hooks'
 import { usePlayInfo, usePlayMusicInfo } from '@/store/player/hook'
 import type { Position } from './ListMenu'
 import type { SelectMode } from '@/components/OnlineList/MultipleModeBar'
@@ -62,7 +63,8 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   const selectedListRef = useRef<LX.List.ListMusics>([])
   const currentListIdRef = useRef('')
   const waitJumpListPositionRef = useRef(false)
-  const rowInfo = useRef(getRowInfo())
+  const windowSize = useWindowSize()
+  const rowInfo = useMemo(() => getRowInfo(), [windowSize.width, windowSize.height])
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
 
@@ -94,7 +96,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       void getListMusics(listState.activeListId).then((list) => {
         const index = list.findIndex(m => m.id == info.id)
         if (index < 0) return
-        flatListRef.current?.scrollToIndex({ index: Math.floor(index / (rowInfo.current.rowNum ?? 1)), viewPosition: 0.3, animated: true })
+        flatListRef.current?.scrollToIndex({ index: Math.floor(index / (rowInfo.rowNum ?? 1)), viewPosition: 0.3, animated: true })
       })
     },
     scrollToTop() {
@@ -107,6 +109,8 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
 
   useEffect(() => {
     let isUpdateingList = true
+    // 初始读取“上次选择列表”是异步的；用户先手动切列表/播放跳转后，迟到的初始值不能再覆盖。
+    let initialPending = true
     const updateList = (id: string) => {
       if (currentListIdRef.current == id) return
       isUpdateingList = true
@@ -119,13 +123,16 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
           setSelectedList([])
           setList([...list])
           requestAnimationFrame(() => {
+            // 外层 rAF 已校验过 id，但内层 rAF 执行前用户仍可能切到别的列表；
+            // 不能把旧列表的滚动位置/更新标记应用到新列表。
+            if (currentListIdRef.current != id) return
             isUpdateingList = false
             listFirstScrollRef.current = true
             if (waitJumpListPositionRef.current) {
               waitJumpListPositionRef.current = false
               if (playerState.playMusicInfo.listId == id && playerState.playInfo.playIndex > -1) {
                 try {
-                  flatListRef.current?.scrollToIndex({ index: Math.floor(playerState.playInfo.playIndex / (rowInfo.current.rowNum ?? 1)), viewPosition: 0.3, animated: false })
+                  flatListRef.current?.scrollToIndex({ index: Math.floor(playerState.playInfo.playIndex / (rowInfo.rowNum ?? 1)), viewPosition: 0.3, animated: false })
                   return
                 } catch {}
               }
@@ -137,6 +144,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
     }
     const handleChange = (ids: string[]) => {
       if (!ids.includes(listState.activeListId)) return
+      initialPending = false
       const id = listState.activeListId
       void getListMusics(id).then((list) => {
         if (currentListIdRef.current != id) return
@@ -157,26 +165,36 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
           if (isUpdateingList) waitJumpListPositionRef.current = true
           else {
             try {
-              flatListRef.current?.scrollToIndex({ index: Math.floor(playerState.playInfo.playIndex / (rowInfo.current.rowNum ?? 1)), viewPosition: 0.3, animated: true })
+              flatListRef.current?.scrollToIndex({ index: Math.floor(playerState.playInfo.playIndex / (rowInfo.rowNum ?? 1)), viewPosition: 0.3, animated: true })
             } catch {}
           }
         }
       })
     }
+    const handleToggle = (activeListId: string) => {
+      initialPending = false
+      updateList(activeListId)
+    }
+    const loadInitial = (id: string) => {
+      if (!initialPending) return
+      initialPending = false
+      updateList(id)
+    }
     if (global.lx.jumpMyListPosition) {
       global.lx.jumpMyListPosition = false
       if (playerState.playMusicInfo.listId) {
+        initialPending = false
         waitJumpListPositionRef.current = true
         updateList(playerState.playMusicInfo.listId)
-      } else void getListPrevSelectId().then(updateList)
-    } else void getListPrevSelectId().then(updateList)
+      } else void getListPrevSelectId().then(loadInitial)
+    } else void getListPrevSelectId().then(loadInitial)
 
-    global.state_event.on('mylistToggled', updateList)
+    global.state_event.on('mylistToggled', handleToggle)
     global.app_event.on('myListMusicUpdate', handleChange)
     global.app_event.on('jumpListPosition', handleJumpPosition)
 
     return () => {
-      global.state_event.off('mylistToggled', updateList)
+      global.state_event.off('mylistToggled', handleToggle)
       global.app_event.off('myListMusicUpdate', handleChange)
       global.app_event.off('jumpListPosition', handleJumpPosition)
     }
@@ -265,7 +283,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       onLongPress={handleLongPress}
       onShowMenu={onShowMenu}
       selectedItems={selectedItems}
-      rowInfo={rowInfo.current}
+          rowInfo={rowInfo}
       isShowAlbumName={isShowAlbumName}
       isShowInterval={isShowInterval}
     />
@@ -302,7 +320,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
         ListEmptyComponent={<ListEmpty label={t('no_item')} />}
         disableVirtualization={webFullRender}
         maxToRenderPerBatch={webFullRender ? currentList.length : 6}
-        numColumns={rowInfo.current.rowNum ?? 1}
+          numColumns={rowInfo.rowNum ?? 1}
         horizontal={false}
         updateCellsBatchingPeriod={32}
         windowSize={5}

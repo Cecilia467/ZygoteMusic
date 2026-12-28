@@ -64,6 +64,9 @@ interface DownloadJob {
 }
 
 const runningTasks = new Map<string, DownloadJob>()
+// 记录“当前任务确实把成品写到了目标路径”。只有这些任务在移除/取消时才能删除目标文件，
+// 避免下载失败任务（例如同名文件已存在）在移除时误删其他任务或用户已有的成品。
+const ownedTargetFiles = new WeakSet<LX.Download.ListItem>()
 
 const createDownloadError = (code: string, message: string) => {
   const err = new Error(message) as Error & { code: string }
@@ -197,6 +200,7 @@ const getTaskUrl = async(task: LX.Download.ListItem, isRefresh: boolean) => {
         quality: task.metadata.quality,
         isRefresh,
         allowToggleSource: false,
+        forDownload: true,
       })
     } catch {}
   }
@@ -205,6 +209,7 @@ const getTaskUrl = async(task: LX.Download.ListItem, isRefresh: boolean) => {
     quality: task.metadata.quality,
     isRefresh,
     allowToggleSource: settingState.setting['download.isUseOtherSource'],
+    forDownload: true,
   })
 }
 
@@ -228,17 +233,42 @@ const updateFileInfoByUrl = (task: LX.Download.ListItem, url: string) => {
 }
 
 /**
+ * 同一保存目录内多个任务默认文件名相同（同名同歌手、不同 id/音质）时，给后启动的任务加序号，
+ * 避免后完成任务在 copyFile 阶段覆盖/删除先完成任务的成品。按当前任务记录同步比较，不需要额外锁。
+ */
+const ensureUniqueTargetName = (task: LX.Download.ListItem, savePath: string) => {
+  const dir = savePath.replace(/\/+$/, '')
+  const extSuffix = `.${task.metadata.ext}`
+  const original = task.metadata.fileName
+  const base = original.endsWith(extSuffix)
+    ? original.slice(0, -extSuffix.length)
+    : original.replace(/\.[^./\\]+$/, '')
+  const isTaken = (candidate: string) => downloadState.downloadList.some(item => {
+    return item !== task && item.metadata.filePath === `${dir}/${candidate}`
+  })
+  let name = original
+  let index = 2
+  while (isTaken(name)) name = `${base} (${index++})${extSuffix}`
+  if (name === original) return
+  task.metadata.fileName = name
+  task.metadata.filePath = `${dir}/${name}`
+  emitUpdateThrottle()
+}
+
+/**
  * 检查目标文件是否已存在，按设置决定跳过或覆盖
  * @returns 是否应继续下载
  */
-const checkExistFile = async(task: LX.Download.ListItem, savePath: string) => {
+const checkExistFile = async(task: LX.Download.ListItem, savePath: string, removeExisting: boolean = false) => {
   const existFile = await getFileByName(savePath, task.metadata.fileName)
   if (!existFile) return true
   if (settingState.setting['download.skipExistFile']) {
     setStatus(task, DOWNLOAD_STATUS.ERROR, global.i18n.t('download_status_error_check_path_exist'))
     return false
   }
-  await unlink(existFile.path)
+  // 覆盖模式也先保留旧文件：下载到临时文件成功后再删除旧成品，
+  // 这样下载失败时不会把用户原本可用的文件提前删掉。
+  if (removeExisting) await unlink(existFile.path)
   return true
 }
 
@@ -469,6 +499,7 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
     if (job.stopped) return
     const savePath = await buildSavePath(task, folder)
     task.metadata.filePath = `${savePath.replace(/\/+$/, '')}/${task.metadata.fileName}`
+    ensureUniqueTargetName(task, savePath)
     emitUpdateThrottle()
 
     if (!await checkExistFile(task, savePath)) return
@@ -505,7 +536,7 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
     if (job.stopped) return
 
     // 下载期间可能有其他同名任务已经完成，写文件前再检查一次
-    if (!await checkExistFile(task, savePath)) return
+    if (!await checkExistFile(task, savePath, true)) return
     if (job.stopped) return
 
     try {
@@ -514,6 +545,13 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
       await removeFileByName(savePath, task.metadata.fileName)
       throw err
     }
+    // 复制期间用户可能已暂停/移除任务：copyFile 已经落盘，必须清理刚写出的文件，
+    // 否则暂停会继续变成 completed，移除则会留下无任务记录的孤儿成品。
+    if (job.stopped) {
+      await removeFileByName(savePath, task.metadata.fileName)
+      return
+    }
+    ownedTargetFiles.add(task)
 
     if (settingState.setting['download.isDownloadLrc'] && lyricInfo?.lyric) {
       const lrcPath = task.metadata.filePath.replace(/\.[^./\\]+$/, '.lrc')
@@ -521,7 +559,13 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
         log.warn('save lrc file failed: ' + (err?.message ?? ''))
       })
     }
-    if (Platform.OS === 'web' && !lyricEmbedded && settingState.setting['download.isEmbedLyric'] && lyricInfo?.lyric) {
+    if (job.stopped) {
+      await removeFileByName(savePath, task.metadata.fileName)
+      await unlink(task.metadata.filePath.replace(/\.[^./\\]+$/, '.lrc')).catch(() => {})
+      ownedTargetFiles.delete(task)
+      return
+    }
+    if (!lyricEmbedded && settingState.setting['download.isEmbedLyric'] && lyricInfo?.lyric) {
       // 容器不支持嵌入歌词（如 raw ADTS AAC、wma）或嵌入失败时，writeMediaTags 只在临时文件旁
       // 写了 .lrc（会被 finally 清理）；这里把歌词写到成品文件旁，避免成品缺少歌词。
       // 支持嵌入的容器（mp3/flac/ogg/oga/opus/wav/m4a/m4b/m4r/ape）已嵌入标签，不再重复写侧车。
@@ -536,6 +580,12 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
           log.warn('save embedded lyric sidecar failed: ' + (err?.message ?? ''))
         })
       }
+    }
+    if (job.stopped) {
+      await removeFileByName(savePath, task.metadata.fileName)
+      await unlink(task.metadata.filePath.replace(/\.[^./\\]+$/, '.lrc')).catch(() => {})
+      ownedTargetFiles.delete(task)
+      return
     }
 
     setStatus(task, DOWNLOAD_STATUS.COMPLETED)
@@ -562,10 +612,10 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
   }
 }
 
-const startTask = (task: LX.Download.ListItem) => {
+const startTask = (task: LX.Download.ListItem): boolean => {
   const existingJob = runningTasks.get(task.id)
   if (existingJob) {
-    if (!existingJob.stopped) return
+    if (!existingJob.stopped) return false
     // A paused job can still be unwinding its async cleanup. Replace its map
     // entry so resuming the task is not blocked forever; the old job's finally
     // checks identity before deleting the new entry.
@@ -574,6 +624,7 @@ const startTask = (task: LX.Download.ListItem) => {
   task.speed = ''
   setStatus(task, DOWNLOAD_STATUS.RUN)
   void handleStartTask(task)
+  return true
 }
 
 /**
@@ -582,10 +633,13 @@ const startTask = (task: LX.Download.ListItem) => {
 const checkStartTask = () => {
   if (!downloadState.isInitedList) return
   const maxDownloadNum = Math.max(1, Math.min(6, settingState.setting['download.maxDownloadNum'] ?? 3))
+  // 已经尝试启动但被同 id 运行中任务挡住的条目，本轮不再反复命中，避免 while 死循环。
+  const attemptedIds = new Set<string>()
   while (runningTasks.size < maxDownloadNum) {
-    const task = downloadState.downloadList.find(item => item.status == DOWNLOAD_STATUS.WAITING)
+    const task = downloadState.downloadList.find(item => item.status == DOWNLOAD_STATUS.WAITING && !attemptedIds.has(item.id))
     if (!task) break
-    startTask(task)
+    attemptedIds.add(task.id)
+    if (!startTask(task)) continue
   }
 }
 
@@ -594,7 +648,14 @@ const checkStartTask = () => {
  */
 export const initDownloadList = async() => {
   if (downloadState.isInitedList) return
-  const list = await getDownloadList()
+  const rawList = await getDownloadList()
+  // 历史数据/并发创建可能留下同 id 重复任务，初始化时保留第一条，避免后续按 id 的 Map/列表错乱。
+  const seenIds = new Set<string>()
+  const list = rawList.filter(task => {
+    if (seenIds.has(task.id)) return false
+    seenIds.add(task.id)
+    return true
+  })
   for (const task of list) {
     if (task.status == DOWNLOAD_STATUS.RUN || task.status == DOWNLOAD_STATUS.WAITING) {
       task.status = DOWNLOAD_STATUS.PAUSE
@@ -638,7 +699,7 @@ export const createDownloadTasks = async(list: LX.Music.MusicInfoOnline[], quali
     return 0
   }
 
-  const tasks = filterTask(list.map(musicInfo => createDownloadInfo(musicInfo, quality, listId)))
+  let tasks = filterTask(list.map(musicInfo => createDownloadInfo(musicInfo, quality, listId)))
   if (!tasks.length) {
     toast(global.i18n.t('download_task_all_exists'), 'long')
     return 0
@@ -655,6 +716,12 @@ export const createDownloadTasks = async(list: LX.Music.MusicInfoOnline[], quali
     return 0
   }
 
+  // 选择目录是异步的；等待期间可能已有另一次下载写入相同任务，添加前重新过滤一次。
+  tasks = filterTask(tasks)
+  if (!tasks.length) {
+    toast(global.i18n.t('download_task_all_exists'), 'long')
+    return 0
+  }
   downloadActions.addTasks(tasks, settingState.setting['list.addMusicLocationType'])
   toast(global.i18n.t('download_task_added', { num: tasks.length }), 'long')
   checkStartTask()
@@ -665,12 +732,14 @@ export const createDownloadTasks = async(list: LX.Music.MusicInfoOnline[], quali
  * 开始/继续下载任务
  */
 export const startDownloadTasks = (list: LX.Download.ListItem[]) => {
+  const maxDownloadNum = Math.max(1, Math.min(6, settingState.setting['download.maxDownloadNum'] ?? 3))
   for (const task of list) {
     switch (task.status) {
       case DOWNLOAD_STATUS.PAUSE:
       case DOWNLOAD_STATUS.ERROR:
-        if (runningTasks.size < settingState.setting['download.maxDownloadNum']) startTask(task)
-        else setStatus(task, DOWNLOAD_STATUS.WAITING)
+        if (runningTasks.size < maxDownloadNum) {
+          if (!startTask(task)) setStatus(task, DOWNLOAD_STATUS.WAITING)
+        } else setStatus(task, DOWNLOAD_STATUS.WAITING)
         break
       default:
         break
@@ -723,10 +792,11 @@ export const removeDownloadTasks = (ids: string[]) => {
       runningTasks.delete(task.id)
     }
 
-    // 删除未下载完成的残留文件
-    if (!task.isComplate && task.downloaded > 1024 && task.metadata.filePath) {
+    // 只删除本任务确实写出的未完成文件；失败任务/同名冲突任务不得删除其他任务的成品。
+    if (!task.isComplate && ownedTargetFiles.has(task) && task.metadata.filePath) {
       const dir = getFileDir(task.metadata.filePath)
       void removeFileByName(dir, task.metadata.fileName)
+      ownedTargetFiles.delete(task)
     }
   }
   downloadActions.removeTasks(ids)

@@ -116,7 +116,9 @@ export default forwardRef<ListMenuType, ListMenuProps>(({
         onDuplicateMusic(selectInfo.listInfo)
         break
       case 'import':
-        onImport(selectInfo.listInfo, selectInfo.index)
+        // selectInfo.index 是 allList（default、love、userList...）中的下标；
+        // 导入新列表的位置是 userList 内下标，需要减去前面两个内置列表。
+        onImport(selectInfo.listInfo, Math.max(selectInfo.index - 2, 0))
         break
       case 'export':
         onExport(selectInfo.listInfo, selectInfo.index)

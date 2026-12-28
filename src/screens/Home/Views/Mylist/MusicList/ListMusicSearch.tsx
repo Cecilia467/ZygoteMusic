@@ -39,7 +39,8 @@ export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScroll
     if (keyword) {
       void getListMusics(id).then(list => {
         debounceSearchList(keyword, list, (list) => {
-          if (currentListIdRef.current != id) return
+          // 关键词已清空/变化时，旧的防抖结果不能再弹出（即使列表 id 未变）。
+          if (currentKeywordRef.current !== keyword || currentListIdRef.current != id) return
           searchTipListRef.current?.setList(list)
         })
       })

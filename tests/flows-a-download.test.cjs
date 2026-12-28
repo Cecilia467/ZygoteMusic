@@ -291,6 +291,7 @@ test('F-07: 失败重试刷新 URL 后扩展名/文件名变化，filePath 同�
   assert.equal(task.metadata.fileName, '歌名 - 歌手.flac')
   assert.equal(task.metadata.filePath, `${SAVE_PATH}/歌名 - 歌手.flac`)
   assert.equal(env.downloads.length, 2)
+  assert.ok(env.getMusicUrlCalls.every(call => call.forDownload === true), 'download tasks must request audio-only URLs')
   assert.equal(env.downloads[0].url, 'http://cdn.example/a')
   assert.match(env.downloads[0].path, /\.mp3$/)
   assert.equal(env.downloads[1].url, 'http://cdn.example/b.flac')

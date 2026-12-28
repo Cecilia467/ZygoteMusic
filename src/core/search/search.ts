@@ -31,6 +31,9 @@ const loadSearchHistory = async(): Promise<string[]> => {
 export const setSearchType: typeof searchActions['setSearchType'] = (type) => {
   searchActions.setSearchType(type)
 }
+export const setTempSource: typeof searchActions['setTempSource'] = (source) => {
+  searchActions.setTempSource(source)
+}
 export const setSearchText: typeof searchActions['setSearchText'] = (text) => {
   searchActions.setSearchText(text)
 }

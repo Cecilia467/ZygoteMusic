@@ -25,7 +25,7 @@ export const handlePlayLater = (listId: SelectInfo['listId'], musicInfo: SelectI
   }
 }
 
-export const handleRemove = (listId: SelectInfo['listId'], musicInfo: SelectInfo['musicInfo'], selectedList: SelectInfo['selectedList'], onCancelSelect: () => void) => {
+export const handleRemove = (listId: SelectInfo['listId'], musicInfo: SelectInfo['musicInfo'], selectedList: SelectInfo['selectedList'], onCancelSelect: () => void, extraIds: string[] = []) => {
   if (selectedList.length) {
     void confirmDialog({
       title: global.i18n.t('dialog_title_remove_songs'),
@@ -33,7 +33,9 @@ export const handleRemove = (listId: SelectInfo['listId'], musicInfo: SelectInfo
       confirmButtonText: global.i18n.t('list_remove_tip_button'),
     }).then(isRemove => {
       if (!isRemove) return
-      void removeListMusics(listId, selectedList.map(s => s.id))
+      // extraIds 用于“重复歌曲”弹窗：成对重复项被整体从弹窗移除时，需要同步从持久化列表删除。
+      const ids = [...new Set([...selectedList.map(s => s.id), ...extraIds])]
+      void removeListMusics(listId, ids)
       onCancelSelect()
     })
   } else {
@@ -113,7 +115,8 @@ export const searchListMusic = (list: LX.Music.MusicInfo[], text: string) => {
 }
 
 export const handleShowMusicSourceDetail = async(minfo: SelectInfo['musicInfo']) => {
-  const url = musicSdk[minfo.source as LX.OnlineSource]?.getMusicDetailPageUrl(toOldMusicInfo(minfo)) as string | undefined
+  const sdk = musicSdk[minfo.source as LX.OnlineSource]
+  const url = typeof sdk?.getMusicDetailPageUrl === 'function' ? sdk.getMusicDetailPageUrl(toOldMusicInfo(minfo)) as string | undefined : undefined
   if (!url) return
   void openUrl(url)
 }
@@ -146,15 +149,15 @@ export const handleDislikeMusic = async(musicInfo: SelectInfo['musicInfo']) => {
 }
 
 export const handleToggleSource = async(listId: string, musicInfo: LX.Music.MusicInfo, toggleMusicInfo: LX.Music.MusicInfoOnline) => {
-  const list = getListMusicSync(listId)
   const oldId = musicInfo.id
+  let list = getListMusicSync(listId)
   let oldIdx = list.findIndex(m => m.id == oldId)
   if (oldIdx < 0) {
-    void addListMusics(listId, [toggleMusicInfo], settingState.setting['list.addMusicLocationType'])
+    await addListMusics(listId, [toggleMusicInfo], settingState.setting['list.addMusicLocationType'])
     return true
   }
   const id = toggleMusicInfo.id
-  const index = list.findIndex(m => m.id == id)
+  let index = list.findIndex(m => m.id == id)
   const removeIds = [oldId]
   if (index > -1) {
     if (!await confirmDialog({
@@ -165,13 +168,26 @@ export const handleToggleSource = async(listId: string, musicInfo: LX.Music.Musi
     })) return false
     removeIds.push(id)
   }
-  void removeListMusics(listId, removeIds).then(async() => {
+  // 确认弹窗/异步操作期间列表可能被同步、导入或其他操作改动，重新按 id 定位，不能沿用旧下标。
+  list = getListMusicSync(listId)
+  oldIdx = list.findIndex(m => m.id == oldId)
+  if (oldIdx < 0) {
+    await addListMusics(listId, [toggleMusicInfo], settingState.setting['list.addMusicLocationType'])
+    return true
+  }
+  index = list.findIndex(m => m.id == id)
+  try {
+    await removeListMusics(listId, removeIds)
     await addListMusics(listId, [toggleMusicInfo], 'bottom')
-    if (index != -1 && index < oldIdx) oldIdx--
-    await updateListMusicPosition(listId, oldIdx, [id])
+    let targetPosition = oldIdx
+    if (index != -1 && index < oldIdx) targetPosition--
+    await updateListMusicPosition(listId, Math.max(0, targetPosition), [id])
     if (playerState.playMusicInfo.listId == listId && playerState.playMusicInfo.musicInfo?.id == oldId) {
       void playListById(listId, toggleMusicInfo.id)
     }
-  })
+  } catch (err) {
+    console.error('toggle source failed', err)
+    toast(global.i18n.t('toggle_source_failed'))
+  }
   return true
 }

@@ -22,7 +22,10 @@ export default {
     else info.total = result.limit * page
     info.limit = result.limit || info.limit
     info.page = page
-    info.maxPage = Math.max(1, Math.ceil(info.total / info.limit))
+    // core 的本地分页已按实际本地页数返回 maxPage；优先使用它，避免按 total/30 反推导致尾页不可达。
+    info.maxPage = result.maxPage && result.maxPage > 0
+      ? result.maxPage
+      : Math.max(1, Math.ceil(info.total / (info.limit || 1)))
     // 本次没有拉到任何新歌曲，说明音源已经没有更多数据，直接结束分页
     if (page > 1 && info.list.length == prevLength) info.maxPage = Math.min(info.maxPage, page)
 
@@ -39,4 +42,3 @@ export default {
     state.listDetailInfo.key = null
   },
 }
-

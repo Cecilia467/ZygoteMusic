@@ -89,8 +89,8 @@ export default forwardRef<TipListType, TipListProps>(({ onSearch }, ref) => {
       }
     },
     hide() {
+      visibleListRef.current = false
       requestAnimationFrame(() => {
-        visibleListRef.current = false
         searchTipListRef.current?.setList([])
       })
     },
@@ -117,7 +117,11 @@ export default forwardRef<TipListType, TipListProps>(({ onSearch }, ref) => {
       ? <SearchTipList
           ref={searchTipListRef}
           renderItem={renderItem}
-          onPressBg={() => searchTipListRef.current?.setList([])}
+          onPressBg={() => {
+            // 背景关闭后不能再被仍在途的提示请求重新弹出。
+            visibleListRef.current = false
+            searchTipListRef.current?.setList([])
+          }}
           keyExtractor={getkey}
           getItemLayout={getItemLayout}
         />

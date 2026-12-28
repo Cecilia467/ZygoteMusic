@@ -113,7 +113,7 @@ export const searchListMusic = (list: LX.Music.MusicInfo[], text: string) => {
 }
 
 export const handleShowMusicSourceDetail = async(minfo: SelectInfo['musicInfo']) => {
-  const url = musicSdk[minfo.source as LX.OnlineSource]?.getMusicDetailPageUrl(toOldMusicInfo(minfo))
+  const url = musicSdk[minfo.source as LX.OnlineSource]?.getMusicDetailPageUrl(toOldMusicInfo(minfo)) as string | undefined
   if (!url) return
   void openUrl(url)
 }

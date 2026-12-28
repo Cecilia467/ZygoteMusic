@@ -10,6 +10,11 @@ for (const api of apiSourceInfo) {
   supportQuality[api.id] = api.supportQualitys
 }
 
+// Bilibili is a built-in music source with a direct public API, not a selectable
+// user-API slot. Declaring its quality here lets shared quality helpers resolve
+// the single audio-only stream it exposes.
+supportQuality.bili = { bili: ['128k'] }
+
 const getAPI = source => apiList[`${settingState.setting['common.apiSource']}_api_${source}`]
 
 const apis = source => {

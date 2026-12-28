@@ -49,7 +49,7 @@ export const handleShare = (musicInfo: LX.Music.MusicInfoOnline) => {
 }
 
 export const handleShowMusicSourceDetail = (minfo: LX.Music.MusicInfoOnline) => {
-  const url = musicSdk[minfo.source as LX.OnlineSource]?.getMusicDetailPageUrl(toOldMusicInfo(minfo))
+  const url = musicSdk[minfo.source as LX.OnlineSource]?.getMusicDetailPageUrl(toOldMusicInfo(minfo)) as string | undefined
   if (!url) return
   void openUrl(url)
 }

@@ -72,6 +72,9 @@ export const getExt = (quality: LX.Quality): string => {
  */
 export const getFileExt = (url: string, quality: LX.Quality) => {
   const ext = extname(url.split(/[?#]/)[0]).toLowerCase()
+  // Bilibili DASH audio tracks are fragmented MP4 audio-only streams. Saving
+  // them as .m4a lets players and the metadata writer recognize the container.
+  if (ext == 'm4s') return 'm4a'
   return musicExtList.includes(ext) ? ext : getExt(quality)
 }
 

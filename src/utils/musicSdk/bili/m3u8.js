@@ -1,0 +1,103 @@
+/**
+ * Minimal HLS playlist parser used for Bilibili audio streams.
+ * It understands master playlists, media playlists, EXT-X-MEDIA audio renditions
+ * and EXT-X-MAP init segments; it intentionally does not attempt to decrypt.
+ */
+export const resolveUrl = (baseUrl, uri) => {
+  const value = String(uri ?? '').trim()
+  if (!value) return ''
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return value
+  if (value.startsWith('//')) {
+    const scheme = /^([a-z][a-z0-9+.-]*:)/i.exec(baseUrl)?.[1] ?? 'https:'
+    return scheme + value
+  }
+  const base = String(baseUrl ?? '')
+  const origin = /^([a-z][a-z0-9+.-]*:\/\/[^/]+)/i.exec(base)?.[1] ?? ''
+  if (value.startsWith('/')) return origin + value
+  const cleanBase = base.split(/[?#]/)[0]
+  const dir = cleanBase.slice(0, cleanBase.lastIndexOf('/') + 1)
+  return dir + value.replace(/^\.\//, '')
+}
+
+const parseAttributes = (text) => {
+  const attrs = {}
+  const re = /([A-Z0-9-]+)=("[^"]*"|[^,]*)/gi
+  let match
+  while ((match = re.exec(text))) {
+    const key = match[1].toUpperCase()
+    let value = match[2]
+    if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1)
+    attrs[key] = value
+  }
+  return attrs
+}
+
+export const parseM3u8 = (text, baseUrl = '') => {
+  const lines = String(text ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  const variants = []
+  const media = []
+  const segments = []
+  let map = ''
+  let pendingVariant = null
+  for (const line of lines) {
+    if (line.startsWith('#EXT-X-STREAM-INF:')) {
+      pendingVariant = parseAttributes(line.slice('#EXT-X-STREAM-INF:'.length))
+      continue
+    }
+    if (line.startsWith('#EXT-X-MEDIA:')) {
+      const attrs = parseAttributes(line.slice('#EXT-X-MEDIA:'.length))
+      media.push({
+        type: attrs.TYPE ?? '',
+        groupId: attrs['GROUP-ID'] ?? '',
+        name: attrs.NAME ?? '',
+        default: attrs.DEFAULT === 'YES',
+        url: attrs.URI ? resolveUrl(baseUrl, attrs.URI) : '',
+      })
+      continue
+    }
+    if (line.startsWith('#EXT-X-MAP:')) {
+      const attrs = parseAttributes(line.slice('#EXT-X-MAP:'.length))
+      if (attrs.URI) map = resolveUrl(baseUrl, attrs.URI)
+      continue
+    }
+    if (line.startsWith('#')) continue
+    if (pendingVariant) {
+      variants.push({
+        url: resolveUrl(baseUrl, line),
+        bandwidth: Number(pendingVariant.BANDWIDTH) || 0,
+        resolution: pendingVariant.RESOLUTION ?? '',
+        audioGroup: pendingVariant.AUDIO ?? '',
+        codecs: pendingVariant.CODECS ?? '',
+      })
+      pendingVariant = null
+    } else {
+      segments.push(resolveUrl(baseUrl, line))
+    }
+  }
+  const isMaster = variants.length > 0 || media.length > 0
+  return { isMaster, variants, media, segments, map }
+}
+
+/**
+ * Pick an audio-only rendition. Returns null when the playlist has no playable
+ * variant. `audioOnly` is false when only muxed video+audio variants exist.
+ */
+export const selectM3u8Audio = (playlist) => {
+  if (!playlist) return null
+  if (playlist.isMaster) {
+    const audioMedia = playlist.media.filter(item => item.type.toUpperCase() === 'AUDIO' && item.url)
+    if (audioMedia.length) {
+      const preferred = audioMedia.find(item => item.default) ?? audioMedia[0]
+      return { url: preferred.url, audioOnly: true, via: 'media' }
+    }
+    const audioOnlyVariants = playlist.variants.filter(item => !item.resolution)
+    if (audioOnlyVariants.length) {
+      const best = [...audioOnlyVariants].sort((a, b) => b.bandwidth - a.bandwidth)[0]
+      return { url: best.url, audioOnly: true, via: 'variant' }
+    }
+    const variants = [...playlist.variants].sort((a, b) => a.bandwidth - b.bandwidth)
+    if (variants.length) return { url: variants[0].url, audioOnly: false, via: 'muxed' }
+    return null
+  }
+  return { url: playlist.url ?? '', audioOnly: true, via: 'media' }
+}

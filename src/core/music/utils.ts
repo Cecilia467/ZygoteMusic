@@ -293,6 +293,9 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
     return { musicInfo, url, quality: type, isFromCache: false }
   }).catch(async(err: any) => {
     console.log(err)
+    // Bilibili videos are self-contained: switching to a different music source
+    // or a public song resolver would play an unrelated track.
+    if (musicInfo.source === 'bili') throw err
     // Custom source returned no URL (e.g. its upstream API is unreachable from
     // this network): resolve directly from the public provider endpoint so the
     // song still plays, instead of failing playback.
@@ -382,6 +385,7 @@ export const handleGetOnlinePicUrl = async({ musicInfo, isRefresh, onToggleSourc
     return { musicInfo, url, isFromCache: false }
   }).catch(async(err: any) => {
     console.log(err)
+    if (musicInfo.source === 'bili') throw err
     if (!allowToggleSource) throw err
     onToggleSource()
     // eslint-disable-next-line @typescript-eslint/promise-function-async
@@ -478,6 +482,7 @@ export const handleGetOnlineLyricInfo = async({ musicInfo, onToggleSource, isRef
     } : Promise.reject(new Error('failed'))
   }).catch(async(err: any) => {
     console.log(err)
+    if (musicInfo.source === 'bili') throw err
     if (!allowToggleSource) throw err
 
     onToggleSource()

@@ -3,12 +3,13 @@ import kg from './kg'
 import tx from './tx'
 import wy from './wy'
 import mg from './mg'
+import bili from './bili'
 import xm from './xm'
 import { supportQuality } from './api-source'
 import { versionChars } from './versionChars'
 
 
-const sources = {
+const sources = /** @type {any} */ ({
   sources: [
     {
       name: '酷我音乐',
@@ -30,14 +31,19 @@ const sources = {
       name: '咪咕音乐',
       id: 'mg',
     },
+    {
+      name: '哔哩哔哩',
+      id: 'bili',
+    },
   ],
   kw,
   kg,
   tx,
   wy,
   mg,
+  bili,
   xm,
-}
+})
 export default {
   ...sources,
   supportQuality,
@@ -57,7 +63,7 @@ export const searchMusic = async({ name, singer, source: s, limit = 25 }) => {
   const trimStr = str => typeof str == 'string' ? str.trim() : str
   const musicName = trimStr(name)
   const tasks = []
-  const excludeSource = ['xm']
+  const excludeSource = ['xm', 'bili']
   for (const source of sources.sources) {
     if (!sources[source.id].musicSearch || source.id == s || excludeSource.includes(source.id)) continue
     tasks.push(sources[source.id].musicSearch.search(`${musicName} ${singer || ''}`.trim(), 1, limit).catch(_ => null))

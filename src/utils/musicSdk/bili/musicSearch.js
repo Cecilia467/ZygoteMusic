@@ -1,0 +1,95 @@
+import { fetchJson } from './request'
+import { getView } from './musicInfo'
+import { stripHtml, normalizeImageUrl, parseDuration, formatDuration } from './util'
+
+const normalizeText = (value) => stripHtml(value).replace(/\s+/g, ' ').trim()
+
+const toMusicInfo = (item, view) => {
+  const bvid = String(item?.bvid ?? view?.bvid ?? '').trim()
+  if (!bvid) return null
+  const title = normalizeText(view?.title || item?.title)
+  const author = normalizeText(view?.owner?.name || item?.author)
+  const rawDesc = normalizeText(view?.desc || item?.description || item?.desc)
+  const desc = rawDesc === '-' ? '' : rawDesc
+  const cover = normalizeImageUrl(view?.pic || item?.pic)
+  const seconds = view?.duration ?? parseDuration(item?.duration)
+  const interval = formatDuration(seconds)
+  const types = [{ type: '128k', size: null }]
+  const _types = { '128k': { size: null } }
+  return {
+    name: title,
+    singer: author,
+    source: 'bili',
+    songmid: bvid,
+    bvid,
+    cid: view?.cid ? String(view.cid) : '',
+    aid: view?.aid ? String(view.aid) : '',
+    desc,
+    albumName: desc || '哔哩哔哩',
+    albumId: '',
+    interval,
+    img: cover,
+    lrc: null,
+    otherSource: null,
+    types,
+    _types,
+    typeUrl: {},
+  }
+}
+
+const enrichWithViews = async(items) => {
+  const list = items.slice()
+  let cursor = 0
+  const worker = async() => {
+    while (cursor < list.length) {
+      const index = cursor++
+      const item = list[index]
+      const bvid = String(item?.bvid ?? '').trim()
+      if (!bvid) continue
+      try {
+        const view = await getView(bvid)
+        list[index] = { ...item, view }
+      } catch {
+        // Keep search data when a detail request is rate-limited or the video is unavailable.
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(5, list.length) }, worker))
+  return list
+}
+
+export default {
+  limit: 30,
+  async search(str, page = 1, limit = 30, retryNum = 0) {
+    const keyword = String(str ?? '').trim()
+    if (!keyword) return { list: [], allPage: 0, limit, total: 0, source: 'bili' }
+    const size = Math.max(1, Math.min(50, Number(limit) || 30))
+    const url = `https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=${encodeURIComponent(keyword)}&page=${page}&page_size=${size}`
+    try {
+      const body = await fetchJson(url)
+      if (body?.code === -412 && retryNum < 3) {
+        await new Promise(resolve => setTimeout(resolve, 800))
+        return this.search(str, page, limit, retryNum + 1)
+      }
+      if (body?.code !== 0 || !body.data) throw new Error(body?.message || 'bilibili search failed')
+      const rawList = Array.isArray(body.data.result) ? body.data.result : []
+      const enriched = await enrichWithViews(rawList)
+      const list = enriched.map(item => toMusicInfo(item, item.view)).filter(Boolean)
+      const total = Number(body.data.numResults) || list.length
+      const allPage = Number(body.data.numPages) || Math.ceil(total / size) || 0
+      return {
+        list,
+        allPage,
+        limit: size,
+        total,
+        source: 'bili',
+      }
+    } catch (err) {
+      if (retryNum < 3) {
+        await new Promise(resolve => setTimeout(resolve, 800))
+        return this.search(str, page, limit, retryNum + 1)
+      }
+      throw err
+    }
+  },
+}

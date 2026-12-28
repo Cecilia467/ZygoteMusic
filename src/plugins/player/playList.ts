@@ -40,6 +40,8 @@ const getCurrentFullLyric = (targetId: string | null) => {
 
 const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'], duration?: LX.Player.Track['duration']): LX.Player.Track[] => {
   const mInfo = formatMusicInfo(musicInfo)
+  const source = 'progress' in musicInfo ? musicInfo.metadata.musicInfo.source : musicInfo.source
+  const isBili = source === 'bili'
   const track = [] as LX.Player.Track[]
   const isShowNotificationImage = settingState.setting['player.isShowNotificationImage']
   const album = mInfo.album || undefined
@@ -48,6 +50,7 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
   // The real track and its end placeholder must belong to the same load.
   const trackKey = `${mInfo.id}__//${Math.random()}__//`
   if (url) {
+    const isHls = typeof url == 'string' && /\.m3u8(?:[?#]|$)/i.test(url)
     track.push({
       id: `${trackKey}${url}`,
       url,
@@ -56,6 +59,13 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
       album,
       artwork,
       userAgent: defaultUserAgent,
+      headers: isBili
+        ? {
+            'User-Agent': defaultUserAgent,
+            Referer: 'https://www.bilibili.com/',
+          }
+        : undefined,
+      contentType: isBili ? (isHls ? 'application/x-mpegURL' : 'audio/mp4') : undefined,
       musicId: mInfo.id,
       lyric,
       duration,

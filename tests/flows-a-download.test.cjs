@@ -120,6 +120,8 @@ function createDownloadEnv(config = {}) {
     '@/utils/tools': { formatMusicName: (format, name, singer) => format.replace('歌手', singer).replace('歌名', name) },
   }, { lx, i18n })
 
+  assert.equal(downloadUtils.getFileExt('https://cdn.example/audio.m4s?deadline=1', '128k'), 'm4a', 'DASH audio m4s downloads use the m4a extension')
+
   const downloadActions = {
     emitUpdate() {},
     addTasks(tasks) { downloadState.downloadList.push(...tasks) },

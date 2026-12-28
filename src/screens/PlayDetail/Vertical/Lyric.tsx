@@ -11,6 +11,7 @@ import { scrollTo } from '@/utils/scroll'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
 import { Text } from '@/components/ui/text'
 import { useI18n } from '@/lang'
+import { usePlayMusicInfo } from '@/store/player/hook'
 
 type FlatListType = FlatListProps<Line>
 
@@ -84,6 +85,12 @@ export default () => {
   const listHeightRef = useRef(0)
   const anchorOffsetRef = useRef(-1)
   const isShowLyricProgressSetting = useSettingValue('playDetail.isShowLyricProgressSetting')
+  const playMusicInfo = usePlayMusicInfo()
+  const currentMusic = playMusicInfo?.musicInfo
+  const biliMusic = currentMusic
+    ? ('progress' in currentMusic ? currentMusic.metadata.musicInfo : currentMusic)
+    : null
+  const biliDesc = biliMusic?.source === 'bili' ? (biliMusic.meta.desc ?? '') : ''
 
   const handleScrollToActive = (index = lineRef.current.line) => {
     if (index < 0) return
@@ -327,7 +334,8 @@ export default () => {
           )
         : (
           <View className="flex-1 items-center justify-center px-6">
-            <Text className="text-center text-muted-foreground">{t('lyric_empty')}</Text>
+            <Text className="text-center text-muted-foreground">{biliMusic?.source === 'bili' ? t('bili_no_subtitle') : t('lyric_empty')}</Text>
+            {biliDesc ? <Text className="mt-4 text-center text-xs leading-5 text-muted-foreground" numberOfLines={8}>{biliDesc}</Text> : null}
           </View>
           )}
       { isShowLyricProgressSetting ? <PlayLine ref={playLineRef} onPlayLine={handlePlayLine} anchorOffset={listHeight > 0 ? getAnchorOffset(listHeight) : undefined} /> : null }

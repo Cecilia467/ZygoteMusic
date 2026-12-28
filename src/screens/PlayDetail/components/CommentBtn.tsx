@@ -1,6 +1,6 @@
 import PlayerIconButton from './PlayerIconButton'
 import { useI18n } from '@/lang'
-import { usePlayerMusicInfo } from '@/store/player/hook'
+import { usePlayMusicInfo, usePlayerMusicInfo } from '@/store/player/hook'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
 
@@ -8,6 +8,12 @@ import commonState from '@/store/common/state'
 export default () => {
   const t = useI18n()
   const { name, singer } = usePlayerMusicInfo()
+  const playMusicInfo = usePlayMusicInfo()
+  const current = playMusicInfo?.musicInfo
+  const source = current
+    ? ('progress' in current ? current.metadata.musicInfo.source : current.source)
+    : ''
+  if (source === 'bili') return null
   const handleShowCommentScreen = () => {
     navigations.pushCommentScreen(commonState.componentIds.playDetail!)
   }

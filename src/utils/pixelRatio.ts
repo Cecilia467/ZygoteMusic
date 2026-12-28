@@ -17,10 +17,22 @@ const maxLayoutScale = 3.1
 // Only the IME may legitimately reduce the usable window height for typography.
 // Split-screen / freeform windows must keep their own height.
 let keyboardVisible = false
+let keyboardHeight = 0
+// Last window height observed while the IME was hidden. This is the safest
+// baseline for split-screen / freeform windows, where the display height is
+// much taller than the app window.
+let lastWindowHeight = 0
 try {
   const keyboard = Keyboard as typeof Keyboard | undefined
-  keyboard?.addListener?.('keyboardDidShow', () => { keyboardVisible = true })
-  keyboard?.addListener?.('keyboardDidHide', () => { keyboardVisible = false })
+  keyboard?.addListener?.('keyboardDidShow', (event) => {
+    keyboardVisible = true
+    const height = event?.endCoordinates?.height
+    keyboardHeight = Number.isFinite(height) && height > 0 ? height : 0
+  })
+  keyboard?.addListener?.('keyboardDidHide', () => {
+    keyboardVisible = false
+    keyboardHeight = 0
+  })
 } catch {}
 
 interface Metrics {
@@ -41,15 +53,34 @@ const getWindowSize = () => {
 // 避免缓存启动时的值导致页面字号在配置变化后意外缩小。
 const getMetrics = (): Metrics => {
   const size = getWindowSize()
+  if (keyboardVisible && typeof Keyboard.isVisible === 'function' && !Keyboard.isVisible()) {
+    keyboardVisible = false
+    keyboardHeight = 0
+  }
+  if (!keyboardVisible) lastWindowHeight = size.height
   let screenW = size.width
   // Keyboard opening shrinks the Android window height. Typography and layout
   // scale must follow the physical display, not the keyboard-resized window,
   // otherwise every TextInput/Text shrinks and the page reflows on focus.
   let screenH = size.height
   if (keyboardVisible) {
-    const display = Dimensions.get('screen')
-    const displayHeight = display && Number.isFinite(display.height) ? display.height : 0
-    screenH = Math.max(size.height, displayHeight)
+    if (keyboardHeight > 0) {
+      // Only the IME shrank the window; add back its height so fullscreen and
+      // split-screen windows both keep their own pre-keyboard height.
+      screenH = size.height + keyboardHeight
+    } else if (lastWindowHeight > size.height) {
+      screenH = lastWindowHeight
+    } else {
+      const display = Dimensions.get('screen')
+      const displayHeight = display && Number.isFinite(display.height) ? display.height : 0
+      const displayWidth = display && Number.isFinite(display.width) ? display.width : 0
+      // No IME height and no previous height: only a full-width window may
+      // fall back to the display height. A split-screen window must not scale
+      // up to the whole display.
+      if (displayWidth === 0 || size.width >= displayWidth * 0.98) {
+        screenH = Math.max(size.height, displayHeight)
+      }
+    }
   }
   if (screenW > screenH) {
     const temp = screenW

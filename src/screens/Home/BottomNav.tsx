@@ -67,12 +67,30 @@ export default function BottomNav({ activeId }: { activeId: NAV_ID_Type }) {
                 style={{
                   width: showIndicator ? 64 : theme['s-nav-icon'],
                   height: showIndicator ? 32 : theme['s-nav-icon'],
-                  borderRadius: showIndicator ? theme['r-nav-indicator'] : 0,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: selected ? theme['c-nav-selected-bg'] : 'transparent',
                 }}
               >
+                {/*
+                 * Mount the indicator only for the active tab. Reusing a
+                 * transparent view and swapping its backgroundColor loses the
+                 * large pill borderRadius on Android after a tab switch, so a
+                 * newly selected tab rendered with square corners.
+                 */}
+                {selected && showIndicator ? (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      borderRadius: theme['r-nav-indicator'],
+                      backgroundColor: theme['c-nav-selected-bg'],
+                    }}
+                  />
+                ) : null}
                 <Icon name={TAB_ICONS[id] ?? 'home'} rawSize={theme['s-nav-icon']} color={iconColor} />
               </View>
               {showLabels ? (

@@ -22,10 +22,11 @@ function loadPixelRatio({ width = 360, height = 800, density = 3, fontScale = 1.
     density,
     fontScale,
     fallback: { width: 360, height: 800 },
+    screen: { width: 360, height: 800 },
   }
   const keyboardListeners = {}
   const reactNative = {
-    Dimensions: { get: () => state.fallback },
+    Dimensions: { get: type => type === 'screen' ? state.screen : state.fallback },
     Keyboard: {
       addListener(event, listener) {
         keyboardListeners[event] = listener
@@ -53,7 +54,7 @@ function loadPixelRatio({ width = 360, height = 800, density = 3, fontScale = 1.
     state,
     context,
     keyboard: {
-      show: () => keyboardListeners.keyboardDidShow?.(),
+      show: event => keyboardListeners.keyboardDidShow?.(event),
       hide: () => keyboardListeners.keyboardDidHide?.(),
     },
   }
@@ -195,6 +196,29 @@ test('split-screen and small windows keep their own metrics instead of the full 
   // A split-screen window may later grow; metrics follow the real window.
   state.height = 800
   assert.equal(api.getTextSize(14), 14)
+})
+
+test('opening the keyboard in a split-screen window restores only the IME height, not the full display', () => {
+  const { api, state, keyboard } = loadPixelRatio({ width: 360, height: 400 })
+  state.screen = { width: 360, height: 800 }
+  const textSize = api.getTextSize(14)
+  const width = api.scaleSizeW(100)
+  const height = api.scaleSizeH(44)
+
+  // Android adjustResize reports the split window minus the IME.
+  keyboard.show({ endCoordinates: { height: 200 } })
+  state.height = 200
+  assert.equal(api.getTextSize(14), textSize, 'split-screen typography must stay stable when the IME opens')
+  assert.equal(api.scaleSizeW(100), width)
+  assert.equal(api.scaleSizeH(44), height)
+
+  // Older/odd events without endCoordinates still restore the pre-IME window.
+  keyboard.hide()
+  state.height = 400
+  assert.equal(api.getTextSize(14), textSize)
+  keyboard.show()
+  state.height = 200
+  assert.equal(api.getTextSize(14), textSize)
 })
 
 test('Text and Input opt out of native font scaling while explicit sizes still honor the app factor', () => {

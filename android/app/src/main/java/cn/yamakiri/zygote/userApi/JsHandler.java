@@ -4,6 +4,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
 import android.util.Log;
+import org.json.JSONObject;
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.WritableMap;
 
@@ -11,17 +12,19 @@ import java.util.Objects;
 
 public class JsHandler extends Handler {
   private final UtilsEvent utilsEvent;
+  private final String scriptId;
 
-  JsHandler(Looper looper, UtilsEvent utilsEvent) {
+  JsHandler(Looper looper, UtilsEvent utilsEvent, String scriptId) {
     super(looper);
     this.utilsEvent = utilsEvent;
+    this.scriptId = scriptId == null ? "" : scriptId;
   }
 
   private void sendInitFailedEvent(String errorMessage) {
     WritableMap params = Arguments.createMap();
     params.putString("action", "init");
     params.putString("errorMessage", errorMessage);
-    params.putString("data", "{ \"info\": null, \"status\": false, \"errorMessage\": \"Create JavaScript Env Failed\" }");
+    params.putString("data", "{ \"id\": " + JSONObject.quote(scriptId) + ", \"info\": null, \"status\": false, \"errorMessage\": \"Create JavaScript Env Failed\" }");
     this.utilsEvent.sendEvent(utilsEvent.API_ACTION, params);
     sendLogEvent(new Object[]{"error", errorMessage});
   }

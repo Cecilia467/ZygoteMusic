@@ -34,6 +34,10 @@ public class CryptoModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void generateRsaKey(Promise promise) {
     KeyPair kp = RSA.getKeyPair();
+    if (kp == null) {
+      promise.reject("RSA_ERROR", "generate key pair failed");
+      return;
+    }
     String publicKeyBytesBase64 = new String(Base64.encode(kp.getPublic().getEncoded(), Base64.DEFAULT));
 
     KeyFactory keyFac;
@@ -60,7 +64,11 @@ public class CryptoModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void rsaEncrypt(String text, String key, String padding, Promise promise) {
-    promise.resolve(RSA.encryptRSAToString(text, key, padding));
+    try {
+      promise.resolve(RSA.encryptRSAToString(text, key, padding));
+    } catch (Exception e) {
+      promise.reject("RSA_ERROR", e.getMessage(), e);
+    }
     //    TaskRunner taskRunner = new TaskRunner();
     //    try {
     //      taskRunner.executeAsync(new GzipModule.UnGzip(source, target, force), (String errMessage) -> {
@@ -75,7 +83,11 @@ public class CryptoModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void rsaDecrypt(String text, String key, String padding, Promise promise) {
-    promise.resolve(RSA.decryptRSAToString(text, key, padding));
+    try {
+      promise.resolve(RSA.decryptRSAToString(text, key, padding));
+    } catch (Exception e) {
+      promise.reject("RSA_ERROR", e.getMessage(), e);
+    }
     //    TaskRunner taskRunner = new TaskRunner();
     //    try {
     //      taskRunner.executeAsync(new GzipModule.UnGzip(source, target, force), (String errMessage) -> {
@@ -100,7 +112,11 @@ public class CryptoModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void aesEncrypt(String text, String key, String iv, String mode, Promise promise) {
-    promise.resolve(AES.encrypt(text, key, iv, mode));
+    try {
+      promise.resolve(AES.encrypt(text, key, iv, mode));
+    } catch (Exception e) {
+      promise.reject("AES_ERROR", e.getMessage(), e);
+    }
     //    TaskRunner taskRunner = new TaskRunner();
     //    try {
     //      taskRunner.executeAsync(new GzipModule.UnGzip(source, target, force), (String errMessage) -> {
@@ -115,7 +131,11 @@ public class CryptoModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void aesDecrypt(String text, String key, String iv, String mode, Promise promise) {
-    promise.resolve(AES.decrypt(text, key, iv, mode));
+    try {
+      promise.resolve(AES.decrypt(text, key, iv, mode));
+    } catch (Exception e) {
+      promise.reject("AES_ERROR", e.getMessage(), e);
+    }
     //    TaskRunner taskRunner = new TaskRunner();
     //    try {
     //      taskRunner.executeAsync(new GzipModule.UnGzip(source, target, force), (String errMessage) -> {
@@ -160,4 +180,3 @@ public class CryptoModule extends ReactContextBaseJavaModule {
   }
 
 }
-

@@ -83,6 +83,7 @@ public class RSA {
       encryptedBase64 = new String(Base64.encode(encryptedBytes, Base64.NO_WRAP));
     } catch (Exception e) {
       e.printStackTrace();
+      throw new RuntimeException("RSA encrypt failed", e);
     }
 
     return encryptedBase64;
@@ -106,6 +107,7 @@ public class RSA {
       decryptedString = new String(decryptedBytes);
     } catch (Exception e) {
       e.printStackTrace();
+      throw new RuntimeException("RSA decrypt failed", e);
     }
 
     return decryptedString;

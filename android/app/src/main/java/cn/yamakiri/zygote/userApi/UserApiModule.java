@@ -53,16 +53,27 @@ public class UserApiModule extends ReactContextBaseJavaModule {
     if (this.javaScriptThread != null) destroy();
     Bundle info = Arguments.toBundle(data);
     this.javaScriptThread = new JavaScriptThread(this.reactContext, info);
-    this.javaScriptThread.prepareHandler(new JsHandler(this.reactContext.getMainLooper(), this.utilsEvent));
-    this.javaScriptThread.getHandler().sendEmptyMessage(HandlerWhat.INIT);
-    this.javaScriptThread.setUncaughtExceptionHandler((thread, ex) -> {
-      Handler jsHandler = javaScriptThread.getHandler();
-      Message message = jsHandler.obtainMessage();
-      message.what = HandlerWhat.LOG;
-      message.obj = new Object[]{"error", "Uncaught exception in JavaScriptThread: " + ex.getMessage()};
-      jsHandler.sendMessage(message);
-      Log.e("JavaScriptThread", "Uncaught exception in JavaScriptThread: " + ex.getMessage());
+    final JavaScriptThread currentThread = this.javaScriptThread;
+    String scriptId = info != null ? info.getString("id", "") : "";
+    currentThread.prepareHandler(new JsHandler(this.reactContext.getMainLooper(), this.utilsEvent, scriptId));
+    // Install the handler before INIT can run, and capture the local thread
+    // instead of the mutable module field (destroy() nulls the field).
+    currentThread.setUncaughtExceptionHandler((thread, ex) -> {
+      String message = ex.getMessage() == null ? ex.toString() : ex.getMessage();
+      Handler jsHandler = currentThread.getHandler();
+      if (jsHandler != null) {
+        Message msg = jsHandler.obtainMessage();
+        msg.what = HandlerWhat.LOG;
+        msg.obj = new Object[]{"error", "Uncaught exception in JavaScriptThread: " + message};
+        jsHandler.sendMessage(msg);
+      }
+      Handler mainHandler = currentThread.getMainHandler();
+      if (mainHandler != null && !currentThread.isInitResultSent() && !currentThread.isStopped()) {
+        mainHandler.sendMessage(mainHandler.obtainMessage(HandlerWhat.INIT_FAILED, message));
+      }
+      Log.e("JavaScriptThread", "Uncaught exception in JavaScriptThread: " + message);
     });
+    currentThread.getHandler().sendEmptyMessage(HandlerWhat.INIT);
     Log.d("UserApi", "Module Thread id: " + Thread.currentThread().getId());
   }
 
@@ -84,5 +95,11 @@ public class UserApiModule extends ReactContextBaseJavaModule {
     javaScriptThread.getHandler().sendEmptyMessage(HandlerWhat.DESTROY);
     javaScriptThread.stopThread();
     this.javaScriptThread = null;
+  }
+
+  @Override
+  public void invalidate() {
+    destroy();
+    super.invalidate();
   }
 }

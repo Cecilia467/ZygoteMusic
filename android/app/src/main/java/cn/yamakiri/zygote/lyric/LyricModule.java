@@ -44,6 +44,17 @@ public class LyricModule extends ReactContextBaseJavaModule {
     return "LyricModule";
   }
 
+  @Override
+  public void invalidate() {
+    try {
+      if (lyric != null) lyric.release();
+    } catch (Exception e) {
+      Log.e("Lyric", "invalidate failed", e);
+    }
+    lyric = null;
+    super.invalidate();
+  }
+
 //  @Override
 //  public Map<String, Object> getConstants() {
 //    return constants;
@@ -199,6 +210,12 @@ public class LyricModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void setLyricTextPosition(String positionX, String positionY, Promise promise) {
     if (lyric != null) lyric.setLyricTextPosition(positionX, positionY);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setPosition(float x, float y, Promise promise) {
+    if (lyric != null) lyric.setPosition(x, y);
     promise.resolve(null);
   }
 

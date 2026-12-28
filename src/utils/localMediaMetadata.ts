@@ -35,8 +35,15 @@ export const writeMediaTags = async(filePath: string, patch: MediaTagsPatch): Pr
   if (patch.lyric !== undefined) await mod.writeLyric(filePath, patch.lyric)
 }
 
-let cleared = false
 const picCachePath = temporaryDirectoryPath + '/local-media-metadata'
+const hashPath = (value: string) => {
+  let hash = 2166136261
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0).toString(16)
+}
 
 export const scanAudioFiles = async(dirPath: string) => {
   const audioExts = new Set(['mp3', 'flac', 'wav', 'ogg', 'opus', 'm4a', 'aac', 'ape', 'wma'])
@@ -72,14 +79,22 @@ const clearPicCache = async() => {
     await unlink(picCachePath)
   } catch {
     // ENOENT / read-only cache path must not break embedded artwork reads.
-  } finally {
-    cleared = true
   }
 }
 
+let clearPicCachePromise: Promise<void> | null = null
+const ensurePicCacheCleared = async() => {
+  // 只清理一次旧版扁平缓存，并让并发首读共享同一个清理 Promise，避免后一个
+  // unlink 删掉前一个 readPic 刚写出的封面目录。
+  if (!clearPicCachePromise) clearPicCachePromise = clearPicCache()
+  return clearPicCachePromise
+}
+
 export const readPic = async(dirPath: string): Promise<string> => {
-  if (!cleared) await clearPicCache()
-  return _readPic(dirPath, picCachePath)
+  await ensurePicCacheCleared()
+  // 原生 readPic 以音频 basename 命名输出文件；共享同一目录会让不同文件夹的
+  // 同名歌曲互相覆盖，因此按源文件路径分目录。
+  return _readPic(dirPath, `${picCachePath}/${hashPath(dirPath)}`)
 }
 
 // export interface MusicMetadata {

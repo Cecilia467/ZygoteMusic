@@ -13,13 +13,16 @@ import com.facebook.react.bridge.ReactApplicationContext;
 import com.whl.quickjs.android.QuickJSLoader;
 import com.whl.quickjs.wrapper.QuickJSContext;
 import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.UUID;
 
 public class QuickJS {
   private final Handler eventHandler;
+  private static final SecureRandom SECURE_RANDOM = new SecureRandom();
   private String key;
   private final ReactApplicationContext reactContext;
   private boolean isInited = false;
@@ -42,10 +45,17 @@ public class QuickJS {
   private String getPreloadScript() {
     try {
       InputStream inputStream = this.reactContext.getAssets().open("script/user-api-preload.js");
-      byte[] buffer = new byte[inputStream.available()];
-      inputStream.read(buffer);
-      inputStream.close();
-      return new String(buffer, StandardCharsets.UTF_8);
+      try {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int read;
+        while ((read = inputStream.read(buffer)) != -1) {
+          output.write(buffer, 0, read);
+        }
+        return new String(output.toByteArray(), StandardCharsets.UTF_8);
+      } finally {
+        inputStream.close();
+      }
     } catch (Exception e) {
       return null;
     }
@@ -123,10 +133,23 @@ public class QuickJS {
       }
     });
     jsContext.getGlobalObject().setProperty("__lx_native_call__set_timeout", args -> {
+      int delay = args[1] instanceof Number ? ((Number) args[1]).intValue() : 0;
       this.timeoutHandler.postDelayed(() -> {
         callJS("__set_timeout__", args[0]);
-      }, (int) args[1]);
+      }, delay);
       return null;
+    });
+    jsContext.getGlobalObject().setProperty("__lx_native_call__utils_random_bytes", args -> {
+      try {
+        int size = ((Number) args[0]).intValue();
+        if (size <= 0 || size > 1048576) throw new IllegalArgumentException("invalid random size");
+        byte[] bytes = new byte[size];
+        SECURE_RANDOM.nextBytes(bytes);
+        return new String(Base64.encode(bytes, Base64.NO_WRAP), StandardCharsets.UTF_8);
+      } catch (Exception e) {
+        Log.e("UserApi [utils]", "utils_random_bytes error: " + e.getMessage());
+        return "";
+      }
     });
   }
 
@@ -159,13 +182,21 @@ public class QuickJS {
   public String loadScript(Bundle scriptInfo) {
     Log.d("UserApi", "UserApi Thread id: " + Thread.currentThread().getId());
     String script = scriptInfo.getString("script", "");
-    if (createJSEnv(scriptInfo.getString("id", ""),
-      scriptInfo.getString("name", "Unknown"),
-      scriptInfo.getString("description", ""),
-      scriptInfo.getString("version", ""),
-      scriptInfo.getString("author", ""),
-      scriptInfo.getString("homepage", ""),
-      script)) {
+    boolean created;
+    try {
+      created = createJSEnv(scriptInfo.getString("id", ""),
+        scriptInfo.getString("name", "Unknown"),
+        scriptInfo.getString("description", ""),
+        scriptInfo.getString("version", ""),
+        scriptInfo.getString("author", ""),
+        scriptInfo.getString("homepage", ""),
+        script);
+    } catch (Exception e) {
+      Log.e("UserApi", "create JS env error: " + e.getMessage(), e);
+      inited = true;
+      return e.getMessage() == null ? e.toString() : e.getMessage();
+    }
+    if (created) {
       try {
         this.jsContext.evaluate(script);
         return "";
@@ -214,7 +245,7 @@ public class QuickJS {
   }
 
   public void destroy () {
-    this.jsContext.destroy();
+    if (this.jsContext != null) this.jsContext.destroy();
     this.jsContext = null;
   }
 }

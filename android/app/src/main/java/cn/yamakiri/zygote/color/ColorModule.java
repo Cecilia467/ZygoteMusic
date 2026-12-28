@@ -74,8 +74,24 @@ public class ColorModule extends ReactContextBaseJavaModule {
     options.inSampleSize = 4;
     options.inPreferredConfig = Bitmap.Config.RGB_565;
     if (url.startsWith("file://")) {
-      String path = Uri.parse(url).getPath();
-      return path == null ? null : BitmapFactory.decodeFile(path, options);
+      // Do not use Uri.getPath() here: JS builds "file://" + raw path without
+      // encoding, so a literal '#'/'?' in the filename would be parsed as a
+      // fragment/query and truncated. Strip the scheme ourselves, then decode
+      // percent escapes for callers that do provide an encoded URI.
+      String rest = url.substring("file://".length());
+      if (rest.startsWith("localhost/")) {
+        rest = rest.substring("localhost".length());
+      } else if (!rest.startsWith("/")) {
+        int slash = rest.indexOf('/');
+        if (slash >= 0) rest = rest.substring(slash);
+      }
+      String path;
+      try {
+        path = Uri.decode(rest);
+      } catch (Exception e) {
+        path = rest;
+      }
+      return BitmapFactory.decodeFile(path, options);
     }
     if (url.startsWith("/")) {
       return BitmapFactory.decodeFile(url, options);

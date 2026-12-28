@@ -81,10 +81,15 @@ export const onScriptAction = (handler: (event: ActionsEvent) => void): () => vo
     const event = payload as { action: string, data: any }
     if (event.data) event.data = JSON.parse(event.data as string)
     if (event.action == 'init') {
+      const eventScriptId = (event.data.id ?? event.data.info?.id) as string | undefined
+      if (eventScriptId && eventScriptId !== loadScriptInfo?.id) return
       if (event.data.info) event.data.info = { ...loadScriptInfo, ...event.data.info }
       else event.data.info = { ...loadScriptInfo }
     } else if (event.action == 'showUpdateAlert') {
       if (!loadScriptInfo?.allowShowUpdateAlert) return
+      // 旧脚本线程在切换音源后仍可能发出事件；用 id 丢弃不属于当前脚本的更新提示。
+      const eventScriptId = (event.data as { id?: string }).id
+      if (eventScriptId && eventScriptId !== loadScriptInfo?.id) return
     }
     handler(event as ActionsEvent)
   })

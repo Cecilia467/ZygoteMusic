@@ -33,8 +33,8 @@ public class AES {
       encryptedBase64 = encodeBase64(cipher.doFinal(data));
     } catch (Exception e) {
       e.printStackTrace();
+      throw new RuntimeException("AES encrypt failed", e);
     }
-
     return encryptedBase64;
   }
 
@@ -47,8 +47,8 @@ public class AES {
       encryptedBase64 = encodeBase64(cipher.doFinal(data));
     } catch (Exception e) {
       e.printStackTrace();
+      throw new RuntimeException("AES encrypt failed", e);
     }
-
     return encryptedBase64;
   }
 
@@ -71,8 +71,8 @@ public class AES {
       decryptedString = new String(cipher.doFinal(data), StandardCharsets.UTF_8);
     } catch (Exception e) {
       e.printStackTrace();
+      throw new RuntimeException("AES decrypt failed", e);
     }
-
     return decryptedString;
   }
 
@@ -85,8 +85,8 @@ public class AES {
       decryptedString = new String(cipher.doFinal(data), StandardCharsets.UTF_8);
     } catch (Exception e) {
       e.printStackTrace();
+      throw new RuntimeException("AES decrypt failed", e);
     }
-
     return decryptedString;
   }
 

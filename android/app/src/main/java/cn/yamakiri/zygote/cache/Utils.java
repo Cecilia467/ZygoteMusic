@@ -21,7 +21,6 @@ public class Utils {
       if (file.isFile()) {
         dirSize += file.length();
       } else if (file.isDirectory()) {
-        dirSize += file.length();
         dirSize += getDirSize(file); // 递归调用继续统计
       }
     }
@@ -60,10 +59,12 @@ public class Utils {
     if (files == null) return deletedFiles;
     try {
       for (File child : files) {
+        // 递归删除子项会刷新目录 mtime；用删除前的 mtime 判断是否可删。
+        long lastModified = child.lastModified();
         if (child.isDirectory()) {
           deletedFiles += clearCacheFolder(child, curTime);
         }
-        if (child.lastModified() < curTime) {
+        if (lastModified < curTime) {
           if (child.delete()) {
             deletedFiles++;
           }

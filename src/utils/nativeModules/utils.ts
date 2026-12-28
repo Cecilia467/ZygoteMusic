@@ -1,4 +1,4 @@
-import { AppState, NativeEventEmitter, NativeModules, Platform, StatusBar } from 'react-native'
+import { AppState, Dimensions, NativeEventEmitter, NativeModules, Platform, StatusBar } from 'react-native'
 
 const { UtilsModule } = NativeModules
 
@@ -153,6 +153,7 @@ export const subscribeSystemBarInsets = (listener: () => void) => {
       insetRevision++
       publishSystemBarInsets(value)
     })
+    UtilsModule.setSystemBarInsetsEventActive?.(true)
     const appStateSubscription = AppState.addEventListener('change', state => {
       if (state == 'active') refreshSystemBarInsets()
     })
@@ -161,6 +162,7 @@ export const subscribeSystemBarInsets = (listener: () => void) => {
       insetRevision++
       insetSubscription.remove()
       appStateSubscription.remove()
+      UtilsModule.setSystemBarInsetsEventActive?.(false)
     }
   }
   return () => {
@@ -186,15 +188,16 @@ export const getWindowSize = async(): Promise<{ width: number, height: number }>
 }
 
 export const onWindowSizeChange = (handler: (size: { width: number, height: number }) => void): () => void => {
-  UtilsModule.listenWindowSizeChanged()
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-  const eventEmitter = new NativeEventEmitter(UtilsModule)
-  const eventListener = eventEmitter.addListener('screen-size-changed', event => {
-    handler(event as { width: number, height: number })
+  // No native screen-size event exists; derive from RN Dimensions and keep the
+  // same physical-pixel contract as native getWindowSize().
+  const sub = Dimensions.addEventListener('change', ({ window }: { window: { width: number, height: number, scale: number } }) => {
+    handler({
+      width: Math.round(window.width * window.scale),
+      height: Math.round(window.height * window.scale),
+    })
   })
-
   return () => {
-    eventListener.remove()
+    sub.remove()
   }
 }
 

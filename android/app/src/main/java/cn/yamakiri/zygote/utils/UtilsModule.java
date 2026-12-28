@@ -48,6 +48,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
 
   private MainActivity observingActivity;
   private int listenerCount;
+  private BroadcastReceiver screenOnOffReceiver;
   private volatile boolean insetEventActive;
   private volatile boolean invalidated;
   @Nullable private double[] lastInsetsSnapshot;
@@ -84,6 +85,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   public void invalidate() {
     invalidated = true;
     reactContext.removeLifecycleEventListener(insetLifecycleListener);
+    unregisterScreenBroadcastReceiver();
     UiThreadUtil.runOnUiThread(() -> bindInsetsObserver(null));
     super.invalidate();
   }
@@ -158,27 +160,33 @@ public class UtilsModule extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void addListener(String eventName) {
-    reactContext.runOnUiQueueThread(() -> {
-      if (invalidated) return;
-      listenerCount++;
-      if (UtilsEvent.SYSTEM_BAR_INSETS_CHANGED.equals(eventName)) {
-        insetEventActive = true;
-        updateInsetsObserver();
-      }
-    });
+    // Kept for NativeEventEmitter compatibility. Inset activation is explicit
+    // via setSystemBarInsetsEventActive so removing one event cannot leave the
+    // other event's global count holding the inset observer alive.
   }
 
   @ReactMethod
   public void removeListeners(Integer count) {
+    // See addListener: no global counter is used to gate the inset observer.
+  }
+
+  @ReactMethod
+  public void setSystemBarInsetsEventActive(boolean active) {
     reactContext.runOnUiQueueThread(() -> {
-      if (invalidated || count == null || count <= 0) return;
-      // RN supplies a count across all events, so only detach at zero.
-      listenerCount = Math.max(0, listenerCount - count);
-      if (listenerCount == 0) {
-        insetEventActive = false;
-        updateInsetsObserver();
-      }
+      if (invalidated) return;
+      insetEventActive = active;
+      updateInsetsObserver();
     });
+  }
+
+  private void unregisterScreenBroadcastReceiver() {
+    if (screenOnOffReceiver == null) return;
+    try {
+      reactContext.unregisterReceiver(screenOnOffReceiver);
+    } catch (Exception e) {
+      Log.w("Utils", "Failed to unregister screen receiver: " + String.valueOf(e.getMessage()));
+    }
+    screenOnOffReceiver = null;
   }
 
   private void registerScreenBroadcastReceiver() {
@@ -187,7 +195,7 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     theFilter.addAction(Intent.ACTION_SCREEN_ON);
     theFilter.addAction(Intent.ACTION_SCREEN_OFF);
 
-    BroadcastReceiver screenOnOffReceiver = new BroadcastReceiver() {
+    screenOnOffReceiver = new BroadcastReceiver() {
       @Override
       public void onReceive(Context context, Intent intent) {
         String strAction = intent.getAction();
@@ -399,7 +407,18 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     shareIntent.setType("text/plain");
     shareIntent.putExtra(Intent.EXTRA_TEXT,text);
     shareIntent.putExtra(Intent.EXTRA_SUBJECT, title);
-    Objects.requireNonNull(reactContext.getCurrentActivity()).startActivity(Intent.createChooser(shareIntent, shareTitle));
+    try {
+      Activity activity = reactContext.getCurrentActivity();
+      Intent chooser = Intent.createChooser(shareIntent, shareTitle);
+      if (activity != null) {
+        activity.startActivity(chooser);
+      } else {
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        reactContext.startActivity(chooser);
+      }
+    } catch (Exception e) {
+      Log.e("Utils", "shareText failed: " + String.valueOf(e.getMessage()), e);
+    }
   }
 
   // https://stackoverflow.com/questions/73463341/in-per-app-language-how-to-get-app-locale-in-api-33-if-system-locale-is-diffe
@@ -514,4 +533,3 @@ public class UtilsModule extends ReactContextBaseJavaModule {
     }).start();
   }
 }
-

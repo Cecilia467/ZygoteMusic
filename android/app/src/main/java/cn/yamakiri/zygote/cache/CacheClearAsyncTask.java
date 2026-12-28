@@ -8,6 +8,7 @@ import com.facebook.react.bridge.Promise;
 public class CacheClearAsyncTask extends AsyncTask<Integer,Integer,String> {
   public CacheModule cacheModule = null;
   public Promise promise;
+  private Throwable error;
   public CacheClearAsyncTask(CacheModule clearCacheModule, Promise promise) {
     super();
     this.cacheModule = clearCacheModule;
@@ -22,12 +23,20 @@ public class CacheClearAsyncTask extends AsyncTask<Integer,Integer,String> {
   @Override
   protected void onPostExecute(String s) {
     super.onPostExecute(s);
-    promise.resolve(null);
+    if (error != null) {
+      promise.reject("CACHE_CLEAR_ERROR", error.getMessage(), error);
+    } else {
+      promise.resolve(null);
+    }
   }
 
   @Override
   protected String doInBackground(Integer... params) {
-    cacheModule.clearCache();
+    try {
+      cacheModule.clearCache();
+    } catch (Throwable e) {
+      error = e;
+    }
     return null;
   }
 }

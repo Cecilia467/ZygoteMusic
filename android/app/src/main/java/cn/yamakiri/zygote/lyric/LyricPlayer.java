@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 public class LyricPlayer {
   final String timeFieldExp = "^(?:\\[[\\d:.]+])+";
-  final String timeExp = "\\d{1,3}(:\\d{1,3}){0,2}(?:\\.\\d{1,3})";
+  final String timeExp = "\\d{1,3}(:\\d{1,3}){0,2}(?:\\.\\d{1,3})?";
   final String msTimeRxp = "\\[\\d{1,3}(:\\d{1,3}){0,2}\\.\\d{3}]";
 //  HashMap tagRegMap;
   Pattern timeFieldPattern;
@@ -24,7 +24,7 @@ public class LyricPlayer {
   ArrayList<String> extendedLyrics = new ArrayList<>();
   List<HashMap> lines = new ArrayList<>();
   HashMap tags = new HashMap();
-  boolean isPlay = false;
+  volatile boolean isPlay = false;
   float playbackRate = 1;
   int curLineNum = 0;
   int maxLine = 0;
@@ -33,8 +33,8 @@ public class LyricPlayer {
   int startPlayTime = 0;
   // int delay = 0;
   Object tid = null;
-  boolean tempPause = false;
-  boolean tempPaused = false;
+  volatile boolean tempPause = false;
+  volatile boolean tempPaused = false;
 
   LyricPlayer() {
 //    tagRegMap = new HashMap<String, String>();
@@ -122,14 +122,14 @@ public class LyricPlayer {
   final String t_rxp_3 = "\\.0+(\\d+)";
   private String formatTimeLabel(String label) {
     return label.replaceAll(t_rxp_1, "$1")
-      .replaceAll(t_rxp_2, ":$1")
-      .replaceAll(t_rxp_3, ".$1");
+      .replaceAll(t_rxp_2, ":$1");
   }
 
   private void parseExtendedLyric(HashMap linesMap, String extendedLyric) {
     String[] extendedLyricLines = extendedLyric.split("\r\n|\n|\r");
     for (String translationLine : extendedLyricLines) {
       String line = translationLine.trim();
+      if (line.startsWith("\uFEFF")) line = line.substring(1);
       Matcher timeFieldResult = timeFieldPattern.matcher(line);
       if (timeFieldResult.find()) {
         String timeField = timeFieldResult.group();
@@ -138,8 +138,7 @@ public class LyricPlayer {
           Matcher timeMatchResult = timePattern.matcher(timeField);
           while (timeMatchResult.find()) {
             String timeStr = timeMatchResult.group();
-            timeStr = formatTimeLabel(timeStr);
-            HashMap targetLine = (HashMap) linesMap.get(timeStr);
+            HashMap targetLine = (HashMap) linesMap.get(String.valueOf(parseTimeValue(timeStr)));
             if (targetLine != null) ((ArrayList<String>) targetLine.get("extendedLyrics")).add(text);
           }
         }
@@ -151,11 +150,60 @@ public class LyricPlayer {
     if (str.length() >= length) {
       return str;
     }
-    return str + String.valueOf(padChar).repeat(length - str.length());
+    StringBuilder builder = new StringBuilder(str);
+    while (builder.length() < length) builder.append(padChar);
+    return builder.toString();
+  }
+
+  /**
+   * Parse one LRC timestamp to milliseconds. Fractional digits are normalized by
+   * their own length (".5" = 500ms, ".34" = 340ms, ".345" = 345ms) instead of a
+   * file-wide 3-digit flag, so mixed precision and translation timestamps match.
+   */
+  private int parseTimeValue(String rawTime) {
+    String timeStr = formatTimeLabel(rawTime);
+    String[] timeArr = timeStr.split(":");
+    String hours;
+    String minutes;
+    String seconds;
+    String milliseconds = "0";
+    switch (timeArr.length) {
+      case 3:
+        hours = timeArr[0];
+        minutes = timeArr[1];
+        seconds = timeArr[2];
+        break;
+      case 2:
+        hours = "0";
+        minutes = timeArr[0];
+        seconds = timeArr[1];
+        break;
+      case 1:
+        hours = "0";
+        minutes = "0";
+        seconds = timeArr[0];
+        break;
+      default:
+        return 0;
+    }
+    if (seconds.contains(".")) {
+      timeArr = seconds.split("\\.");
+      seconds = timeArr[0];
+      if (timeArr.length > 1) {
+        String msStr = timeArr[1];
+        if (msStr.length() == 1) msStr += "00";
+        else if (msStr.length() == 2) msStr += "0";
+        else if (msStr.length() > 3) msStr = msStr.substring(0, 3);
+        milliseconds = msStr;
+      }
+    }
+    return Integer.parseInt(hours) * 60 * 60 * 1000
+      + Integer.parseInt(minutes) * 60 * 1000
+      + Integer.parseInt(seconds) * 1000
+      + Integer.parseInt(milliseconds);
   }
 
   private void initLines() {
-    boolean isMsTime = msTimePattern.matcher(this.lyric).find();
     String[] linesStr = lyric.split("\r\n|\n|\r");
     lines = new ArrayList<>();
 
@@ -164,67 +212,32 @@ public class LyricPlayer {
 
     for (String lineStr : linesStr) {
       String line = lineStr.trim();
+      if (line.startsWith("\uFEFF")) line = line.substring(1);
       Matcher timeFieldResult = timeFieldPattern.matcher(line);
       if (timeFieldResult.find()) {
         String timeField = timeFieldResult.group();
         String text = line.replaceAll(timeFieldExp, "").trim();
-        if (text.length() > 0) {
-          Matcher timeMatchResult = timePattern.matcher(timeField);
-          while (timeMatchResult.find()) {
-            String timeStr = formatTimeLabel(timeMatchResult.group());
-            if (linesMap.containsKey(timeStr)) {
-              ((ArrayList<String>) ((HashMap) linesMap.get(timeStr)).get("extendedLyrics")).add(text);
-              continue;
-            }
-            String[] timeArr = timeStr.split(":");
-            String hours;
-            String minutes;
-            String seconds;
-            String milliseconds = "0";
-            switch (timeArr.length) {
-              case 3:
-                hours = timeArr[0];
-                minutes = timeArr[1];
-                seconds = timeArr[2];
-                break;
-              case 2:
-                hours = "0";
-                minutes = timeArr[0];
-                seconds = timeArr[1];
-                break;
-              case 1:
-                hours = "0";
-                minutes = "0";
-                seconds = timeArr[0];
-                break;
-              default:
-                continue;
-            }
-            if (seconds.contains(".")) {
-              timeArr = seconds.split("\\.");
-              seconds = timeArr[0];
-              if (timeArr.length > 1) {
-                String msStr = timeArr[1];
-                if (!isMsTime) msStr = padEnd(msStr, 3, '0');
-                milliseconds = msStr;
-              }
-            }
-            HashMap<String, Object> lineInfo = new HashMap<>();
-            int time = Integer.parseInt(hours) * 60 * 60 * 1000
-              + Integer.parseInt(minutes) * 60 * 1000
-              + Integer.parseInt(seconds) * 1000
-              + Integer.parseInt(milliseconds);
-            lineInfo.put("time", time);
-            lineInfo.put("text", text);
-            lineInfo.put("extendedLyrics", new ArrayList<String>(extendedLyrics.size()));
-            timeMap.put(timeStr, time);
-            linesMap.put(timeStr, lineInfo);
+        Matcher timeMatchResult = timePattern.matcher(timeField);
+        while (timeMatchResult.find()) {
+          String timeKey = String.valueOf(parseTimeValue(timeMatchResult.group()));
+          if (linesMap.containsKey(timeKey)) {
+            ((ArrayList<String>) ((HashMap) linesMap.get(timeKey)).get("extendedLyrics")).add(text);
+            continue;
           }
+          HashMap<String, Object> lineInfo = new HashMap<>();
+          int time = Integer.parseInt(timeKey);
+          lineInfo.put("time", time);
+          lineInfo.put("text", text);
+          lineInfo.put("extendedLyrics", new ArrayList<String>(extendedLyrics.size()));
+          timeMap.put(timeKey, time);
+          linesMap.put(timeKey, lineInfo);
         }
       }
     }
 
     for (String extendedLyric : extendedLyrics) {
+      if (extendedLyric == null) continue;
+      if (extendedLyric.startsWith("\uFEFF")) extendedLyric = extendedLyric.substring(1);
       parseExtendedLyric(linesMap, extendedLyric);
     }
 
@@ -247,6 +260,7 @@ public class LyricPlayer {
 
   private void  init() {
     if (lyric == null) lyric = "";
+    if (lyric.startsWith("\uFEFF")) lyric = lyric.substring(1);
     if (extendedLyrics == null) extendedLyrics = new ArrayList<>();
     initTag();
     initLines();

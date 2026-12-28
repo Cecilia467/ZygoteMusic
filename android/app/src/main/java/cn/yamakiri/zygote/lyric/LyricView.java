@@ -1,6 +1,5 @@
 package cn.yamakiri.zygote.lyric;
 
-import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
@@ -9,6 +8,7 @@ import android.hardware.SensorManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Display;
@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 
 import cn.yamakiri.zygote.R;
 
-public class LyricView extends Activity implements View.OnTouchListener {
+public class LyricView implements View.OnTouchListener {
   LyricSwitchView textView = null;
   WindowManager windowManager = null;
   WindowManager.LayoutParams layoutParams = null;
@@ -78,7 +78,21 @@ public class LyricView extends Activity implements View.OnTouchListener {
   LyricView(ReactApplicationContext reactContext, LyricEvent lyricEvent) {
     this.reactContext = reactContext;
     this.lyricEvent = lyricEvent;
-    fixViewPositionHandler = new Handler();
+    Looper looper = Looper.myLooper();
+    fixViewPositionHandler = new Handler(looper != null ? looper : Looper.getMainLooper());
+  }
+
+  /**
+   * The overlay window is created on the React native-modules thread. All view
+   * mutations must happen on that same thread; posting to the main thread would
+   * trigger CalledFromWrongThreadException once the window is attached.
+   */
+  public void runOnLyricThread(Runnable action) {
+    if (Looper.myLooper() == fixViewPositionHandler.getLooper()) {
+      action.run();
+    } else {
+      fixViewPositionHandler.post(action);
+    }
   }
 
   private void listenOrientationEvent() {
@@ -86,6 +100,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
       orientationEventListener = new OrientationEventListener(reactContext, SensorManager.SENSOR_DELAY_NORMAL) {
         @Override
         public void onOrientationChanged(int orientation) {
+          if (windowManager == null) return;
           Display display = windowManager.getDefaultDisplay();
           int rotation = display.getRotation();
           if(rotation != mLastRotation){
@@ -139,7 +154,8 @@ public class LyricView extends Activity implements View.OnTouchListener {
 
   private void setLayoutParamsHeight() {
     if (textView == null) return;
-    int height = textView.getPaint().getFontMetricsInt(null) * maxLineNum;
+    int lineCount = isSingleLine ? 1 : Math.max(1, maxLineNum);
+    int height = textView.getPaint().getFontMetricsInt(null) * lineCount;
     if (height > maxHeight - 100) height = maxHeight - 100;
     layoutParams.height = height;
     textView.setHeight(height);
@@ -162,6 +178,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
   }
 
   private void updateViewPosition() {
+    if (windowManager == null || layoutParams == null || textView == null) return;
     if (!updateWH()) return;
 
     int width = (int)(maxWidth * widthPercentage);
@@ -478,7 +495,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
         tranY = 0;
         float percentageX = (float)layoutParams.x / (float) maxWidth * 100f;
         float percentageY = (float)layoutParams.y / (float) maxHeight * 100f;
-        if (percentageX != prevViewPercentageX || percentageY != prevViewPercentageY) {
+        if (percentageX / 100f != prevViewPercentageX || percentageY / 100f != prevViewPercentageY) {
           prevViewPercentageX = percentageX / 100f;
           prevViewPercentageY = percentageY / 100f;
           sendPositionEvent(percentageX, percentageY);
@@ -568,6 +585,7 @@ public class LyricView extends Activity implements View.OnTouchListener {
     if (textView == null) return;
     windowManager.removeView(textView);
     createTextView();
+    setLayoutParamsHeight();
     textView.setWidth(layoutParams.width);
     textView.setHeight(layoutParams.height);
     windowManager.addView(textView, layoutParams);
@@ -592,8 +610,17 @@ public class LyricView extends Activity implements View.OnTouchListener {
     windowManager.updateViewLayout(textView, layoutParams);
   }
 
+  public void setPosition(float xPercent, float yPercent) {
+    prevViewPercentageX = xPercent / 100f;
+    prevViewPercentageY = yPercent / 100f;
+    if (windowManager == null || textView == null || layoutParams == null) return;
+    fixViewPosition();
+    windowManager.updateViewLayout(textView, layoutParams);
+  }
+
   public void destroyView() {
     if (textView == null || windowManager == null) return;
+    fixViewPositionHandler.removeCallbacks(fixViewPositionRunnable);
     windowManager.removeView(textView);
     textView = null;
     removeOrientationEvent();

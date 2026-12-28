@@ -22,15 +22,16 @@ public class Lyric extends LyricPlayer {
   LyricEvent lyricEvent = null;
   ReactApplicationContext reactAppContext;
 
-  boolean isRunPlayer = false;
+  volatile boolean isRunPlayer = false;
   // String lastText = "Zygote ^-^";
-  int lastLine = 0;
+  volatile int lastLine = 0;
   List lines = new ArrayList();
   boolean isShowTranslation;
   boolean isShowRoma;
-  boolean isShowLyricView = false;
-  boolean isSendLyricTextEvent = false;
-  boolean isScreenOff = false;
+  volatile boolean isShowLyricView = false;
+  volatile boolean isSendLyricTextEvent = false;
+  volatile boolean isScreenOff = false;
+  private BroadcastReceiver screenOnOffReceiver;
   String lyricText = "";
   String translationText = "";
   String romaLyricText = "";
@@ -50,7 +51,7 @@ public class Lyric extends LyricPlayer {
     theFilter.addAction(Intent.ACTION_SCREEN_ON);
     theFilter.addAction(Intent.ACTION_SCREEN_OFF);
 
-    BroadcastReceiver screenOnOffReceiver = new BroadcastReceiver() {
+    screenOnOffReceiver = new BroadcastReceiver() {
       @Override
       public void onReceive(Context context, Intent intent) {
         String strAction = intent.getAction();
@@ -69,6 +70,21 @@ public class Lyric extends LyricPlayer {
     };
 
     reactAppContext.registerReceiver(screenOnOffReceiver, theFilter);
+  }
+
+  private void unregisterScreenBroadcastReceiver() {
+    if (screenOnOffReceiver == null) return;
+    try {
+      reactAppContext.unregisterReceiver(screenOnOffReceiver);
+    } catch (Exception e) {
+      Log.w("Lyric", "Failed to unregister screen receiver: " + String.valueOf(e.getMessage()));
+    }
+    screenOnOffReceiver = null;
+  }
+
+  public void release() {
+    unregisterScreenBroadcastReceiver();
+    hideDesktopLyric();
   }
 
   // private void checkA2DPConnection(Context context) {
@@ -115,8 +131,10 @@ public class Lyric extends LyricPlayer {
   private void handleScreenOn() {
     isScreenOff = false;
     if (isDisableAutoPause()) return;
-    if (lyricView == null) lyricView = new LyricView(reactAppContext, lyricEvent);
-    lyricView.runOnUiThread(() -> {
+    final LyricView view = lyricView;
+    if (view == null) return;
+    // 悬浮窗由 native-modules 线程创建，所有 view 更新必须回到同一线程。
+    view.runOnLyricThread(() -> {
       handleGetCurrentLyric(lastLine);
       setTempPause(false);
     });
@@ -176,7 +194,8 @@ public class Lyric extends LyricPlayer {
     } catch (Exception e) {
       // 显示失败必须回滚状态并清理半初始化的悬浮窗，否则后续请求会命中 isShowLyricView 永远挂起
       isShowLyricView = false;
-      isRunPlayer = false;
+      // 蓝牙歌词事件仍可能处于开启状态，此时 isRunPlayer 必须保持 true。
+      if (!isSendLyricTextEvent) isRunPlayer = false;
       if (lyricView != null) {
         try {
           lyricView.destroy();
@@ -240,9 +259,12 @@ public class Lyric extends LyricPlayer {
   }
 
   public void pauseLyric() {
+    boolean wasPlaying = isPlay;
     pause();
     if (!isRunPlayer) return;
-    handleGetCurrentLyric(-1);
+    // 暂停后保留当前行；seek 的 play()+pause() 也依赖这里显示所点行。
+    if (wasPlaying) handleGetCurrentLyric(curLineNum);
+    else handleGetCurrentLyric(lastLine);
   }
 
   public void lockLyric() {
@@ -277,12 +299,16 @@ public class Lyric extends LyricPlayer {
 
   public void toggleTranslation(boolean isShowTranslation) {
     this.isShowTranslation = isShowTranslation;
+    int restoreLine = lastLine;
     refreshLyric();
+    if (isRunPlayer && !isPlay) handleGetCurrentLyric(restoreLine);
   }
 
   public void toggleRoma(boolean isShowRoma) {
     this.isShowRoma = isShowRoma;
+    int restoreLine = lastLine;
     refreshLyric();
+    if (isRunPlayer && !isPlay) handleGetCurrentLyric(restoreLine);
   }
 
   public void setPlayedColor(String unplayColor, String playedColor, String shadowColor) {
@@ -303,5 +329,10 @@ public class Lyric extends LyricPlayer {
   public void setLyricTextPosition(String positionX, String positionY) {
     if (lyricView == null) return;
     lyricView.setLyricTextPosition(positionX, positionY);
+  }
+
+  public void setPosition(float xPercent, float yPercent) {
+    if (lyricView == null) return;
+    lyricView.setPosition(xPercent, yPercent);
   }
 }

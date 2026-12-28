@@ -15,6 +15,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     '__lx_native_call__utils_str2md5',
     '__lx_native_call__utils_aes_encrypt',
     '__lx_native_call__utils_rsa_encrypt',
+    '__lx_native_call__utils_random_bytes',
   ]
   const nativeFuncs = {}
   for (const name of nativeFuncNames) {
@@ -97,11 +98,40 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
         result += String.fromCharCode(byte)
         i++
       } else if (byte >= 192 && byte < 224) {
-        result += String.fromCharCode(((byte & 31) << 6) | (bytes[i + 1] & 63))
+        const b1 = bytes[i + 1]
+        if (b1 == null) {
+          result += '\uFFFD'
+          i++
+          continue
+        }
+        result += String.fromCharCode(((byte & 31) << 6) | (b1 & 63))
         i += 2
-      } else {
-        result += String.fromCharCode(((byte & 15) << 12) | ((bytes[i + 1] & 63) << 6) | (bytes[i + 2] & 63))
+      } else if (byte >= 224 && byte < 240) {
+        const b1 = bytes[i + 1]
+        const b2 = bytes[i + 2]
+        if (b1 == null || b2 == null) {
+          result += '\uFFFD'
+          i++
+          continue
+        }
+        result += String.fromCharCode(((byte & 15) << 12) | ((b1 & 63) << 6) | (b2 & 63))
         i += 3
+      } else if (byte >= 240 && byte < 248) {
+        const b1 = bytes[i + 1]
+        const b2 = bytes[i + 2]
+        const b3 = bytes[i + 3]
+        if (b1 == null || b2 == null || b3 == null) {
+          result += '\uFFFD'
+          i++
+          continue
+        }
+        let codePoint = ((byte & 7) << 18) | ((b1 & 63) << 12) | ((b2 & 63) << 6) | (b3 & 63)
+        codePoint -= 0x10000
+        result += String.fromCharCode(0xD800 + (codePoint >> 10), 0xDC00 + (codePoint & 1023))
+        i += 4
+      } else {
+        result += '\uFFFD'
+        i++
       }
     }
     return result
@@ -110,19 +140,48 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
   function stringToBytes(inputString) {
     const bytes = []
     for (let i = 0; i < inputString.length; i++) {
-      const charCode = inputString.charCodeAt(i)
+      let charCode = inputString.charCodeAt(i)
+      if (charCode >= 0xD800 && charCode <= 0xDBFF && i + 1 < inputString.length) {
+        const next = inputString.charCodeAt(i + 1)
+        if (next >= 0xDC00 && next <= 0xDFFF) {
+          charCode = 0x10000 + ((charCode - 0xD800) << 10) + (next - 0xDC00)
+          i++
+        }
+      }
       if (charCode < 128) {
         bytes.push(charCode)
       } else if (charCode < 2048) {
         bytes.push((charCode >> 6) | 192)
         bytes.push((charCode & 63) | 128)
-      } else {
+      } else if (charCode < 65536) {
         bytes.push((charCode >> 12) | 224)
+        bytes.push(((charCode >> 6) & 63) | 128)
+        bytes.push((charCode & 63) | 128)
+      } else {
+        bytes.push((charCode >> 18) | 240)
+        bytes.push(((charCode >> 12) & 63) | 128)
         bytes.push(((charCode >> 6) & 63) | 128)
         bytes.push((charCode & 63) | 128)
       }
     }
     return bytes
+  }
+  const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+  // 直接对原始字节做 base64，避免经过 JS 字符串的 UTF-8 往返损坏二进制。
+  function bytesToBase64(bytes) {
+    let result = ''
+    for (let i = 0; i < bytes.length; i += 3) {
+      const b0 = bytes[i] & 255
+      const has1 = i + 1 < bytes.length
+      const has2 = i + 2 < bytes.length
+      const b1 = has1 ? bytes[i + 1] & 255 : 0
+      const b2 = has2 ? bytes[i + 2] & 255 : 0
+      result += BASE64_ALPHABET[b0 >> 2]
+      result += BASE64_ALPHABET[((b0 & 3) << 4) | (b1 >> 4)]
+      result += has1 ? BASE64_ALPHABET[((b1 & 15) << 2) | (b2 >> 6)] : '='
+      result += has2 ? BASE64_ALPHABET[b2 & 63] : '='
+    }
+    return result
   }
 
   const NATIVE_EVENTS_NAMES = {
@@ -210,8 +269,23 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     requestQueue.delete(requestKey)
     targetRequest.requestInfo.aborted = true
     // if (targetRequest.timeout) clearTimeout(targetRequest.timeout)
-    if (error == null) targetRequest.callback(null, response)
+    if (error == null) targetRequest.callback(null, reviveResponse(response))
     else targetRequest.callback(new Error(error), null)
+  }
+  // binary 响应经 JSON 跨桥后会变成 Buffer.toJSON() 的 {type:'Buffer',data:[...]}
+  // 或 Uint8Array 的数字键对象；这里还原为 Uint8Array 供脚本按字节使用。
+  const reviveResponse = (response) => {
+    if (!response || typeof response !== 'object' || !response.body || typeof response.body !== 'object') return response
+    const body = response.body
+    if (body.type === 'Buffer' && Array.isArray(body.data)) {
+      response.body = new Uint8Array(body.data)
+    } else if (!Array.isArray(body) && !ArrayBuffer.isView(body)) {
+      const keys = Object.keys(body)
+      if (keys.length && keys.every(key => /^\d+$/.test(key))) {
+        response.body = new Uint8Array(keys.map(key => body[key]))
+      }
+    }
+    return response
   }
 
   const handleRequest = ({ requestKey, data }) => {
@@ -313,6 +387,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     //   return
     // }
     const sourceInfo = {
+      id,
       sources: {},
     }
     try {
@@ -337,9 +412,9 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
   const handleShowUpdateAlert = (data, resolve, reject) => {
     if (!data || typeof data != 'object') return reject(new Error('parameter format error.'))
     if (!data.log || typeof data.log != 'string') return reject(new Error('log is required.'))
-    if (data.updateUrl && !/^https?:\/\/[^\s$.?#].[^\s]*$/.test(data.updateUrl) && data.updateUrl.length > 1024) delete data.updateUrl
+    if (data.updateUrl && (typeof data.updateUrl != 'string' || !/^https?:\/\/[^\s$.?#].[^\s]*$/.test(data.updateUrl) || data.updateUrl.length > 1024)) delete data.updateUrl
     if (data.log.length > 1024) data.log = data.log.substring(0, 1024) + '...'
-    nativeCall(NATIVE_EVENTS_NAMES.showUpdateAlert, { log: data.log, updateUrl: data.updateUrl, name })
+    nativeCall(NATIVE_EVENTS_NAMES.showUpdateAlert, { log: data.log, updateUrl: data.updateUrl, name, id })
     resolve()
   }
 
@@ -354,9 +429,17 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
         // console.log('aesEncrypt', buffer, mode, key, iv)
         switch (mode) {
           case 'aes-128-cbc':
-            return utils.buffer.from(nativeFuncs.utils_aes_encrypt(dataToB64(buffer), dataToB64(key), dataToB64(iv), AES_MODE.CBC_128_PKCS7Padding), 'base64')
+          {
+            const out = nativeFuncs.utils_aes_encrypt(dataToB64(buffer), dataToB64(key), dataToB64(iv), AES_MODE.CBC_128_PKCS7Padding)
+            if (!out) throw new Error('AES encrypt failed')
+            return utils.buffer.from(out, 'base64')
+          }
           case 'aes-128-ecb':
-            return utils.buffer.from(nativeFuncs.utils_aes_encrypt(dataToB64(buffer), dataToB64(key), '', AES_MODE.ECB_128_NoPadding), 'base64')
+          {
+            const out = nativeFuncs.utils_aes_encrypt(dataToB64(buffer), dataToB64(key), '', AES_MODE.ECB_128_NoPadding)
+            if (!out) throw new Error('AES encrypt failed')
+            return utils.buffer.from(out, 'base64')
+          }
           default:
             throw new Error('Binary encoding is not supported for input strings')
         }
@@ -366,14 +449,15 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
         if (typeof key !== 'string') throw new Error('Invalid RSA key')
         key = key.replace(KEY_PREFIX.publicKeyStart, '')
           .replace(KEY_PREFIX.publicKeyEnd, '')
-        return utils.buffer.from(nativeFuncs.utils_rsa_encrypt(dataToB64(buffer), key, RSA_PADDING.NoPadding), 'base64')
+        const out = nativeFuncs.utils_rsa_encrypt(dataToB64(buffer), key, RSA_PADDING.NoPadding)
+        if (!out) throw new Error('RSA encrypt failed')
+        return utils.buffer.from(out, 'base64')
       },
       randomBytes(size) {
-        const byteArray = new Uint8Array(size)
-        for (let i = 0; i < size; i++) {
-          byteArray[i] = Math.floor(Math.random() * 256) // 随机生成一个字节的值（0-255）
-        }
-        return byteArray
+        if (typeof size != 'number' || !Number.isInteger(size) || size <= 0 || size > 1048576) throw new Error('Invalid randomBytes size')
+        const out = nativeFuncs.utils_random_bytes(size)
+        if (!out) throw new Error('randomBytes failed')
+        return utils.buffer.from(out, 'base64')
       },
       md5(str) {
         if (typeof str !== 'string') throw new Error('param required a string')
@@ -398,6 +482,10 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
           }
         } else if (Array.isArray(input)) {
           return new Uint8Array(input)
+        } else if (ArrayBuffer.isView(input)) {
+          return new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+        } else if (input instanceof ArrayBuffer) {
+          return new Uint8Array(input)
         } else {
           throw new Error('Unsupported input type: ' + input + ' encoding: ' + encoding)
         }
@@ -407,12 +495,11 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
         if (Array.isArray(buf) || ArrayBuffer.isView(buf)) {
           switch (format) {
             case 'binary':
-              // return new TextDecoder('latin1').decode(new Uint8Array(buf))
-              return buf
+              return Array.from(buf, byte => String.fromCharCode(byte & 255)).join('')
             case 'hex':
               return new Uint8Array(buf).reduce((str, byte) => str + byte.toString(16).padStart(2, '0'), '')
             case 'base64':
-              return nativeFuncs.utils_str2b64(bytesToString(Array.from(buf)))
+              return bytesToBase64(Array.from(buf))
             case 'utf8':
             case 'utf-8':
             default:

@@ -315,7 +315,10 @@ test('theme switcher renders the default 默认 / MD3 / MD3E / MIUI options and 
     '@/components/ui/text': { Text: 'Text' },
     '@/core/common': { updateSetting: patch => { updates.push(patch) } },
     '@/lang': { useI18n: () => key => key },
-    '@/store/setting/hook': { useSettingValue: () => activeStyle },
+    '@/store/common/hook': { useThemeSeed: () => null },
+    '@/store/setting/hook': {
+      useSettingValue: key => key === 'theme.style' ? activeStyle : key === 'theme.dynamicColor' ? false : 'cover',
+    },
     '@/theme': theme,
     '../../components/SubTitle': 'SubTitle',
   })

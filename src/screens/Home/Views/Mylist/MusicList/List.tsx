@@ -19,6 +19,7 @@ import type { Position } from './ListMenu'
 import type { SelectMode } from '@/components/OnlineList/MultipleModeBar'
 import { useActiveListId } from '@/store/list/hook'
 import { useSettingValue } from '@/store/setting/hook'
+import { getListMusicSync } from '@/utils/listManage'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfo>
 
@@ -207,7 +208,9 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   }
 
   const handleUpdateSelectedList = (newList: LX.List.ListMusics) => {
-    if (selectedListRef.current.length && newList.length == currentList.length) onSelectAll(true)
+    // 单曲列表从 0 选中到唯一一首时，之前要求 selectedListRef.current.length 非 0
+    // 会漏掉“全选”状态；只要新选中数量等于列表长度就应同步全选。
+    if (newList.length && newList.length == currentList.length) onSelectAll(true)
     else if (selectedListRef.current.length == currentList.length) onSelectAll(false)
     selectedListRef.current = newList
     setSelectedList(newList)
@@ -246,10 +249,15 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
 
   const handlePress = (item: LX.Music.MusicInfo, index: number) => {
     requestAnimationFrame(() => {
+      // 列表可能在点击与 rAF 之间被同步/删除/重排；按 id 在实时列表中重新定位，
+      // 避免用旧下标播放/选中错误的歌曲。
+      const latestList = getListMusicSync(listState.activeListId)
+      const latestIndex = latestList.findIndex(musicInfo => musicInfo.id == item.id)
+      if (latestIndex < 0) return
       if (isMultiSelectModeRef.current) {
-        handleSelect(item, index)
+        handleSelect(latestList[latestIndex], latestIndex)
       } else {
-        handlePlay(index)
+        handlePlay(latestIndex)
       }
     })
   }
@@ -298,6 +306,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   return (
     <ArtworkVisibility.Provider value={artworkVisibility}>
       <FlatList
+        key={`grid-${rowInfo.rowNum ?? 1}`}
         ref={flatListRef}
         scrollEventThrottle={16}
         {...artworkVisibility.scrollHandlers}

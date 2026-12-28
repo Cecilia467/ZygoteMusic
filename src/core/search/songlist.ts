@@ -27,6 +27,15 @@ const nextRequestSeq = (sourceId: Source) => {
 // 其他源（包括之前仍在途的旧源）的回包一律视为过期，不写入 store。
 let activeRequest: { sourceId: Source, seq: number } | null = null
 
+/**
+ * 作废当前所有在途歌单搜索请求。
+ * 与歌曲搜索相同：UI 命中缓存时不会调用 `search()`，必须显式作废在途回包，
+ * 否则迟到的旧关键词/旧来源结果会覆盖 store，造成缓存结果与 store 不一致。
+ */
+export const cancelPendingSearch = () => {
+  activeRequest = null
+}
+
 // 单源搜索结果的总结页数：total/limit 可用时按接口返回计算；缺失时按当前页是否满页估算。
 const getMaxPage = (data: SearchResult, page: number) => {
   if (data.total > 0 && data.limit > 0) return Math.max(1, Math.ceil(data.total / data.limit))

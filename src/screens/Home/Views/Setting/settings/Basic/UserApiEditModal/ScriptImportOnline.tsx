@@ -90,7 +90,7 @@ export default forwardRef<ScriptImportOnlineType, {}>((props, ref) => {
   const handleImport = async() => {
     const url = text.trim()
     if (!/^https?:\/\//.test(url)) {
-      setText('')
+      toast(t('input_error'), 'long')
       return
     }
     setBtn({ disabled: true, text: t('user_api_btn_import_online_input_loading') })

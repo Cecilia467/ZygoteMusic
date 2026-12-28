@@ -89,14 +89,28 @@ export default memo(function SongRowArtwork({ item, isPlaying, visibilityKey = i
       return
     }
     let current = true
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
     const lookup = async() => {
       const url = await loadArtwork(key, item)
-      if (current && url) setResolved({ key: artworkKey, url })
+      if (!current) return
+      if (url) {
+        setResolved({ key: artworkKey, url })
+        return
+      }
+      // 解析失败（离线/音源异常）：缓存里虽记录了 retryAt，但没有别的调用方会再次触发。
+      // 定时重试一次，避免 OnlineList 行不卸载时占位图永久保留。
+      retryTimer = setTimeout(() => {
+        retryTimer = null
+        if (!current) return
+        queuedLookups.add(lookup)
+        runNextArtworkLookup()
+      }, RETRY_DELAY)
     }
     queuedLookups.add(lookup)
     runNextArtworkLookup()
     return () => {
       current = false
+      if (retryTimer != null) clearTimeout(retryTimer)
       queuedLookups.delete(lookup)
     }
   }, [item, key, artworkKey, knownUrl, savedUrl, canLoad])

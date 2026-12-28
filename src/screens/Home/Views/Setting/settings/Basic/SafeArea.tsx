@@ -34,6 +34,7 @@ export default memo(() => {
         <View className="flex-row items-center pt-2">
           <Slider
             style={{ maxWidth: 300 }}
+            accessibilityLabel={t('setting_basic_safe_area_top', { value: topPreview ?? top })}
             minimumValue={0}
             maximumValue={64}
             step={1}
@@ -52,6 +53,7 @@ export default memo(() => {
         <View className="flex-row items-center pt-2">
           <Slider
             style={{ maxWidth: 300 }}
+            accessibilityLabel={t('setting_basic_safe_area_bottom', { value: bottomPreview ?? bottom })}
             minimumValue={0}
             maximumValue={64}
             step={1}

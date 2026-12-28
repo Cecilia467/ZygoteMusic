@@ -55,13 +55,19 @@ export default () => {
     }
 
     if (!widthChanged && !heightGrew) {
-      const timer = setTimeout(() => {
-        if (isKeyboardVisible()) return
+      let timer: ReturnType<typeof setTimeout>
+      const apply = () => {
+        // 等待期间键盘弹出：保留稳定的旧高度并继续等待，而不是把这次真实 resize 永久丢弃。
+        if (isKeyboardVisible()) {
+          timer = setTimeout(apply, HEIGHT_SHRINK_SETTLE_DELAY)
+          return
+        }
         stableSizeRef.current = { width, height }
         setLayoutSize(current => (
           current.width === width && current.height === height ? current : { width, height }
         ))
-      }, HEIGHT_SHRINK_SETTLE_DELAY)
+      }
+      timer = setTimeout(apply, HEIGHT_SHRINK_SETTLE_DELAY)
       return () => { clearTimeout(timer) }
     }
 

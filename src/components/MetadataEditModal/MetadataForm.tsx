@@ -45,14 +45,16 @@ export default forwardRef<MetadataFormType, {}>((_, ref) => {
 
   useImperativeHandle(ref, () => ({
     setForm(path, data) {
+      const pathChanged = filePath.current !== path
       filePath.current = path
+      const baseName = path.split(/[\\/]/).pop() ?? ''
+      // 同步用路径基名占位：stat 返回前如果沿用上一个文件的名字，“解析歌名/歌手”会读错文件。
+      if (pathChanged) setFileName(baseName)
       void stat(path).then(info => {
         if (isUnmounted.current || filePath.current !== path) return
-        setFileName(info.name)
+        setFileName(info.name ? info.name : baseName)
       }).catch((err: any) => {
         log.error(`stat (${path}) failed: \n${err?.message ?? err}`)
-        if (isUnmounted.current || filePath.current !== path) return
-        setFileName('')
       })
       setData(data)
     },

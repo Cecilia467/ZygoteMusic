@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
-import { search } from '@/core/search/music'
+import { cancelPendingSearch, search } from '@/core/search/music'
 import searchMusicState, { type Source } from '@/store/search/music/state'
 
 export interface MusicListType {
@@ -23,6 +23,10 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
       listRef.current?.setList([])
       const cached = searchMusicState.listInfos[source]!
       if (searchMusicState.searchText == text && searchMusicState.source == source && cached.list.length) {
+        // 命中 UI 缓存时不会调用 core.search，必须显式作废在途请求：否则旧关键词
+        // 的迟到回包仍会被 core 当作最新结果写入 store，而界面展示的是缓存结果，
+        // 之后加载更多会把两个关键词的列表拼在一起。
+        cancelPendingSearch?.()
         requestAnimationFrame(() => {
           if (!isLatest(seq)) return
           listRef.current?.setList(cached.list)
@@ -76,7 +80,9 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
     const page = info?.list.length ? info.page + 1 : 1
     search(text, page, source).then((list) => {
       if (!isLatest(seq)) return
-      listRef.current?.setList(list, true)
+      // store 被清空（例如刷新失败）后重试时 page 会回落到 1，此时必须替换而不是追加，
+      // 否则第 1 页会重复出现在旧列表后面。
+      listRef.current?.setList(list, info?.list.length > 0)
       listRef.current?.setStatus(searchMusicState.listInfos[source]!.maxPage <= page ? 'end' : 'idle')
     }).catch(() => {
       if (!isLatest(seq)) return

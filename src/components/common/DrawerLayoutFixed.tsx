@@ -119,6 +119,14 @@ const DrawerLayoutFixed = forwardRef<DrawerLayoutFixedType, Props>(({
     closeDrawer()
   }, [drawerPosition, closeDrawer])
 
+  // 打开状态下切到宽屏（固定侧栏）再切回窄屏时，抽屉不应保持“已打开”状态。
+  useEffect(() => {
+    if (!pinned) return
+    animatedValue.stopAnimation()
+    animatedValue.setValue(0)
+    setIsOpen(false)
+  }, [animatedValue, pinned])
+
   useEffect(() => {
     if (!isOpen || pinned) return
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {

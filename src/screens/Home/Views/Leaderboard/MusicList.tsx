@@ -22,6 +22,8 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
         requestAnimationFrame(() => {
           if (!isLatest(seq)) return
           listRef.current?.setList(listDetailInfo.list)
+          // 缓存命中时恢复分页状态，避免沿用上一个榜单的 end/loading 导致无法加载更多。
+          listRef.current?.setStatus(listDetailInfo.maxPage <= listDetailInfo.page ? 'end' : 'idle')
         })
       } else {
         listRef.current?.setStatus('loading')
@@ -68,7 +70,8 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
       listRef.current?.setStatus(boardState.listDetailInfo.maxPage <= page ? 'end' : 'idle')
     }).catch(() => {
       if (!isLatest(seq)) return
-      if (boardState.listDetailInfo.list.length && page == 1) clearListDetail()
+      // 刷新失败保留 store 中的 id/source 与旧列表，错误重试会重新走刷新；
+      // 清空会让后续重试/加载更多用空 id 请求而永久失败。
       listRef.current?.setStatus('error')
     })
   }

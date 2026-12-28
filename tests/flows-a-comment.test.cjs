@@ -127,7 +127,7 @@ for (const [label, file, getCommentName] of [
     assert.deepEqual(env.fakeList.ids, ['b-1'])
     env.timers.advance(300)
     assert.equal(env.fakeList.status, 'idle')
-    assert.deepEqual(totals, [20])
+    assert.deepEqual(totals, [0, 0, 20])
 
     // A 的旧回包迟到：不得覆盖 B 的列表/总数/maxPage/page，也不得触发 onUpdateTotal
     env.calls[0].resolve({ comments: [{ id: 'a-1' }], maxPage: 5, total: 99 })
@@ -135,7 +135,7 @@ for (const [label, file, getCommentName] of [
     env.timers.advance(2000)
     assert.deepEqual(env.fakeList.ids, ['b-1'])
     assert.equal(env.fakeList.status, 'idle')
-    assert.deepEqual(totals, [20])
+    assert.deepEqual(totals, [0, 0, 20])
 
     // 分页仍按 B 的 page/maxPage 计算：加载更多请求 B 的第 2 页，并因 2 >= maxPage(2) 判为 end
     elementB.props.onLoadMore()
@@ -147,7 +147,7 @@ for (const [label, file, getCommentName] of [
     env.timers.advance(1000)
     assert.deepEqual(env.fakeList.ids, ['b-1', 'b-2'])
     assert.equal(env.fakeList.status, 'end')
-    assert.deepEqual(totals, [20])
+    assert.deepEqual(totals, [0, 0, 20])
   })
 
   test(`F-13 (${label}): 切歌/卸载时清理上一首歌的 300ms 定时器，旧评论不会延迟写入`, async() => {
@@ -159,7 +159,7 @@ for (const [label, file, getCommentName] of [
     env.render({ musicInfo: musicA, onUpdateTotal })
     env.calls[0].resolve({ comments: [{ id: 'a-1' }], maxPage: 1, total: 9 })
     await flush()
-    assert.deepEqual(totals, [9])
+    assert.deepEqual(totals, [0, 9])
     assert.deepEqual(env.fakeList.ids, [])
 
     // 在 A 的定时器触发前切到 B：A 的定时器必须被清理
@@ -176,7 +176,7 @@ for (const [label, file, getCommentName] of [
     assert.deepEqual(env.fakeList.ids, ['b-1'])
     env.timers.advance(300)
     assert.equal(env.fakeList.status, 'end')
-    assert.deepEqual(totals, [9, 3])
+    assert.deepEqual(totals, [0, 9, 0, 3])
 
     // 卸载：未返回的请求与定时器全部失效
     env.render({ musicInfo: musicA, onUpdateTotal })
@@ -187,7 +187,7 @@ for (const [label, file, getCommentName] of [
     await flush()
     env.timers.advance(2000)
     assert.deepEqual(env.fakeList.ids, [], '卸载后迟到的回包/定时器不得写入')
-    assert.deepEqual(totals, [9, 3])
+    assert.deepEqual(totals, [0, 9, 0, 3, 0])
   })
 
   test(`F-13 (${label}): 加载更多/刷新被更新的请求取代后回包不写入；刷新结果替换列表`, async() => {
@@ -223,7 +223,7 @@ for (const [label, file, getCommentName] of [
     await flush()
     assert.deepEqual(env.fakeList.ids, ['a-refreshed'])
     assert.equal(env.fakeList.status, 'end')
-    assert.deepEqual(totals, [30, 5])
+    assert.deepEqual(totals, [0, 30, 5])
   })
 
   test(`F-13 (${label}): 切到不支持评论的源时清空上一首歌的评论`, async() => {

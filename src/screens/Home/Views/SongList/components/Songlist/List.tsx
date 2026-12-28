@@ -25,6 +25,10 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
   const [currentList, setList] = useState<ListInfoItem[]>([])
   const [showSource, setShowSource] = useState(false)
   const [status, setStatus] = useState<Status>('idle')
+  // status 的同步副本：onEndReached 可能在重渲染前连续触发，避免重复请求同一页。
+  const statusRef = useRef<Status>('idle')
+  // 记录最近一次失败的操作：下拉刷新失败后的错误重试应重试刷新，而不是加载更多。
+  const retryRef = useRef<'more' | 'refresh'>('more')
 
   useImperativeHandle(ref, () => ({
     setList(list, showSource = false) {
@@ -32,13 +36,24 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
       setShowSource(showSource)
     },
     setStatus(val) {
+      statusRef.current = val
       setStatus(val)
     },
   }))
 
   const handleLoadMore = () => {
-    if (status != 'idle') return
+    if (statusRef.current != 'idle') return
+    statusRef.current = 'loading'
+    retryRef.current = 'more'
     onLoadMore()
+  }
+  const handleRefresh = () => {
+    retryRef.current = 'refresh'
+    onRefresh()
+  }
+  const handleRetry = () => {
+    if (retryRef.current == 'refresh') handleRefresh()
+    else onLoadMore()
   }
 
   const renderItem: FlatListType['renderItem'] = ({ item, index }) => (
@@ -50,9 +65,9 @@ export default forwardRef<ListType, ListProps>(({ onRefresh, onLoadMore, onOpenD
     />
   )
   const getkey: FlatListType['keyExtractor'] = item => item.id
-  const refreshProps = useListRefresh(status, onRefresh)
-  const footerComponent = <ListStatusFooter status={status} empty={!currentList.length} onRetry={onLoadMore} />
-  const emptyComponent = currentList.length === 0 && status !== 'loading' && status !== 'refreshing' ? <ListStatusFooter status="end" empty onRetry={onLoadMore} /> : undefined
+  const refreshProps = useListRefresh(status, handleRefresh)
+  const footerComponent = <ListStatusFooter status={status} empty={!currentList.length} onRetry={handleRetry} />
+  const emptyComponent = currentList.length === 0 && status !== 'loading' && status !== 'refreshing' ? <ListStatusFooter status="end" empty onRetry={handleRetry} /> : undefined
   const webFullRender = Platform.OS === 'web' && currentList.length > 0 && currentList.length <= 80
 
   return (

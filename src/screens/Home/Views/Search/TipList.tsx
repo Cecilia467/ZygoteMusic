@@ -26,6 +26,10 @@ export interface TipListType {
   search: (keyword: string, height: number) => void
   show: (height: number) => void
   hide: () => void
+  /** 只同步关键词（提交搜索时调用），不请求、不展示提示列表。 */
+  syncKeyword: (keyword: string) => void
+  /** 切换来源/类型时清空提示数据并关闭提示层。 */
+  reset: () => void
 }
 
 export default forwardRef<TipListType, TipListProps>(({ onSearch }, ref) => {
@@ -45,16 +49,18 @@ export default forwardRef<TipListType, TipListProps>(({ onSearch }, ref) => {
   const handleSearch = (keyword: string, height: number) => {
     searchTipListRef.current?.setHeight(height)
     setSearchText(keyword)
+    const source = searchState.temp_source
     if (keyword) {
-      setTipListInfo(keyword, searchState.temp_source)
-      debounceTipSearch(keyword, searchState.temp_source, (list) => {
-        if (keyword != searchState.tipListInfo.text) return
+      setTipListInfo(keyword, source)
+      debounceTipSearch(keyword, source, (list) => {
+        // 关键词或来源已经变化（切源/继续输入）时，旧回包不得写入或展示。
+        if (keyword != searchState.tipListInfo.text || source != searchState.tipListInfo.source || source != searchState.temp_source) return
         setTipList(list)
         if (!visibleListRef.current || isUnmountedRef.current) return
         searchTipListRef.current?.setList(list)
       })
     } else {
-      setTipListInfo(keyword, searchState.temp_source)
+      setTipListInfo(keyword, source)
       setTipList([])
       searchTipListRef.current?.setList([])
     }
@@ -70,6 +76,9 @@ export default forwardRef<TipListType, TipListProps>(({ onSearch }, ref) => {
 
   useImperativeHandle(ref, () => ({
     search(keyword, height) {
+      // 用户正在输入：允许后续防抖结果展示提示层。此前只有 show() 会置 true，
+      // 点背景关闭/提交搜索后继续输入时回调会被 visibleListRef 拦掉，提示永不再出现。
+      visibleListRef.current = true
       if (visible) handleSearch(keyword, height)
       else {
         setVisible(true)
@@ -93,6 +102,18 @@ export default forwardRef<TipListType, TipListProps>(({ onSearch }, ref) => {
       requestAnimationFrame(() => {
         searchTipListRef.current?.setList([])
       })
+    },
+    syncKeyword(keyword) {
+      visibleListRef.current = false
+      setSearchText(keyword)
+      setTipListInfo(keyword, searchState.temp_source)
+      setTipList([])
+    },
+    reset() {
+      visibleListRef.current = false
+      setTipListInfo('', searchState.temp_source)
+      setTipList([])
+      searchTipListRef.current?.setList([])
     },
   }), [visible])
 

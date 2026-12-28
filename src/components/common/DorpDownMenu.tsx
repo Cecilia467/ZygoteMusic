@@ -28,7 +28,8 @@ export default <T extends Menus>({
 
   const showMenu = (event?: any) => {
     const pos = getMenuPosition(event, buttonRef)
-    menuRef.current?.show(pos, pos.w > 1 ? { width: pos.w, height: pos.h } : undefined)
+    // 只把触发按钮宽度作为菜单最小宽度；项高始终使用主题的 s-menu-item。
+    menuRef.current?.show(pos, pos.w > 1 ? { width: pos.w } : undefined)
   }
 
   return (

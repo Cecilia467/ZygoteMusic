@@ -155,9 +155,13 @@ export const buildSavePath = async(downloadInfo: LX.Download.ListItem, basePath:
   // 注意：SAF 下不能直接用 `${treeUri}/子目录` 作为后续读写路径，
   // 原生模块解析 tree uri 时只会取根目录，这里必须使用 mkdir 返回的真实 document uri
   const dirInfo = await mkdir(savePath).catch(() => null)
-  const realPath = dirInfo?.path ?? savePath
-  savePathCache.set(cacheKey, realPath)
-  return realPath
+  if (dirInfo?.path) {
+    savePathCache.set(cacheKey, dirInfo.path)
+    return dirInfo.path
+  }
+  // mkdir 失败（瞬时错误/权限）时不能把不可用的回退路径写进缓存，否则后续下载
+  // 永远不再尝试创建目录，直到应用重启。本次先返回回退路径，下次重新 mkdir。
+  return savePath
 }
 
 export const getFileByName = async(folder: string, fileName: string) => {
@@ -188,12 +192,12 @@ export const getFileDir = (filePath: string) => {
  * @param lrcData 歌词数据
  * @param filePath 歌词文件保存路径
  */
-export const saveLrcFile = async(lrcData: LX.Music.LyricInfo, filePath: string) => {
+export const saveLrcFile = async(lrcData: LX.Music.LyricInfo, filePath: string, flags?: { t: boolean, r: boolean }) => {
   const setting = settingState.setting
   const lrc = buildLyrics(
     lrcData,
-    setting['download.isDownloadTLrc'],
-    setting['download.isDownloadRLrc'],
+    flags ? flags.t : setting['download.isDownloadTLrc'],
+    flags ? flags.r : setting['download.isDownloadRLrc'],
   )
   if (!lrc) return
   switch (setting['download.lrcFormat']) {

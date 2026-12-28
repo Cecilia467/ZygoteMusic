@@ -35,6 +35,8 @@ export default forwardRef<HotSearchType, ListProps>(({ onSearch, onContentChange
   useImperativeHandle(ref, () => ({
     show(source) {
       const seq = ++requestSeqRef.current
+      // 切源/重新展示时先清空旧内容：新来源请求失败或较慢时不能继续展示上一个来源的热搜。
+      setList([])
       void getList(source).then((list) => {
         if (isUnmountedRef.current || seq !== requestSeqRef.current) return
         setList(list)

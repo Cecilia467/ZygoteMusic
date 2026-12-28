@@ -33,6 +33,7 @@ export default function SliderSetting({ title, value, minimumValue, maximumValue
         <Text className="min-w-[30px] shrink-0 text-center tabular-nums">{previewValue ?? value}</Text>
         <Slider
           style={{ maxWidth: 300 }}
+          accessibilityLabel={title}
           value={value}
           minimumValue={minimumValue}
           maximumValue={maximumValue}

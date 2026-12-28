@@ -10,6 +10,7 @@ import { scaleSizeW } from '@/utils/pixelRatio'
 import BoardsList, { type BoardsListType, type BoardsListProps } from '../BoardsList'
 import type { InitState as CommonState } from '@/store/common/state'
 import { useSettingValue } from '@/store/setting/hook'
+import leaderboardState from '@/store/leaderboard/state'
 import { getBoardsList } from '@/core/leaderboard'
 import { COMPONENT_IDS } from '@/config/constant'
 import { handleCollect, handlePlay } from '../listAction'
@@ -47,7 +48,10 @@ export default () => {
     sourceRequestSeqRef.current += 1
     boundInfo.current.id = id
     const source = boundInfo.current.source
-    headerBarRef.current?.setBound(source, id, boardNameRef.current || 'Unknown')
+    // 先按缓存的榜单列表取新榜单名称，避免头部短暂显示上一个榜单的名字。
+    const cachedName = leaderboardState.boards[source]?.list.find(item => item.id == id)?.name ?? ''
+    if (cachedName) boardNameRef.current = cachedName
+    headerBarRef.current?.setBound(source, id, cachedName || 'Unknown')
     handleBoundChange(source, id)
     void getBoardsList(source).then(list => {
       if (boundInfo.current.source !== source || boundInfo.current.id !== id) return
@@ -60,11 +64,9 @@ export default () => {
     })
   }
   const onPlay: BoardsListProps['onPlay'] = (id) => {
-    boundInfo.current.id = id
     void handlePlay(id)
   }
   const onCollect: BoardsListProps['onCollect'] = (id, name) => {
-    boundInfo.current.id = id
     void handleCollect(id, name, boundInfo.current.source)
   }
   const onShowBound = () => {

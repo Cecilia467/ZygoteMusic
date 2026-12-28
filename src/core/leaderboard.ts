@@ -163,6 +163,8 @@ export const getListDetailAll = async(id: string, isRefresh = false): Promise<LX
   }
 
   const loadData = async(page: number): Promise<ListDetailInfo> => {
+    // 刷新会替换整个 Map；旧 Map 里已缓存的页不能继续返回，避免新旧页混在一起。
+    if (listCache !== cache.get(listKey)) throw new Error('leaderboard cache refreshed')
     const pageKey = getPageKey(source, bangId, page)
     const pageCache = listCache.get(pageKey)
     if (pageCache) return pageCache.data

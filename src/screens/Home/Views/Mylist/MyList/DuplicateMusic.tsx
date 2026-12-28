@@ -1,7 +1,7 @@
 import { useRef, useImperativeHandle, forwardRef, useState, useCallback, memo, useEffect } from 'react'
 import { Text } from '@/components/ui/text'
 import { Row } from '@/components/ui/row'
-import { createStyle } from '@/utils/tools'
+import { createStyle, toast } from '@/utils/tools'
 import Dialog, { type DialogType } from '@/components/common/Dialog'
 import { FlatList, View, type FlatListProps as _FlatListProps } from 'react-native'
 import { scaleSizeH } from '@/utils/pixelRatio'
@@ -164,13 +164,14 @@ const List = ({ listId }: { listId: string }) => {
       if (idx < 0) continue
       newSelectList.splice(idx, 1)
     }
-    setSelectedList(dataRef.current[1] = newSelectList)
-
-    requestAnimationFrame(() => {
-      // rmItem 是本次从重复弹窗移除的全部条目（成对重复项会同时移除两项），持久化必须删同一批 id。
-      void removeListMusics(listId, rmItem.map(item => item.musicInfo.id))
+    // rmItem 是本次从重复弹窗移除的全部条目（成对重复项会同时移除两项），持久化必须删同一批 id。
+    // 持久化成功后再更新界面；失败时保留界面并提示，避免下次打开重复项又出现。
+    void removeListMusics(listId, rmItem.map(item => item.musicInfo.id)).then(() => {
+      setSelectedList(dataRef.current[1] = newSelectList)
+      setList(dataRef.current[0] = newList)
+    }).catch((err: any) => {
+      toast(global.i18n.t('list_remove_cache_fail_tip', { msg: err?.message ?? '' }))
     })
-    setList(dataRef.current[0] = newList)
   }, [listId])
   const handleSelect = useCallback((info: DuplicateMusicItem) => {
     setSelectedList(selectedList => {

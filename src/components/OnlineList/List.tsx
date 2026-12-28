@@ -71,6 +71,8 @@ const List = forwardRef<ListType, ListProps>(({
   const selectedItems = useMemo(() => new Set(selectedList), [selectedList])
   const artworkVisibility = useArtworkVisibility()
   const selectedListRef = useRef<LX.Music.MusicInfoOnline[]>([])
+  // 记录最近一次失败的操作：下拉刷新失败后，错误重试应重试刷新而不是加载下一页。
+  const retryRef = useRef<'more' | 'refresh'>('more')
   const [status, setStatus] = useState<Status>('idle')
   // status 的同步副本，用于在 onEndReached 连续触发时立即阻止重复加载
   // （setState 是异步的，仅用 status 闭包值可能会重复请求同一页）
@@ -128,7 +130,9 @@ const List = forwardRef<ListType, ListProps>(({
 
   const handleUpdateSelectedList = (newList: LX.Music.MusicInfoOnline[]) => {
     const list = currentListRef.current
-    if (selectedListRef.current.length && newList.length == list.length) onSelectAll(true)
+    // 单曲列表从 0 选中到唯一一首时，之前要求 selectedListRef.current.length 非 0
+    // 会漏掉“全选”状态；只要新选中数量等于列表长度就应同步全选。
+    if (newList.length && newList.length == list.length) onSelectAll(true)
     else if (selectedListRef.current.length == list.length) onSelectAll(false)
     selectedListRef.current = newList
     setSelectedList(newList)
@@ -168,14 +172,17 @@ const List = forwardRef<ListType, ListProps>(({
 
   const handlePress = (item: LX.Music.MusicInfoOnline, index: number) => {
     requestAnimationFrame(() => {
+      // 列表可能在点击与 rAF 之间被同步/删除/重排，按 id 重新定位，避免用旧下标播错歌。
+      const latestIndex = currentListRef.current.findIndex(musicInfo => musicInfo.id == item.id)
+      if (latestIndex < 0) return
+      const latestItem = currentListRef.current[latestIndex]
       if (isMultiSelectModeRef.current) {
-        handleSelect(item, index)
+        handleSelect(latestItem, latestIndex)
       } else {
         if (settingState.setting['list.isClickPlayList'] && onPlayList != null) {
-          onPlayList(index)
+          onPlayList(latestIndex)
         } else {
-          const musicInfo = currentListRef.current[index]
-          if (musicInfo) handlePlay(musicInfo, { resetTrialList: resetTrialListOnPlay })
+          handlePlay(latestItem, { resetTrialList: resetTrialListOnPlay })
         }
       }
     })
@@ -192,7 +199,12 @@ const List = forwardRef<ListType, ListProps>(({
     // 使用同步的状态副本，避免 onEndReached 被连续触发时重复加载同一页
     if (statusRef.current != 'idle') return
     statusRef.current = 'loading'
+    retryRef.current = 'more'
     onLoadMore()
+  }
+  const handleRefresh = () => {
+    retryRef.current = 'refresh'
+    onRefresh()
   }
 
 
@@ -215,7 +227,7 @@ const List = forwardRef<ListType, ListProps>(({
     const itemHeight = scaleSizeH(LIST_ITEM_HEIGHT)
     return { length: itemHeight, offset: itemHeight * index, index }
   }
-  const refreshProps = useListRefresh(status, onRefresh, ListHeaderComponent)
+  const refreshProps = useListRefresh(status, handleRefresh, ListHeaderComponent)
   // EdgeHTML's JS-driven VirtualizedList mounts/unmounts cells while scrolling,
   // which produces long frames on this engine. For typical result/playlist
   // lengths render every row once (stable DOM, smooth scrolling); keep
@@ -225,6 +237,7 @@ const List = forwardRef<ListType, ListProps>(({
   return (
     <ArtworkVisibility.Provider value={artworkVisibility}>
       <FlatList
+        key={`grid-${rowInfo.rowNum ?? 1}`}
         className="flex-1"
         data={currentList}
         numColumns={rowInfo.rowNum ?? 1}
@@ -248,7 +261,10 @@ const List = forwardRef<ListType, ListProps>(({
         onEndReached={handleLoadMore}
         progressViewOffset={progressViewOffset}
         ListEmptyComponent={ListEmptyComponent}
-        ListFooterComponent={<ListStatusFooter status={status} empty={!currentList.length} onRetry={onLoadMore} />}
+        ListFooterComponent={<ListStatusFooter status={status} empty={!currentList.length} onRetry={() => {
+          if (retryRef.current == 'refresh') handleRefresh()
+          else onLoadMore()
+        }} />}
       />
     </ArtworkVisibility.Provider>
   )

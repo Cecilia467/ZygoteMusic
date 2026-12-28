@@ -94,6 +94,7 @@ export default forwardRef<DesktopLyricEnableType, {}>((_, ref) => {
             onCancel={handleTipsCancel}
             onConfirm={handleTipsConfirm}
             bgHide={false}
+            keyHide={false}
             closeBtn={false}
             cancelText={t('disagree')}
             confirmText={t('agree_go')}

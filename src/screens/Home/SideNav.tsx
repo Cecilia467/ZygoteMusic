@@ -22,25 +22,39 @@ export default function SideNav({ activeId }: { activeId: NAV_ID_Type }) {
   const t = useI18n()
   const theme = useTheme()
   const activeTab = HOME_TABS.find(tab => tab.id === activeId)?.id ?? 'nav_my'
+  const selectedBg = theme['c-nav-selected-bg']
+  const showIndicator = selectedBg !== 'transparent'
 
   return (
-    <View className="border-r" style={[styles.rail, { backgroundColor: theme['c-appbar'], borderRightColor: theme['c-appbar-border'], borderRightWidth: theme['b-header-border'] }]}>
+    <View style={[styles.rail, {
+      backgroundColor: theme['c-nav-bg'],
+      borderRightColor: theme['c-nav-border'],
+      borderRightWidth: theme['b-nav-border'],
+    }]}>
       {HOME_TABS.map(({ id, label }) => {
         const selected = id === activeTab
+        const foreground = selected ? theme['c-nav-selected-fg'] : theme['c-nav-unselected-fg']
         return (
           <Button
             key={id}
-            variant={selected ? 'secondary' : 'ghost'}
+            variant="plain"
             size={null}
             className="h-auto min-h-12 w-full flex-row items-center justify-start gap-3 px-4 py-2.5"
-            style={styles.item}
+            style={[
+              styles.item,
+              {
+                // 选中态与圆角统一使用导航令牌（与 BottomNav 指示器一致）。
+                borderRadius: theme['r-nav-indicator'],
+                backgroundColor: selected && showIndicator ? selectedBg : 'transparent',
+              },
+            ]}
             role="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={t(label)}
             onPress={() => { setNavActiveId(id) }}
           >
-            <Icon name={TAB_ICONS[id] ?? 'home'} rawSize={theme['s-nav-icon'] || 20} />
-            <Text className={selected ? 'shrink text-sm font-bold' : 'shrink text-sm text-muted-foreground'}>{t(label)}</Text>
+            <Icon name={TAB_ICONS[id] ?? 'home'} rawSize={theme['s-nav-icon'] || 20} color={foreground} />
+            <Text color={foreground} className={selected ? 'shrink text-sm font-bold' : 'shrink text-sm'}>{t(label)}</Text>
           </Button>
         )
       })}

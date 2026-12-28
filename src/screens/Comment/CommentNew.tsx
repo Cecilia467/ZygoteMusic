@@ -43,10 +43,10 @@ export default ({ musicInfo, onUpdateTotal }: {
       return commentInfo
     }).catch(async err => {
       console.log(err)
-      if (isLatest(requestId) && err.message != '取消请求') {
+      if (isLatest(requestId)) {
         listInfo.current.isLoading = false
-        // setIsLoading(false)
-        listInfo.current.isLoadError = true
+        // “取消请求”不是加载失败：也要复位 isLoading，否则 updateStatus 会一直停在 loading。
+        if (err.message != '取消请求') listInfo.current.isLoadError = true
       }
       throw err
     })
@@ -96,6 +96,8 @@ export default ({ musicInfo, onUpdateTotal }: {
     // 先让旧歌曲的请求与定时器全部失效，再重置状态并发起新请求
     clearTimers()
     const requestId = ++requestIdRef.current
+    // 切歌/刷新后先清空旧歌曲的评论计数，避免新歌无评论接口或请求失败时 tab 仍显示上一首的数量。
+    onUpdateTotal(0)
     if (!musicInfo.id || !music[musicInfo.source]?.comment) {
       // 当前歌曲没有评论接口时也要清空上一首歌的评论，避免内容与歌曲不匹配
       listInfo.current.isLoading = false

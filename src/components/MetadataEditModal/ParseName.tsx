@@ -12,20 +12,23 @@ export interface ParseNameProps {
   onSingerChanged: (text: string) => void
 }
 
-const parsePath = (fileName: string) => {
-  return fileName.substring(0, fileName.lastIndexOf('.')).split('-').map(name => name.trim())
+export const parsePath = (fileName: string) => {
+  if (!fileName) return []
+  const dotIndex = fileName.lastIndexOf('.')
+  const baseName = dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName
+  return baseName.split('-').map(name => name.trim())
 }
 
 export default memo(({ fileName, onNameChanged, onSingerChanged }: ParseNameProps) => {
   const t = useI18n()
   const handleParseNameSinger = () => {
     const [name, singer] = parsePath(fileName)
-    onNameChanged(name)
+    if (name) onNameChanged(name)
     if (singer) onSingerChanged(singer)
   }
   const handleParseSingerName = () => {
     const [singer, name] = parsePath(fileName)
-    onSingerChanged(singer)
+    if (singer) onSingerChanged(singer)
     if (name) onNameChanged(name)
   }
   return (

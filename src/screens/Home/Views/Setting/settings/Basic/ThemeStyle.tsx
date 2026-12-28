@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
+import { useThemeSeed } from '@/store/common/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { getThemePalette, THEME_STYLES, type ThemeStyle as ThemeStyleId } from '@/theme'
 import SubTitle from '../../components/SubTitle'
@@ -19,6 +20,9 @@ const LABEL_KEYS = {
 export default memo(() => {
   const t = useI18n()
   const activeStyle = useSettingValue('theme.style')
+  const dynamicColor = useSettingValue('theme.dynamicColor')
+  const dynamicColorSource = useSettingValue('theme.dynamicColorSource')
+  const themeSeed = useThemeSeed()
 
   return (
     <SubTitle title={t('setting_basic_theme_style')}>
@@ -26,7 +30,8 @@ export default memo(() => {
       <View className="flex-row gap-2" accessibilityRole="tablist">
         {THEME_STYLES.map(id => {
           const selected = activeStyle === id
-          const palette = getThemePalette(id, false)
+          // 动态取色开启时预览跟随当前种子，否则预览与设置页选中的主题配色不一致。
+          const palette = getThemePalette(id, false, dynamicColor ? themeSeed : null, dynamicColorSource)
           const surfaceColor = palette['c-surface'] === 'transparent' ? palette['c-content-background'] : palette['c-surface']
           return (
             <Button

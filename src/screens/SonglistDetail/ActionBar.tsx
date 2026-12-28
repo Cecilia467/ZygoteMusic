@@ -14,13 +14,15 @@ export default memo(() => {
   const info = useListInfo()
 
   const handlePlayAll = () => {
-    if (!songlistState.listDetailInfo.info.name) return
-    void handlePlay(info.id, info.source, songlistState.listDetailInfo.list)
+    // 列表尚未加载/加载失败时列表为空，点击无意义；只要已有歌曲就允许播放全部。
+    if (!songlistState.listDetailInfo.list.length) return
+    void handlePlay(info.id, info.source)
   }
 
   const handleCollection = () => {
-    if (!songlistState.listDetailInfo.info.name) return
-    void handleCollect(info.id, info.source, songlistState.listDetailInfo.info.name || info.name)
+    const name = songlistState.listDetailInfo.info.name ? songlistState.listDetailInfo.info.name : info.name
+    if (!name) return
+    void handleCollect(info.id, info.source, name)
   }
 
   return (

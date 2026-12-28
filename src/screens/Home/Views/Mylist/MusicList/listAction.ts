@@ -2,6 +2,7 @@ import { addListMusics, removeListMusics, updateListMusicPosition, updateListMus
 import { playList, playListById, playNext } from '@/core/player/player'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 import settingState from '@/store/setting/state'
+import listState from '@/store/list/state'
 import { similar, sortInsert, toOldMusicInfo } from '@/utils'
 import { confirmDialog, openUrl, shareMusic, toast } from '@/utils/tools'
 import { addDislikeInfo, hasDislike } from '@/core/dislikeList'
@@ -35,11 +36,17 @@ export const handleRemove = (listId: SelectInfo['listId'], musicInfo: SelectInfo
       if (!isRemove) return
       // extraIds 用于“重复歌曲”弹窗：成对重复项被整体从弹窗移除时，需要同步从持久化列表删除。
       const ids = [...new Set([...selectedList.map(s => s.id), ...extraIds])]
-      void removeListMusics(listId, ids)
-      onCancelSelect()
+      // 等持久化成功后再退出多选/更新 UI；失败时保留界面并提示，避免 UI 与存储不一致。
+      void removeListMusics(listId, ids).then(() => {
+        onCancelSelect()
+      }).catch((err: any) => {
+        toast(global.i18n.t('list_remove_cache_fail_tip', { msg: err?.message ?? '' }))
+      })
     })
   } else {
-    void removeListMusics(listId, [musicInfo.id])
+    void removeListMusics(listId, [musicInfo.id]).catch((err: any) => {
+      toast(global.i18n.t('list_remove_cache_fail_tip', { msg: err?.message ?? '' }))
+    })
   }
 }
 
@@ -53,20 +60,20 @@ export const handleUpdateMusicPosition = (position: number, listId: SelectInfo['
 }
 
 export const handleUpdateMusicInfo = (listId: SelectInfo['listId'], musicInfo: LX.Music.MusicInfoLocal, newInfo: Metadata) => {
-  void updateListMusics([
-    {
-      id: listId,
-      musicInfo: {
-        ...musicInfo,
-        name: newInfo.name,
-        singer: newInfo.singer,
-        meta: {
-          ...musicInfo.meta,
-          albumName: newInfo.albumName,
-        },
-      },
+  const nextMusicInfo: LX.Music.MusicInfoLocal = {
+    ...musicInfo,
+    name: newInfo.name,
+    singer: newInfo.singer,
+    meta: {
+      ...musicInfo.meta,
+      albumName: newInfo.albumName,
     },
-  ])
+  }
+  // 本地歌曲 id 是文件路径，同一首歌可能同时存在于多个列表；只更新当前列表会让其他
+  // 列表继续显示旧歌名/歌手/专辑。对所有列表都提交更新，listMusicUpdateInfo 只更新
+  // 实际包含该 id 的列表。
+  const listIds = new Set<string>([listId, listState.tempList.id, ...listState.allList.map(list => list.id)])
+  void updateListMusics([...listIds].map(id => ({ id, musicInfo: nextMusicInfo })))
 }
 
 
@@ -150,33 +157,33 @@ export const handleDislikeMusic = async(musicInfo: SelectInfo['musicInfo']) => {
 
 export const handleToggleSource = async(listId: string, musicInfo: LX.Music.MusicInfo, toggleMusicInfo: LX.Music.MusicInfoOnline) => {
   const oldId = musicInfo.id
-  let list = getListMusicSync(listId)
-  let oldIdx = list.findIndex(m => m.id == oldId)
-  if (oldIdx < 0) {
-    await addListMusics(listId, [toggleMusicInfo], settingState.setting['list.addMusicLocationType'])
-    return true
-  }
-  const id = toggleMusicInfo.id
-  let index = list.findIndex(m => m.id == id)
-  const removeIds = [oldId]
-  if (index > -1) {
-    if (!await confirmDialog({
-      title: global.i18n.t('dialog_title_duplicate_song'),
-      message: global.i18n.t('music_toggle__duplicate_tip'),
-      cancelButtonText: global.i18n.t('dialog_cancel'),
-      confirmButtonText: global.i18n.t('dialog_confirm'),
-    })) return false
-    removeIds.push(id)
-  }
-  // 确认弹窗/异步操作期间列表可能被同步、导入或其他操作改动，重新按 id 定位，不能沿用旧下标。
-  list = getListMusicSync(listId)
-  oldIdx = list.findIndex(m => m.id == oldId)
-  if (oldIdx < 0) {
-    await addListMusics(listId, [toggleMusicInfo], settingState.setting['list.addMusicLocationType'])
-    return true
-  }
-  index = list.findIndex(m => m.id == id)
   try {
+    let list = getListMusicSync(listId)
+    let oldIdx = list.findIndex(m => m.id == oldId)
+    if (oldIdx < 0) {
+      await addListMusics(listId, [toggleMusicInfo], settingState.setting['list.addMusicLocationType'])
+      return true
+    }
+    const id = toggleMusicInfo.id
+    let index = list.findIndex(m => m.id == id)
+    const removeIds = [oldId]
+    if (index > -1) {
+      if (!await confirmDialog({
+        title: global.i18n.t('dialog_title_duplicate_song'),
+        message: global.i18n.t('music_toggle__duplicate_tip'),
+        cancelButtonText: global.i18n.t('dialog_cancel'),
+        confirmButtonText: global.i18n.t('dialog_confirm'),
+      })) return false
+      removeIds.push(id)
+    }
+    // 确认弹窗/异步操作期间列表可能被同步、导入或其他操作改动，重新按 id 定位，不能沿用旧下标。
+    list = getListMusicSync(listId)
+    oldIdx = list.findIndex(m => m.id == oldId)
+    if (oldIdx < 0) {
+      await addListMusics(listId, [toggleMusicInfo], settingState.setting['list.addMusicLocationType'])
+      return true
+    }
+    index = list.findIndex(m => m.id == id)
     await removeListMusics(listId, removeIds)
     await addListMusics(listId, [toggleMusicInfo], 'bottom')
     let targetPosition = oldIdx
@@ -185,9 +192,11 @@ export const handleToggleSource = async(listId: string, musicInfo: LX.Music.Musi
     if (playerState.playMusicInfo.listId == listId && playerState.playMusicInfo.musicInfo?.id == oldId) {
       void playListById(listId, toggleMusicInfo.id)
     }
+    return true
   } catch (err) {
     console.error('toggle source failed', err)
     toast(global.i18n.t('toggle_source_failed'))
+    // 失败时保持弹窗打开，让用户可以重试/取消，而不是误以为换源成功。
+    return false
   }
-  return true
 }

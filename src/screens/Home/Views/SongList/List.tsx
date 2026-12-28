@@ -23,6 +23,9 @@ export default forwardRef<ListType, {}>((props, ref) => {
         requestAnimationFrame(() => {
           if (!isLatest(seq)) return
           listRef.current?.setList(listInfo.list)
+          // 缓存命中时也要恢复分页状态：否则会沿用上一个列表的 end/loading，
+          // 导致“加载更多”被拦截或一直显示加载中。
+          listRef.current?.setStatus(listInfo.maxPage <= listInfo.page ? 'end' : 'idle')
         })
       } else {
         listRef.current?.setStatus('loading')
@@ -65,7 +68,8 @@ export default forwardRef<ListType, {}>((props, ref) => {
       listRef.current?.setStatus(songlistState.listInfo.maxPage <= page ? 'end' : 'idle')
     }).catch(() => {
       if (!isLatest(seq)) return
-      if (songlistState.listInfo.list.length && page == 1) clearList()
+      // 刷新失败保留 store 与 UI 的旧列表，错误重试会重新走刷新；不再清空 store，
+      // 避免 store 与界面短暂不一致、后续操作误判。
       listRef.current?.setStatus('error')
     })
   }

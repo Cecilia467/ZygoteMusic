@@ -190,7 +190,7 @@ const SourceDetail = ({ info, onConfirm, toggleSource }: { info: LX.Music.MusicI
         onPress={() => {
           if (toggleSource) onConfirm(toggleSource)
         }}
-        disabled={!toggleSource || (!isHorizontalMode && toggleSource.id == info.id)}
+        disabled={!toggleSource || toggleSource.id == info.id}
       >{t('music_toggle__confirm')}</Button>
     </View>
   )
@@ -258,8 +258,12 @@ const Modal = forwardRef<ModalType, {}>((props, ref) => {
   }))
 
   const confirmToggleSource = useCallback(async(musicInfo: LX.Music.MusicInfoOnline) => {
-    const isClose = await handleToggleSource(infoRef.current.listId, infoRef.current.musicInfo, musicInfo)
-    if (isClose) dialogRef.current?.setVisible(false)
+    try {
+      const isClose = await handleToggleSource(infoRef.current.listId, infoRef.current.musicInfo, musicInfo)
+      if (isClose) dialogRef.current?.setVisible(false)
+    } catch (err) {
+      console.warn('toggle source failed', err)
+    }
   }, [])
 
   return (

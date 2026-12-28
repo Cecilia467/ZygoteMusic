@@ -127,12 +127,16 @@ export const filterDuplicateMusic = async(list: LX.Music.MusicInfo[], isFilterVa
     list.forEach((musicInfo, index) => {
       let musicInfoName = musicInfo.name.toLowerCase().replace(variantRxp, '').replace(variantRxp2, '')
       musicInfoName ||= musicInfo.name.toLowerCase().replace(/\s+/g, '')
-      handleFilter(musicInfoName, index, musicInfo)
+      // 必须把歌手纳入分组 key：同名不同歌手的歌曲（如不同艺人的同名曲）不是重复项，
+      // 否则会被当成一对重复歌曲，删除其中一首时连带删掉另一首。
+      const singerName = (musicInfo.singer ?? '').toLowerCase().replace(variantRxp, '').replace(variantRxp2, '')
+      handleFilter(`${musicInfoName}\u0000${singerName}`, index, musicInfo)
     })
   } else {
     list.forEach((musicInfo, index) => {
       const musicInfoName = musicInfo.name.toLowerCase().trim()
-      handleFilter(musicInfoName, index, musicInfo)
+      const singerName = (musicInfo.singer ?? '').toLowerCase().trim()
+      handleFilter(`${musicInfoName}\u0000${singerName}`, index, musicInfo)
     })
   }
   const duplicateNames = Array.from(duplicateList)

@@ -115,6 +115,8 @@ export default forwardRef<ListMusicSortType, {}>((props, ref) => {
     show(listInfo) {
       setTitle(listInfo.name)
       selectedListInfo.current = listInfo
+      // 每次打开都清空上次的排序条件，避免对另一个列表直接按旧条件排序。
+      formTypeRef.current?.reset()
       if (visible) handleShow()
       else {
         setVisible(true)

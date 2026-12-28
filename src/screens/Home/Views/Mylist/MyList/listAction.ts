@@ -93,6 +93,12 @@ export const handleExport = (listInfo: LX.List.MyListInfo, path: string) => {
 }
 
 export const handleSync = (listInfo: LX.List.UserListInfo) => {
+  // 没有来源歌单 id 的列表无法同步；syncSourceList 对缺失 sourceListId 会直接返回，
+  // 若不拦截会提示“更新成功”但实际什么也没做。
+  if (!listInfo.source || !listInfo.sourceListId) {
+    toast(global.i18n.t('list_update_error', { name: listInfo.name }))
+    return
+  }
   void confirmDialog({
     title: global.i18n.t('list_sync'),
     message: global.i18n.t('list_sync_confirm_tip', { name: listInfo.name }),

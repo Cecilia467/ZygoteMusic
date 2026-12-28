@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 
-import { search } from '@/core/search/songlist'
+import { cancelPendingSearch, search } from '@/core/search/songlist'
 import Songlist, { type SonglistProps, type SonglistType } from '@/screens/Home/Views/SongList/components/Songlist'
 import searchSonglistState, { type Source } from '@/store/search/songlist/state'
 
@@ -27,6 +27,9 @@ export default forwardRef<MusicListType, {}>((props, ref) => {
       listRef.current?.setList([])
       const cached = searchSonglistState.listInfos[source]!
       if (searchSonglistState.searchText == text && searchSonglistState.source == source && cached.list.length) {
+        // 同 MusicList：缓存命中不会走 core.search，需作废在途请求，避免迟到回包
+        // 覆盖 store 后与新关键词的加载更多混在一起。
+        cancelPendingSearch?.()
         requestAnimationFrame(() => {
           if (!isLatest(seq)) return
           listRef.current?.setList(cached.list)

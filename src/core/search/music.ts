@@ -29,6 +29,17 @@ const nextRequestSeq = (sourceId: Source) => {
 let activeRequest: { sourceId: Source, seq: number } | null = null
 
 /**
+ * 作废当前所有在途搜索请求。
+ * 搜索页命中 UI 缓存时不会真正调用 `search()`，但此时可能仍有同一来源/旧来源的
+ * 请求在途；若不通知 core，迟到的回包仍会被视为“最新”并写入 store，导致界面显示
+ * 缓存关键词的结果而 store 被另一个关键词覆盖，后续加载更多会把两个关键词的结果
+ * 拼在一起。
+ */
+export const cancelPendingSearch = () => {
+  activeRequest = null
+}
+
+/**
  * 搜索歌曲（单源）
  * @param text 关键词
  * @param page 页码

@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import OnlineList, { type OnlineListType, type OnlineListProps } from '@/components/OnlineList'
-import { clearListDetail, getListDetail, setListDetail, setListDetailInfo } from '@/core/songlist'
+import { getListDetail, setListDetail, setListDetailInfo } from '@/core/songlist'
 import songlistState from '@/store/songlist/state'
 import Header, { type HeaderType } from './Header'
 import { useListInfo } from './state'
@@ -22,13 +22,16 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) 
   const isLatest = (seq: number) => !isUnmountedRef.current && seq === requestSeqRef.current
 
   const updateHeader = () => {
-    const detailInfo = songlistState.listDetailInfo.info
+    const detail = songlistState.listDetailInfo
+    // 全局 listDetailInfo 可能属于另一个详情页（若导航栈中同时存在多个详情页），
+    // 只有 (source,id) 匹配时才使用其详情信息，否则回退到本页导航参数。
+    const detailInfo = detail.id == info.id && detail.source == info.source ? detail.info : null
     headerRef.current?.setInfo({
-      name: (info.name || detailInfo.name) ?? '',
-      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-      desc: detailInfo.desc || info.desc || '',
-      playCount: (info.play_count ?? detailInfo.play_count) ?? '',
-      imgUrl: info.img ?? detailInfo.img,
+      // 详情接口返回的最新信息优先于导航参数，否则刷新后头部仍显示进入时的旧名称/封面。
+      name: detailInfo?.name ? detailInfo.name : (info.name ?? ''),
+      desc: detailInfo?.desc ? detailInfo.desc : (info.desc ?? ''),
+      playCount: detailInfo?.play_count ?? info.play_count ?? '',
+      imgUrl: detailInfo?.img ?? info.img,
     })
   }
 
@@ -51,7 +54,7 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) 
       }
       listRef.current?.setStatus('loading')
       const page = 1
-      setListDetailInfo(info.source, info.id)
+      setListDetailInfo(source, id)
       updateHeader()
       return getListDetail(id, source, page).then((listDetail) => {
         if (!isLatest(seq)) return
@@ -65,7 +68,6 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) 
         })
       }).catch(() => {
         if (!isLatest(seq)) return
-        if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
         listRef.current?.setStatus('error')
       })
     },
@@ -83,33 +85,39 @@ export default forwardRef<MusicListType, MusicListProps>(({ componentId }, ref) 
     const page = 1
     const seq = ++requestSeqRef.current
     listRef.current?.setStatus('refreshing')
-    getListDetail(songlistState.listDetailInfo.id, songlistState.listDetailInfo.source, page, true).then((listDetail) => {
+    const { id, source } = info
+    getListDetail(id, source, page, true).then((listDetail) => {
       if (!isLatest(seq)) return
       if (!listDetail || !Array.isArray(listDetail.list)) throw new Error('Invalid songlist detail')
-      const result = setListDetail(listDetail, songlistState.listDetailInfo.id, page)
+      const result = setListDetail(listDetail, id, page)
       if (!isLatest(seq)) return
+      // 刷新成功后同步更新头部（名称/简介/封面/播放量）。
+      updateHeader()
       listRef.current?.setList(result.list)
       listRef.current?.setStatus(songlistState.listDetailInfo.maxPage <= page ? 'end' : 'idle')
     }).catch(() => {
       if (!isLatest(seq)) return
-      if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
+      // 刷新失败保留 store 中的 id/source 与旧列表，错误重试会重新走刷新；
+      // 清空 id 会让后续重试/加载更多/播放全部永久失败。
       listRef.current?.setStatus('error')
     })
   }
   const handleLoadMore: OnlineListProps['onLoadMore'] = () => {
     const seq = ++requestSeqRef.current
     listRef.current?.setStatus('loading')
-    const page = songlistState.listDetailInfo.list.length ? songlistState.listDetailInfo.page + 1 : 1
-    getListDetail(songlistState.listDetailInfo.id, songlistState.listDetailInfo.source, page).then((listDetail) => {
+    const { id, source } = info
+    const detail = songlistState.listDetailInfo
+    const isCurrent = detail.id == id && detail.source == source
+    const page = isCurrent && detail.list.length ? detail.page + 1 : 1
+    getListDetail(id, source, page).then((listDetail) => {
       if (!isLatest(seq)) return
       if (!listDetail || !Array.isArray(listDetail.list)) throw new Error('Invalid songlist detail')
-      const result = setListDetail(listDetail, songlistState.listDetailInfo.id, page)
+      const result = setListDetail(listDetail, id, page)
       if (!isLatest(seq)) return
       listRef.current?.setList(result.list, true)
       listRef.current?.setStatus(songlistState.listDetailInfo.maxPage <= page ? 'end' : 'idle')
     }).catch(() => {
       if (!isLatest(seq)) return
-      if (songlistState.listDetailInfo.list.length && page == 1) clearListDetail()
       listRef.current?.setStatus('error')
     })
   }

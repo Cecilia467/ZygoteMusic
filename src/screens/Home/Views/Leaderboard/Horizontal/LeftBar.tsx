@@ -82,11 +82,9 @@ export default forwardRef<LeftBarType, LeftBarProps>(({ onChangeList }, ref) => 
     onChangeList(boundInfo.current.source, id)
   }
   const onPlay: BoardsListProps['onPlay'] = (id) => {
-    boundInfo.current.id = id
     void handlePlay(id)
   }
   const onCollect: BoardsListProps['onCollect'] = (id, name) => {
-    boundInfo.current.id = id
     void handleCollect(id, name, boundInfo.current.source)
   }
 

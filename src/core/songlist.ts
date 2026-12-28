@@ -247,6 +247,9 @@ export const getListDetailAll = async(source: LX.OnlineSource, id: string, isRef
   }
 
   const loadData = async(page: number): Promise<ListDetailInfo> => {
+    // 刷新（isRefresh）会替换整个 Map；旧 Map 里已缓存的页不能再返回，否则会与
+    // 刷新后的新页混在一起。发现缓存被替换就放弃本次全量读取，由调用方重试。
+    if (listCache !== cache.get(listKey)) throw new Error('songlist cache refreshed')
     const pageKey = getPageKey(source, id, page)
     const pageCache = listCache.get(pageKey)
     if (pageCache) return pageCache.data

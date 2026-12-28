@@ -61,9 +61,20 @@ interface DownloadJob {
   jobId: number | null
   stopped: boolean
   tempFilePath: string
+  /** 是否已经进入“复制成品到目标路径”及之后的阶段；此时旧 job 可能正在写目标文件。 */
+  copyStarted: boolean
 }
 
 const runningTasks = new Map<string, DownloadJob>()
+// 只统计未停止的 job：暂停后旧 job 仍可能在收尾（拉歌词/复制），但不应继续占用并发槽位，
+// 否则排队中的任务会被阻塞到旧 job 的异步步骤结束。
+const getActiveJobCount = () => {
+  let count = 0
+  for (const job of runningTasks.values()) {
+    if (!job.stopped) count++
+  }
+  return count
+}
 // 记录“当前任务确实把成品写到了目标路径”。只有这些任务在移除/取消时才能删除目标文件，
 // 避免下载失败任务（例如同名文件已存在）在移除时误删其他任务或用户已有的成品。
 const ownedTargetFiles = new WeakSet<LX.Download.ListItem>()
@@ -464,6 +475,9 @@ const downloadToTemp = async(task: LX.Download.ListItem, job: DownloadJob, tempF
       if (!url) throw err
       task.metadata.url = url
       if (updateFileInfoByUrl(task, url)) {
+        // 扩展名/文件名已变化（例如刷新链接后从 mp3 变成 flac）。重新执行同名去重，
+        // 否则新文件名会丢掉启动时分配的“ (2)”后缀，与同目录其他任务的目标文件撞名。
+        if (task.metadata.filePath) ensureUniqueTargetName(task, getFileDir(task.metadata.filePath))
         // 扩展名变化时临时文件也换用新扩展名，避免后续按错误容器格式写入标签
         const nextTempFilePath = currentTempFilePath.replace(/\.[^./\\]+$/, `.${task.metadata.ext}`)
         if (nextTempFilePath != currentTempFilePath) {
@@ -481,8 +495,34 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
     jobId: null,
     stopped: false,
     tempFilePath: '',
+    copyStarted: false,
   }
   runningTasks.set(task.id, job)
+  // 覆盖模式下旧成品的临时备份；复制成功完成前一直保留，失败/暂停时恢复。
+  let overwriteBackupPath: string | null = null
+  // 只有当本 job 仍是该任务当前 job（或任务已被移除、无新 job 接管）时才允许清理目标文件。
+  // 暂停后立即恢复/移除后重新添加同一任务时，旧 job 不能删掉新 job 写出的成品。
+  const canCleanupTarget = () => {
+    const current = runningTasks.get(task.id)
+    return current === job || current == null
+  }
+  const discardOverwriteBackup = async() => {
+    if (!overwriteBackupPath) return
+    const backupPath = overwriteBackupPath
+    overwriteBackupPath = null
+    await unlink(backupPath).catch(() => {})
+  }
+  const restoreOverwriteBackup = async(savePath: string) => {
+    if (!overwriteBackupPath) return
+    const backupPath = overwriteBackupPath
+    overwriteBackupPath = null
+    try {
+      await copyFile(backupPath, `${savePath.replace(/\/+$/, '')}/${task.metadata.fileName}`)
+    } catch (err: any) {
+      log.warn('restore overwritten file failed: ' + (err?.message ?? ''))
+    }
+    await unlink(backupPath).catch(() => {})
+  }
 
   try {
     if (!task.metadata.url) {
@@ -535,37 +575,88 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
     const lyricEmbedded = await embedMeta(tempFilePath, task, lyricInfo)
     if (job.stopped) return
 
-    // 下载期间可能有其他同名任务已经完成，写文件前再检查一次
-    if (!await checkExistFile(task, savePath, true)) return
-    if (job.stopped) return
+    // 下载期间可能有其他同名任务已经完成，写文件前再检查一次。
+    // 覆盖模式：先把已有成品备份到临时目录；复制失败或任务暂停时恢复，避免丢旧文件。
+    if (!settingState.setting['download.skipExistFile']) {
+      const existingFile = await getFileByName(savePath, task.metadata.fileName)
+      if (existingFile?.path) {
+        await mkdir(downloadTempDir).catch(() => {})
+        const backupPath = `${downloadTempDir}/overwrite_${Date.now()}_${Math.random().toString(36).substring(2)}_${task.metadata.fileName}`
+        try {
+          await copyFile(existingFile.path, backupPath)
+          overwriteBackupPath = backupPath
+        } catch (err: any) {
+          log.warn('backup existing file failed: ' + (err?.message ?? ''))
+        }
+      }
+    }
+    if (!await checkExistFile(task, savePath, true)) {
+      await discardOverwriteBackup()
+      return
+    }
+    if (job.stopped) {
+      // 覆盖模式旧文件可能已被 checkExistFile 删除；恢复备份后再退出。
+      await restoreOverwriteBackup(savePath)
+      return
+    }
 
+    // 从这里开始旧 job 可能正在写目标文件；恢复/移除期间旧 job 的收尾必须等它结束，
+    // 因此 startTask 看到 copyStarted 的 stopped job 时会延后新 job 启动。
+    job.copyStarted = true
     try {
       await copyFile(tempFilePath, task.metadata.filePath)
     } catch (err) {
-      await removeFileByName(savePath, task.metadata.fileName)
+      if (canCleanupTarget()) {
+        await removeFileByName(savePath, task.metadata.fileName)
+        await restoreOverwriteBackup(savePath)
+      } else {
+        await discardOverwriteBackup()
+      }
       throw err
     }
     // 复制期间用户可能已暂停/移除任务：copyFile 已经落盘，必须清理刚写出的文件，
     // 否则暂停会继续变成 completed，移除则会留下无任务记录的孤儿成品。
     if (job.stopped) {
-      await removeFileByName(savePath, task.metadata.fileName)
+      if (canCleanupTarget()) {
+        await removeFileByName(savePath, task.metadata.fileName)
+        await restoreOverwriteBackup(savePath)
+      } else {
+        await discardOverwriteBackup()
+      }
       return
     }
     ownedTargetFiles.add(task)
 
+    const lyricFallback = !lyricEmbedded && settingState.setting['download.isEmbedLyric'] && !!lyricInfo?.lyric
     if (settingState.setting['download.isDownloadLrc'] && lyricInfo?.lyric) {
       const lrcPath = task.metadata.filePath.replace(/\.[^./\\]+$/, '.lrc')
-      await saveLrcFile(lyricInfo, lrcPath).catch((err: any) => {
-        log.warn('save lrc file failed: ' + (err?.message ?? ''))
-      })
+      // 容器不支持嵌入歌词且同时开启“嵌入歌词”时，这次侧车写入就是最终侧车：
+      // 合并两边的翻译/罗马音开关，并按 lrcFormat 写一次，避免随后被无格式写入覆盖。
+      if (lyricFallback) {
+        await saveLrcFile(lyricInfo, lrcPath, {
+          t: settingState.setting['download.isDownloadTLrc'] || settingState.setting['download.isEmbedLyricT'],
+          r: settingState.setting['download.isDownloadRLrc'] || settingState.setting['download.isEmbedLyricR'],
+        }).catch((err: any) => {
+          log.warn('save lrc file failed: ' + (err?.message ?? ''))
+        })
+      } else {
+        await saveLrcFile(lyricInfo, lrcPath).catch((err: any) => {
+          log.warn('save lrc file failed: ' + (err?.message ?? ''))
+        })
+      }
     }
     if (job.stopped) {
-      await removeFileByName(savePath, task.metadata.fileName)
-      await unlink(task.metadata.filePath.replace(/\.[^./\\]+$/, '.lrc')).catch(() => {})
+      if (canCleanupTarget()) {
+        await removeFileByName(savePath, task.metadata.fileName)
+        await unlink(task.metadata.filePath.replace(/\.[^./\\]+$/, '.lrc')).catch(() => {})
+        await restoreOverwriteBackup(savePath)
+      } else {
+        await discardOverwriteBackup()
+      }
       ownedTargetFiles.delete(task)
       return
     }
-    if (!lyricEmbedded && settingState.setting['download.isEmbedLyric'] && lyricInfo?.lyric) {
+    if (lyricFallback && !settingState.setting['download.isDownloadLrc'] && lyricInfo?.lyric) {
       // 容器不支持嵌入歌词（如 raw ADTS AAC、wma）或嵌入失败时，writeMediaTags 只在临时文件旁
       // 写了 .lrc（会被 finally 清理）；这里把歌词写到成品文件旁，避免成品缺少歌词。
       // 支持嵌入的容器（mp3/flac/ogg/oga/opus/wav/m4a/m4b/m4r/ape）已嵌入标签，不再重复写侧车。
@@ -582,12 +673,18 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
       }
     }
     if (job.stopped) {
-      await removeFileByName(savePath, task.metadata.fileName)
-      await unlink(task.metadata.filePath.replace(/\.[^./\\]+$/, '.lrc')).catch(() => {})
+      if (canCleanupTarget()) {
+        await removeFileByName(savePath, task.metadata.fileName)
+        await unlink(task.metadata.filePath.replace(/\.[^./\\]+$/, '.lrc')).catch(() => {})
+        await restoreOverwriteBackup(savePath)
+      } else {
+        await discardOverwriteBackup()
+      }
       ownedTargetFiles.delete(task)
       return
     }
 
+    await discardOverwriteBackup()
     setStatus(task, DOWNLOAD_STATUS.COMPLETED)
   } catch (err: any) {
     if (job.stopped || err?.code == 'DOWNLOAD_STOPPED') return
@@ -600,6 +697,8 @@ const handleStartTask = async(task: LX.Download.ListItem) => {
     }
     handleError(task, err)
   } finally {
+    // 任何未走到 restore/discard 的异常路径都不要把覆盖备份留在临时目录。
+    if (overwriteBackupPath) await unlink(overwriteBackupPath).catch(() => {})
     if (job.tempFilePath) {
       await unlink(job.tempFilePath).catch(() => {})
       // On web/UWP writeMediaTags may write a sidecar next to the temporary audio when the
@@ -616,6 +715,10 @@ const startTask = (task: LX.Download.ListItem): boolean => {
   const existingJob = runningTasks.get(task.id)
   if (existingJob) {
     if (!existingJob.stopped) return false
+    // 旧 job 已进入复制/写成品阶段：它可能正在写目标文件或即将恢复覆盖备份。
+    // 此时不能立刻启动新 job（会与旧 job 的复制/清理互相覆盖），等旧 job 的
+    // finally 删除 Map 条目并再次 checkStartTask 时再启动。
+    if (existingJob.copyStarted) return false
     // A paused job can still be unwinding its async cleanup. Replace its map
     // entry so resuming the task is not blocked forever; the old job's finally
     // checks identity before deleting the new entry.
@@ -635,7 +738,7 @@ const checkStartTask = () => {
   const maxDownloadNum = Math.max(1, Math.min(6, settingState.setting['download.maxDownloadNum'] ?? 3))
   // 已经尝试启动但被同 id 运行中任务挡住的条目，本轮不再反复命中，避免 while 死循环。
   const attemptedIds = new Set<string>()
-  while (runningTasks.size < maxDownloadNum) {
+  while (getActiveJobCount() < maxDownloadNum) {
     const task = downloadState.downloadList.find(item => item.status == DOWNLOAD_STATUS.WAITING && !attemptedIds.has(item.id))
     if (!task) break
     attemptedIds.add(task.id)
@@ -737,7 +840,7 @@ export const startDownloadTasks = (list: LX.Download.ListItem[]) => {
     switch (task.status) {
       case DOWNLOAD_STATUS.PAUSE:
       case DOWNLOAD_STATUS.ERROR:
-        if (runningTasks.size < maxDownloadNum) {
+        if (getActiveJobCount() < maxDownloadNum) {
           if (!startTask(task)) setStatus(task, DOWNLOAD_STATUS.WAITING)
         } else setStatus(task, DOWNLOAD_STATUS.WAITING)
         break
@@ -789,7 +892,10 @@ export const removeDownloadTasks = (ids: string[]) => {
       job.stopped = true
       if (job.jobId != null) stopDownload(job.jobId)
       void unlink(job.tempFilePath).catch(() => {})
-      runningTasks.delete(task.id)
+      // 已进入复制阶段的 job 可能仍在写目标文件：保留 Map 条目直到它的 finally 收尾，
+      // 这样立即重新添加同一任务时 startTask 能看到 copyStarted 并延后启动，避免互相覆盖。
+      // 并发槽位由 getActiveJobCount 按 stopped 过滤，不需要靠删除条目来释放。
+      if (!job.copyStarted) runningTasks.delete(task.id)
     }
 
     // 只删除本任务确实写出的未完成文件；失败任务/同名冲突任务不得删除其他任务的成品。

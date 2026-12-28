@@ -29,6 +29,8 @@ export const debounceSearchList = debounce((text: string, list: LX.List.ListMusi
 export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScrollToInfo }, ref) => {
   const searchTipListRef = useRef<SearchTipListType<LX.Music.MusicInfo>>(null)
   const [visible, setVisible] = useState(false)
+  // 用户是否仍希望看到提示层：点背景关闭后，在途/后续防抖结果不得重新弹出。
+  const visibleListRef = useRef(false)
   const currentListIdRef = useRef('')
   const currentKeywordRef = useRef('')
 
@@ -40,7 +42,7 @@ export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScroll
       void getListMusics(id).then(list => {
         debounceSearchList(keyword, list, (list) => {
           // 关键词已清空/变化时，旧的防抖结果不能再弹出（即使列表 id 未变）。
-          if (currentKeywordRef.current !== keyword || currentListIdRef.current != id) return
+          if (!visibleListRef.current || currentKeywordRef.current !== keyword || currentListIdRef.current != id) return
           searchTipListRef.current?.setList(list)
         })
       })
@@ -51,6 +53,7 @@ export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScroll
 
   useImperativeHandle(ref, () => ({
     search(keyword, height) {
+      visibleListRef.current = true
       if (visible) handleShowList(keyword, height)
       else {
         setVisible(true)
@@ -60,6 +63,7 @@ export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScroll
       }
     },
     hide() {
+      visibleListRef.current = false
       currentKeywordRef.current = ''
       currentListIdRef.current = ''
       searchTipListRef.current?.setList([])
@@ -70,9 +74,11 @@ export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScroll
     const updateList = (id: string) => {
       currentListIdRef.current = id
       if (!currentKeywordRef.current) return
+      const keyword = currentKeywordRef.current
       void getListMusics(listState.activeListId).then(list => {
-        debounceSearchList(currentKeywordRef.current, list, (list) => {
-          if (currentListIdRef.current != id) return
+        debounceSearchList(keyword, list, (list) => {
+          // 列表更新触发的重搜也要校验关键词与可见性：清空关键词/点背景关闭后旧结果不得复现。
+          if (!visibleListRef.current || currentKeywordRef.current !== keyword || currentListIdRef.current != id) return
           searchTipListRef.current?.setList(list)
         })
       })
@@ -114,7 +120,10 @@ export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScroll
       ? <SearchTipList
           ref={searchTipListRef}
           renderItem={renderItem}
-          onPressBg={() => searchTipListRef.current?.setList([])}
+          onPressBg={() => {
+            visibleListRef.current = false
+            searchTipListRef.current?.setList([])
+          }}
           keyExtractor={getkey}
           getItemLayout={getItemLayout}
         />

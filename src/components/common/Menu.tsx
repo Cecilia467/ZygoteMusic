@@ -81,7 +81,8 @@ const Menu = ({
     const baseWidth = width ?? menuSize.width ?? defaultMenuItemWidth
     return {
       width: Math.min(Math.max(baseWidth, contentWidth), maxWidth),
-      height: height ?? menuSize.height ?? itemHeight,
+      // menuSize.height 来自触发按钮高度，不能当作菜单项高度（紧凑按钮会得到 <44px 的行）。
+      height: height ?? itemHeight,
     }
   }, [menus, textSize, itemHeight, itemPaddingX, menuSize, width, height, windowSize.width, theme])
 
@@ -119,7 +120,7 @@ const Menu = ({
           return (
             <Row key={menu.action} divider={false} style={{ height: menuItemStyle.height, backgroundColor: active ? theme['c-menu-active-bg'] : undefined }}>
               <Button variant="plain" className="flex-1 flex-row items-center justify-between gap-2" style={{ ...styles.menuItem, paddingHorizontal: itemPaddingX }} disabled={menu.disabled}
-                accessibilityState={{ selected: active }} onPress={active ? undefined : () => { menuPress(menu) }}>
+                accessibilityState={{ selected: active }} onPress={() => { menuPress(menu) }}>
                 <Text className={active && theme['b-menu-check'] === 0 ? 'font-semibold' : undefined} color={active ? theme['c-menu-active-fg'] : undefined} style={{ textAlign: center ? 'center' : 'left', flexShrink: 1 }} size={textSize} numberOfLines={1}>{menu.label}</Text>
                 {active && theme['b-menu-check'] === 1 ? <Icon name="check" rawSize={18} color={theme['c-menu-active-fg']} /> : null}
               </Button>

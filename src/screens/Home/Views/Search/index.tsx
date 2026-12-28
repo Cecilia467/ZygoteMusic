@@ -10,6 +10,7 @@ import { createStyle } from '@/utils/tools'
 import TipList, { type TipListType } from './TipList'
 import List, { type ListType } from './List'
 import { addHistoryWord, setTempSource } from '@/core/search/search'
+import { useSettingValue } from '@/store/setting/hook'
 
 
 interface SearchInfo {
@@ -19,8 +20,13 @@ interface SearchInfo {
 
 const sourcesByType = { music: searchMusicState.sources, songlist: searchSonglistState.sources }
 
-function getAvailableSource(type: SearchType, source: SearchInfo['source']) {
+const getVisibleSources = (type: SearchType, biliEnabled: boolean) => {
   const sources = sourcesByType[type]
+  return biliEnabled ? sources : sources.filter(source => source !== 'bili')
+}
+
+function getAvailableSource(type: SearchType, source: SearchInfo['source'], biliEnabled: boolean) {
+  const sources = getVisibleSources(type, biliEnabled)
   return sources.includes(source) ? source : (sources[0] ?? 'kw')
 }
 
@@ -37,17 +43,21 @@ export default () => {
   const settingLoadSeqRef = useRef(0)
   const [searchType, setSearchType] = useState<SearchType | null>(null)
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const biliEnabled = useSettingValue('bili.enable')
+  const biliEnabledRef = useRef(biliEnabled)
+  biliEnabledRef.current = biliEnabled
 
   useEffect(() => {
     let active = true
     const seq = ++settingLoadSeqRef.current
     void getSearchSetting().then(info => {
       if (!active || seq !== settingLoadSeqRef.current) return
-      const source = getAvailableSource(info.type, info.source)
+      const source = getAvailableSource(info.type, info.source, biliEnabledRef.current)
       setTempSource(source)
+      searchTipListRef.current?.reset()
       searchInfo.current = { source, searchType: info.type }
       setSearchType(info.type)
-      headerBarRef.current?.setSourceList(sourcesByType[info.type], source)
+      headerBarRef.current?.setSourceList(getVisibleSources(info.type, biliEnabledRef.current), source)
       const text = queryTextRef.current
       headerBarRef.current?.setText(text)
       listRef.current?.loadList(text, source, info.type)
@@ -55,11 +65,16 @@ export default () => {
 
     const handleTypeChange = (type: SearchType) => {
       settingLoadSeqRef.current += 1
-      const source = getAvailableSource(type, searchInfo.current.source)
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current)
+        timeoutRef.current = null
+      }
+      searchTipListRef.current?.reset()
+      const source = getAvailableSource(type, searchInfo.current.source, biliEnabledRef.current)
       setTempSource(source)
       searchInfo.current = { source, searchType: type }
       setSearchType(type)
-      headerBarRef.current?.setSourceList(sourcesByType[type], source)
+      headerBarRef.current?.setSourceList(getVisibleSources(type, biliEnabledRef.current), source)
       void saveSearchSetting({ type, source })
       listRef.current?.loadList(queryTextRef.current, source, type)
     }
@@ -75,6 +90,25 @@ export default () => {
     }
   }, [])
 
+  // The Bilibili source is experimental and hidden by default. When the
+  // switch changes while the search page is mounted, refresh the selector and
+  // move an already-selected Bilibili source back to the first visible one.
+  useEffect(() => {
+    const type = searchInfo.current.searchType
+    const sources = getVisibleSources(type, biliEnabled)
+    let source = searchInfo.current.source
+    if (!sources.includes(source)) {
+      source = sources[0] ?? 'kw'
+      settingLoadSeqRef.current += 1
+      searchInfo.current.source = source
+      setTempSource(source)
+      searchTipListRef.current?.reset()
+      void saveSearchSetting({ source })
+      listRef.current?.loadList(queryTextRef.current, source, type)
+    }
+    headerBarRef.current?.setSourceList(sources, source)
+  }, [biliEnabled])
+
 
   const handleLayout = (e: LayoutChangeEvent) => {
     layoutHeightRef.current = e.nativeEvent.layout.height
@@ -82,6 +116,12 @@ export default () => {
 
   const handleSourceChange: HeaderBarProps['onSourceChange'] = (source) => {
     settingLoadSeqRef.current += 1
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current)
+      timeoutRef.current = null
+    }
+    // 切源后旧来源的提示必须立刻收起并清空，否则会展示旧源提示或被迟到回包覆盖。
+    searchTipListRef.current?.reset()
     searchInfo.current.source = source
     setTempSource(source)
     void saveSearchSetting({ source })
@@ -106,7 +146,8 @@ export default () => {
     const keyword = text.trim()
     queryTextRef.current = keyword
     handleHideTipList()
-    searchTipListRef.current?.search(keyword, layoutHeightRef.current)
+    // 只同步关键词，不在提交后重新请求/展开提示层。
+    searchTipListRef.current?.syncKeyword(keyword)
     headerBarRef.current?.setText(keyword)
     headerBarRef.current?.blur()
     void addHistoryWord(keyword)

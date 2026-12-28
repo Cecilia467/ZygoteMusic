@@ -5,18 +5,23 @@ import type { Source as SongListSource } from '@/store/search/songlist/state'
 import MusicList, { type MusicListType } from './MusicList'
 import BlankView, { type BlankViewType } from './BlankView'
 import SonglistList from './SonglistList'
+import UpList, { type UpListType } from './UpList'
+import { type UpItem } from '@/store/search/up/state'
 
 interface ListProps {
   onSearch: (keyword: string) => void
+  onOpenUp: (up: UpItem) => void
 }
 export interface ListType {
   loadList: (text: string, source: MusicSource | SongListSource, type: SearchState['searchType']) => void
 }
 
-export default forwardRef<ListType, ListProps>(({ onSearch }, ref) => {
+export default forwardRef<ListType, ListProps>(({ onSearch, onOpenUp }, ref) => {
   const [listType, setListType] = useState<SearchState['searchType']>('music')
   const [showBlankView, setShowListView] = useState(true)
-  const listRef = useRef<MusicListType>(null)
+  const musicListRef = useRef<MusicListType>(null)
+  const songlistListRef = useRef<MusicListType>(null)
+  const upListRef = useRef<UpListType>(null)
   const blankViewRef = useRef<BlankViewType>(null)
 
   useImperativeHandle(ref, () => ({
@@ -25,7 +30,9 @@ export default forwardRef<ListType, ListProps>(({ onSearch }, ref) => {
         setShowListView(false)
         setListType(type)
         requestAnimationFrame(() => {
-          listRef.current?.loadList(text, source)
+          if (type === 'up') upListRef.current?.loadList(text, source)
+          else if (type === 'songlist') songlistListRef.current?.loadList(text, source)
+          else musicListRef.current?.loadList(text, source)
         })
       } else {
         setShowListView(true)
@@ -39,8 +46,10 @@ export default forwardRef<ListType, ListProps>(({ onSearch }, ref) => {
   return (
     showBlankView
       ? <BlankView ref={blankViewRef} onSearch={onSearch} />
-      : listType == 'songlist'
-        ? <SonglistList ref={listRef} />
-        : <MusicList ref={listRef} />
+      : listType === 'up'
+        ? <UpList ref={upListRef} onOpenUp={onOpenUp} />
+        : listType == 'songlist'
+          ? <SonglistList ref={songlistListRef} />
+          : <MusicList ref={musicListRef} />
   )
 })

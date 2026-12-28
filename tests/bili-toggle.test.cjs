@@ -37,7 +37,7 @@ test('search sources and hot searches hide Bilibili until the switch is enabled'
   const search = read('src/screens/Home/Views/Search/index.tsx')
   assert.match(search, /sources\.filter\(source => source !== 'bili'\)/)
   assert.match(search, /getVisibleSources\(type, biliEnabled\)/)
-  assert.match(search, /getAvailableSource\(info\.type, info\.source, biliEnabledRef\.current\)/)
+  assert.match(search, /normalizeSelection\(info\.type, info\.source, biliEnabledRef\.current\)/)
   const hot = read('src/core/hotSearch.ts')
   assert.match(hot, /source === 'bili' && !settingState\.setting\['bili\.enable'\]/)
 })

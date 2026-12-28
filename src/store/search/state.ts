@@ -1,4 +1,4 @@
-export type SearchType = 'music' | 'songlist'
+export type SearchType = 'music' | 'songlist' | 'up'
 
 export interface InitState {
   temp_source: LX.OnlineSource

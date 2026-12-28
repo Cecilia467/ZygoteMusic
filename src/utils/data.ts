@@ -242,7 +242,7 @@ export const getSearchSetting = async() => {
         }
         // A stale/corrupted stored type would make the Search screen index
         // `sourcesByType[type]` as undefined and crash on mount.
-        if (merged.type !== 'music' && merged.type !== 'songlist') merged.type = DEFAULT_SETTING.search.type
+        if (merged.type !== 'music' && merged.type !== 'songlist' && merged.type !== 'up') merged.type = DEFAULT_SETTING.search.type
         if (typeof merged.source !== 'string' || !merged.source) merged.source = DEFAULT_SETTING.search.source
         if (typeof merged.temp_source !== 'string' || !merged.temp_source) merged.temp_source = merged.source
         searchSetting = merged

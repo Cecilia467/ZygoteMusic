@@ -224,6 +224,7 @@ test('TB2-06: an empty bvid falls back to a valid songmid for playback, pic and 
 
   const bili = loadTs('src/utils/musicSdk/bili/index.js', {
     './musicSearch': { default: {} },
+    './userSearch': { default: {} },
     './hotSearch': { default: {} },
     './musicInfo': { getView: async() => ({ cid: 1, aid: 2, pic: 'https://i0.hdslb.com/cover.jpg' }) },
     './playurl': { resolveBiliAudio: async() => ({}) },

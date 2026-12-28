@@ -19,6 +19,7 @@ type SourceSelectorType = _SourceSelectorType<Sources>
 
 export interface HeaderBarProps {
   searchType: SearchType | null
+  source: LX.OnlineSource
   onTypeChange: (type: SearchType) => void
   onSourceChange: SourceSelectorProps['onSourceChange']
   onTipSearch: SearchInputProps['onChangeText']
@@ -32,7 +33,7 @@ export interface HeaderBarType {
   blur: SearchInputType['blur']
 }
 
-export default forwardRef<HeaderBarType, HeaderBarProps>(({ searchType, onTypeChange, onSourceChange, onTipSearch, onSearch, onHideTipList, onShowTipList }, ref) => {
+export default forwardRef<HeaderBarType, HeaderBarProps>(({ searchType, source, onTypeChange, onSourceChange, onTipSearch, onSearch, onHideTipList, onShowTipList }, ref) => {
   const sourceSelectorRef = useRef<SourceSelectorType>(null)
   const searchInputRef = useRef<SearchInputType>(null)
   const theme = useTheme()
@@ -47,7 +48,7 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ searchType, onTypeCh
     <View className="z-10">
       <DiscoveryHeader>
         <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} />
-        <SearchTypeSelector type={searchType} onTypeChange={onTypeChange} />
+        <SearchTypeSelector type={searchType} source={source} onTypeChange={onTypeChange} />
       </DiscoveryHeader>
       <View
         className="mx-3 my-1.5 flex-row items-center px-2"

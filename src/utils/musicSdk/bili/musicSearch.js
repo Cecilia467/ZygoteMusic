@@ -39,6 +39,8 @@ export const rankSearchResults = (list, keyword) => {
 
 const UP_SESSION_LIMIT = 6
 const upSessions = new Map()
+const PINNED_UP_TTL = 5 * 60 * 1000
+let pinnedUp = null
 const getUpSessionKey = (keyword, size) => `${normalizeKey(keyword)}__${size}`
 const rememberUpSession = (key, session) => {
   upSessions.delete(key)
@@ -51,6 +53,9 @@ const rememberUpSession = (key, session) => {
 const findExactUp = (rawList, keyword) => {
   const key = normalizeKey(keyword)
   if (!key) return null
+  if (pinnedUp && pinnedUp.nameKey === key && Date.now() - pinnedUp.time < PINNED_UP_TTL) {
+    return { mid: pinnedUp.mid, author: pinnedUp.name, count: 1 }
+  }
   const counts = new Map()
   for (const item of rawList) {
     const mid = String(item?.mid ?? '').trim()
@@ -194,6 +199,14 @@ const fetchSearchBody = async(keyword, pageNum, size, retryNum = 0, order = '') 
 export default {
   limit: 30,
   rankSearchResults,
+  setPinnedUp(mid, name) {
+    const id = String(mid ?? '').trim()
+    const nameKey = normalizeKey(name)
+    pinnedUp = id && nameKey ? { mid: id, name: normalizeText(name), nameKey, time: Date.now() } : null
+  },
+  clearPinnedUp() {
+    pinnedUp = null
+  },
   async search(str, page = 1, limit = 30, retryNum = 0) {
     const keyword = String(str ?? '').trim()
     if (!keyword) return { list: [], allPage: 0, limit, total: 0, source: 'bili' }

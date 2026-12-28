@@ -11,6 +11,8 @@ import TipList, { type TipListType } from './TipList'
 import List, { type ListType } from './List'
 import { addHistoryWord, setTempSource } from '@/core/search/search'
 import { useSettingValue } from '@/store/setting/hook'
+import musicSdk from '@/utils/musicSdk'
+import { type UpItem } from '@/store/search/up/state'
 
 
 interface SearchInfo {
@@ -18,9 +20,14 @@ interface SearchInfo {
   searchType: SearchType
 }
 
-const sourcesByType = { music: searchMusicState.sources, songlist: searchSonglistState.sources }
+const sourcesByType: Record<SearchType, LX.OnlineSource[]> = {
+  music: searchMusicState.sources,
+  songlist: searchSonglistState.sources,
+  up: ['bili'],
+}
 
 const getVisibleSources = (type: SearchType, biliEnabled: boolean) => {
+  if (type === 'up') return biliEnabled ? ['bili'] as LX.OnlineSource[] : []
   const sources = sourcesByType[type]
   return biliEnabled ? sources : sources.filter(source => source !== 'bili')
 }
@@ -28,6 +35,19 @@ const getVisibleSources = (type: SearchType, biliEnabled: boolean) => {
 function getAvailableSource(type: SearchType, source: SearchInfo['source'], biliEnabled: boolean) {
   const sources = getVisibleSources(type, biliEnabled)
   return sources.includes(source) ? source : (sources[0] ?? 'kw')
+}
+
+const normalizeSelection = (type: SearchType, source: LX.OnlineSource, biliEnabled: boolean): SearchInfo => {
+  if (type === 'up') {
+    if (biliEnabled && source === 'bili') return { source: 'bili', searchType: 'up' }
+    // UP主 search is Bilibili-only. Switching away from Bilibili (or disabling
+    // the experimental source) returns to the normal song search of the
+    // requested source instead of forcing Bilibili back.
+    return { source: getAvailableSource('music', source, biliEnabled), searchType: 'music' }
+  }
+  // Bilibili has no playlist search; its second tab is UP主 search instead.
+  if (source === 'bili' && type === 'songlist') return { source: 'bili', searchType: 'music' }
+  return { source: getAvailableSource(type, source, biliEnabled), searchType: type }
 }
 
 export default () => {
@@ -42,6 +62,7 @@ export default () => {
   // 初始读取搜索设置是异步的；用户先切类型/来源后，迟到的初始设置不能覆盖用户选择。
   const settingLoadSeqRef = useRef(0)
   const [searchType, setSearchType] = useState<SearchType | null>(null)
+  const [searchSource, setSearchSource] = useState<LX.OnlineSource>('kw')
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
   const biliEnabled = useSettingValue('bili.enable')
   const biliEnabledRef = useRef(biliEnabled)
@@ -52,15 +73,18 @@ export default () => {
     const seq = ++settingLoadSeqRef.current
     void getSearchSetting().then(info => {
       if (!active || seq !== settingLoadSeqRef.current) return
-      const source = getAvailableSource(info.type, info.source, biliEnabledRef.current)
+      const selection = normalizeSelection(info.type, info.source, biliEnabledRef.current)
+      const { source, searchType: type } = selection
       setTempSource(source)
       searchTipListRef.current?.reset()
-      searchInfo.current = { source, searchType: info.type }
-      setSearchType(info.type)
-      headerBarRef.current?.setSourceList(getVisibleSources(info.type, biliEnabledRef.current), source)
+      searchInfo.current = selection
+      setSearchType(type)
+      setSearchSource(source)
+      headerBarRef.current?.setSourceList(getVisibleSources(type, biliEnabledRef.current), source)
       const text = queryTextRef.current
       headerBarRef.current?.setText(text)
-      listRef.current?.loadList(text, source, info.type)
+      if (type !== info.type || source !== info.source) void saveSearchSetting({ type, source })
+      listRef.current?.loadList(text, source, type)
     })
 
     const handleTypeChange = (type: SearchType) => {
@@ -70,13 +94,16 @@ export default () => {
         timeoutRef.current = null
       }
       searchTipListRef.current?.reset()
-      const source = getAvailableSource(type, searchInfo.current.source, biliEnabledRef.current)
+      const requestedSource = type === 'up' ? 'bili' : searchInfo.current.source
+      const selection = normalizeSelection(type, requestedSource, biliEnabledRef.current)
+      const { source, searchType: nextType } = selection
       setTempSource(source)
-      searchInfo.current = { source, searchType: type }
-      setSearchType(type)
-      headerBarRef.current?.setSourceList(getVisibleSources(type, biliEnabledRef.current), source)
-      void saveSearchSetting({ type, source })
-      listRef.current?.loadList(queryTextRef.current, source, type)
+      searchInfo.current = selection
+      setSearchType(nextType)
+      setSearchSource(source)
+      headerBarRef.current?.setSourceList(getVisibleSources(nextType, biliEnabledRef.current), source)
+      void saveSearchSetting({ type: nextType, source })
+      listRef.current?.loadList(queryTextRef.current, source, nextType)
     }
     global.app_event.on('searchTypeChanged', handleTypeChange)
 
@@ -94,19 +121,20 @@ export default () => {
   // switch changes while the search page is mounted, refresh the selector and
   // move an already-selected Bilibili source back to the first visible one.
   useEffect(() => {
-    const type = searchInfo.current.searchType
-    const sources = getVisibleSources(type, biliEnabled)
-    let source = searchInfo.current.source
-    if (!sources.includes(source)) {
-      source = sources[0] ?? 'kw'
+    const selection = normalizeSelection(searchInfo.current.searchType, searchInfo.current.source, biliEnabled)
+    const { source, searchType: type } = selection
+    const changed = type !== searchInfo.current.searchType || source !== searchInfo.current.source
+    if (changed) {
       settingLoadSeqRef.current += 1
-      searchInfo.current.source = source
+      searchInfo.current = selection
+      setSearchType(type)
+      setSearchSource(source)
       setTempSource(source)
       searchTipListRef.current?.reset()
-      void saveSearchSetting({ source })
+      void saveSearchSetting({ type, source })
       listRef.current?.loadList(queryTextRef.current, source, type)
     }
-    headerBarRef.current?.setSourceList(sources, source)
+    headerBarRef.current?.setSourceList(getVisibleSources(type, biliEnabled), source)
   }, [biliEnabled])
 
 
@@ -122,10 +150,28 @@ export default () => {
     }
     // 切源后旧来源的提示必须立刻收起并清空，否则会展示旧源提示或被迟到回包覆盖。
     searchTipListRef.current?.reset()
-    searchInfo.current.source = source
-    setTempSource(source)
-    void saveSearchSetting({ source })
-    listRef.current?.loadList(queryTextRef.current, source, searchInfo.current.searchType)
+    const selection = normalizeSelection(searchInfo.current.searchType, source, biliEnabledRef.current)
+    searchInfo.current = selection
+    setSearchType(selection.searchType)
+    setSearchSource(selection.source)
+    setTempSource(selection.source)
+    headerBarRef.current?.setSourceList(getVisibleSources(selection.searchType, biliEnabledRef.current), selection.source)
+    void saveSearchSetting({ type: selection.searchType, source: selection.source })
+    listRef.current?.loadList(queryTextRef.current, selection.source, selection.searchType)
+  }
+  const handleOpenUp = (up: UpItem) => {
+    // Pin the chosen mid so duplicate UP names still open the selected account.
+    musicSdk.bili.musicSearch.setPinnedUp?.(up.mid, up.name)
+    queryTextRef.current = up.name
+    headerBarRef.current?.setText(up.name)
+    searchTipListRef.current?.reset()
+    searchInfo.current = { source: 'bili', searchType: 'music' }
+    setSearchType('music')
+    setSearchSource('bili')
+    setTempSource('bili')
+    headerBarRef.current?.setSourceList(getVisibleSources('music', biliEnabledRef.current), 'bili')
+    void saveSearchSetting({ type: 'music', source: 'bili' })
+    listRef.current?.loadList(up.name, 'bili', 'music')
   }
   const handleTipSearch: HeaderBarProps['onTipSearch'] = (text) => {
     queryTextRef.current = text
@@ -166,6 +212,7 @@ export default () => {
       <HeaderBar
         ref={headerBarRef}
         searchType={searchType}
+        source={searchSource}
         onTypeChange={(type) => { global.app_event.searchTypeChanged(type) }}
         onSourceChange={handleSourceChange}
         onTipSearch={handleTipSearch}
@@ -175,7 +222,7 @@ export default () => {
       />
       <View style={styles.content} onLayout={handleLayout}>
         <TipList ref={searchTipListRef} onSearch={handleSearch} />
-        <List ref={listRef} onSearch={handleSearch} />
+        <List ref={listRef} onSearch={handleSearch} onOpenUp={handleOpenUp} />
       </View>
     </View>
   )

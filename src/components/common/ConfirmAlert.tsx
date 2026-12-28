@@ -92,7 +92,7 @@ export default forwardRef<ConfirmAlertType, ConfirmAlertProps>(({
           {children ?? <Text>{text}</Text>}
         </ScrollView>
       </View>
-      <Separator className="opacity-30" />
+              <Separator />
       <View style={[styles.btns, reverseBtn && styles.btnsReversedDirection]}>
         <Button variant="outline" style={styles.btn} onPress={handleCancel}>
           {cancelText || t('cancel')}

@@ -11,6 +11,12 @@ const jsx = require('react/jsx-runtime')
 const react = { memo: fn => fn }
 const reactNative = { View: 'View' }
 const utils = { cn: (...values) => values.filter(Boolean).join(' ') }
+const theme = {
+  'b-row-divider': 1,
+  'c-divider': '#333333',
+  'w-title': 600,
+  'c-selected-border': 'transparent',
+}
 
 function load(file, imports) {
   const filename = path.join(src, file)
@@ -97,11 +103,14 @@ test('each setting block closes with one divider while its heading keeps compact
     'react/jsx-runtime': jsx,
     'react-native': reactNative,
     '@/components/ui/text': { Text: 'Text' },
+    '@/store/theme/hook': { useTheme: () => theme },
   })
   const title = SubTitle({ title: 'Heading', children: 'content' })
   const [label, spacer, content] = title.props.children
   assert.equal(title.type, 'View')
-  assert.equal(title.props.className, 'border-b border-divider py-2')
+  assert.equal(title.props.className, 'py-2')
+  assert.equal(title.props.style.borderBottomWidth, 1)
+  assert.equal(title.props.style.borderBottomColor, theme['c-divider'])
   assert.equal(label.type, 'Text')
   assert.equal(label.props.children, 'Heading')
   assert.equal(spacer.type, 'View')
@@ -117,9 +126,12 @@ test('ordinary list rows keep their divider for lists outside settings', () => {
     'react/jsx-runtime': jsx,
     'react-native': reactNative,
     './utils': utils,
+    '@/store/theme/hook': { useTheme: () => theme },
   })
   const row = Row({ children: 'row' })
-  assert.match(row.props.className, /border-b border-divider/)
+  assert.equal(row.props.style[0].borderBottomWidth, 1)
+  assert.equal(row.props.style[0].borderBottomColor, theme['c-divider'])
+  assert.doesNotMatch(row.props.className, /border-b/)
 })
 
 const optionGroups = [

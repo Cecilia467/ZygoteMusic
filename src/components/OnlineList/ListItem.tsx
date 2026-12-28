@@ -10,6 +10,7 @@ import { scaleSizeH } from '@/utils/pixelRatio'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { getMenuPosition, type RowInfo } from '@/utils/tools'
 import SongRowArtwork from './SongRowArtwork'
+import { useTheme } from '@/store/theme/hook'
 
 const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
   const t = useI18n()
@@ -41,6 +42,7 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
   const itemHeight = scaleSizeH(LIST_ITEM_HEIGHT)
 
   const isSelected = selectedItems.has(item)
+  const theme = useTheme()
 
   const moreButtonRef = useRef<ButtonRef>(null)
   const handleShowMenu = (event?: any) => {
@@ -55,14 +57,14 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
       <Button variant="plain" className="h-full min-w-0 flex-1 flex-row items-center gap-2 pr-2" accessibilityState={{ selected: isSelected }} onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
         <SongRowArtwork item={item} />
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text size={14} className="font-semibold" numberOfLines={1}>{item.name}</Text>
+          <Text size={theme['s-list-title']} style={{ fontWeight: String(theme['w-list-title']) as any }} numberOfLines={1}>{item.name}</Text>
           <View className="flex-row items-center gap-1.5">
             {qualityTag ? <Badge>{qualityTag}</Badge> : null}
             {showSource ? <Badge>{item.source}</Badge> : null}
-            <Text className="shrink text-muted-foreground/75" size={12} numberOfLines={1}>{singer}</Text>
+            <Text className="shrink" color={theme['c-font-label']} size={theme['s-list-meta']} numberOfLines={1}>{singer}</Text>
           </View>
         </View>
-        {isShowInterval ? <Text className="tabular-nums text-muted-foreground/75" size={12} numberOfLines={1}>{item.interval}</Text> : null}
+        {isShowInterval ? <Text className="tabular-nums" color={theme['c-font-label']} size={theme['s-list-meta']} numberOfLines={1}>{item.interval}</Text> : null}
       </Button>
       <ListRowAction onPress={handleShowMenu} ref={moreButtonRef} />
     </Row>

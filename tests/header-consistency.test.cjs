@@ -40,6 +40,17 @@ test('all page and secondary header bars share one 48dp height token', () => {
 })
 
 test('shared secondary header primitives render one panel bar, one tab style and one action style', () => {
+  const theme = {
+    'h-secondary': 48,
+    'c-appbar': '#1C1B1F',
+    'b-header-border': 0,
+    'c-appbar-border': 'transparent',
+    'c-tab-active': '#D0BCFF',
+    'c-tab-inactive': '#CAC4D0',
+    'w-button': 500,
+    'b-tab-indicator': 1,
+    's-header-icon': 24,
+  }
   const api = load('components/common/SecondaryHeader.tsx', {
     react: { forwardRef: fn => fn },
     'react/jsx-runtime': jsx,
@@ -49,12 +60,15 @@ test('shared secondary header primitives render one panel bar, one tab style and
     '@/components/ui/text': { Text: 'Text' },
     '@/components/ui/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
     '@/config/constant': { SECONDARY_HEADER_HEIGHT: 48 },
+    '@/store/theme/hook': { useTheme: () => theme },
   })
 
   const bar = api.SecondaryHeader({ children: 'content' })
   assert.equal(bar.type, 'View')
   assert.equal(bar.props.style[0].height, 48)
-  assert.match(bar.props.className, /\bborder-b border-border bg-panel px-2\b/)
+  assert.equal(bar.props.style[0].backgroundColor, theme['c-appbar'])
+  assert.equal(bar.props.style[0].borderBottomWidth, 0)
+  assert.match(bar.props.className, /\bshrink-0 flex-row items-center px-2\b/)
   assert.equal(bar.props.children, 'content')
 
   const activeTab = api.HeaderTab({ label: 'Hot', selected: true, onPress() {} })
@@ -64,14 +78,18 @@ test('shared secondary header primitives render one panel bar, one tab style and
   assert.equal(activeTab.props.role, 'tab')
   assert.match(activeTab.props.className, /\bh-11\b/)
   assert.equal(activeTab.props.accessibilityState.selected, true)
-  assert.equal(activeTab.props.children.type, 'Text')
-  assert.equal(activeTab.props.children.props.size, 14)
-  assert.match(activeTab.props.children.props.className, /font-semibold/)
+  assert.equal(activeTab.props.children.type, 'View')
+  const activeChildren = Array.from(activeTab.props.children.props.children)
+  assert.equal(activeChildren[0].type, 'Text')
+  assert.equal(activeChildren[0].props.size, 14)
+  assert.equal(activeChildren[0].props.color, theme['c-tab-active'])
+  assert.equal(activeChildren[1].type, 'View')
 
   const idleTab = api.HeaderTab({ label: 'New', selected: false })
   assert.equal(idleTab.props.accessibilityState.selected, false)
-  assert.match(idleTab.props.children.props.className, /text-muted-foreground/)
-  assert.doesNotMatch(idleTab.props.children.props.className, /font-semibold/)
+  const idleChildren = Array.from(idleTab.props.children.props.children)
+  assert.equal(idleChildren[0].props.color, theme['c-tab-inactive'])
+  assert.equal(idleChildren[1], null)
 
   const iconAction = api.HeaderIconButton({ icon: 'dots-vertical', label: 'Actions', onPress() {} })
   assert.equal(iconAction.type, 'Button')
@@ -80,7 +98,7 @@ test('shared secondary header primitives render one panel bar, one tab style and
   assert.match(iconAction.props.className, /\bsize-11\b/)
   assert.equal(iconAction.props.accessibilityLabel, 'Actions')
   assert.equal(iconAction.props.children.type, 'Icon')
-  assert.equal(iconAction.props.children.props.rawSize, 18)
+  assert.equal(iconAction.props.children.props.rawSize, 24)
 
   const textAction = api.HeaderTextButton({ label: 'Cancel', onPress() {} })
   assert.equal(textAction.type, 'Button')
@@ -108,7 +126,8 @@ test('every secondary top bar uses the shared height and surface tokens', () => 
 
   const searchBar = read('screens/Home/Views/Mylist/MusicList/ListSearchBar.tsx')
   assert.match(searchBar, /<HeaderTextButton\b/)
-  assert.match(searchBar, /border-b border-border bg-panel/)
+  assert.match(searchBar, /theme\['c-appbar'\]/)
+  assert.match(searchBar, /theme\['b-header-border'\]/)
   assert.doesNotMatch(searchBar, /\bRow\b/)
 
   const modeBar = read('components/OnlineList/MultipleModeBar.tsx')
@@ -124,13 +143,13 @@ test('every secondary top bar uses the shared height and surface tokens', () => 
   assert.doesNotMatch(commentTabs, /BAR_HEIGHT|scaleSizeH\(34\)/)
 
   const commentHeader = read('screens/Comment/components/Header.tsx')
-  assert.match(commentHeader, /h-12/)
+  assert.match(commentHeader, /theme\['h-header'\]/)
   assert.match(commentHeader, /comment_title/)
   assert.doesNotMatch(commentHeader, /chevron-left|t\('back'\)/)
   assert.doesNotMatch(commentHeader, /HEADER_HEIGHT|scaleSizeH/)
 
   const homeHeader = read('screens/Home/Header.tsx')
-  assert.match(homeHeader, /h-12/)
+  assert.match(homeHeader, /theme\['h-header'\]/)
   assert.doesNotMatch(homeHeader, /min-h-12/)
 })
 

@@ -3,6 +3,7 @@ import { Animated, StyleSheet, View } from 'react-native'
 import { HeaderTab, HeaderTextButton, SECONDARY_HEADER_HEIGHT } from '@/components/common/SecondaryHeader'
 import { cn } from '@/components/ui/utils'
 import { useI18n } from '@/lang'
+import { useTheme } from '@/store/theme/hook'
 
 export type SelectMode = 'single' | 'range'
 
@@ -22,6 +23,7 @@ export interface MultipleModeBarType {
 
 export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ placement = 'bottom', onSelectAll, onSwitchMode, onExitSelectMode }, ref) => {
   const t = useI18n()
+  const theme = useTheme()
   const [visible, setVisible] = useState(false)
   const [closing, setClosing] = useState(false)
   const [visibleBar, setVisibleBar] = useState(true)
@@ -68,10 +70,17 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ placemen
   return (
     <Animated.View
       pointerEvents={closing ? 'none' : 'auto'}
-      className={cn('flex-row items-center bg-panel px-2', atTop ? 'border-b border-border' : 'border-t border-border')}
+      className={cn('flex-row items-center px-2', atTop ? 'border-b' : 'border-t')}
       style={[
         atTop ? StyleSheet.absoluteFill : { height: SECONDARY_HEADER_HEIGHT, flexShrink: 0 },
-        { opacity: progress, transform: [{ translateY }] },
+        {
+          opacity: progress,
+          transform: [{ translateY }],
+          backgroundColor: theme['c-appbar'],
+          borderColor: theme['c-appbar-border'],
+          borderTopWidth: atTop ? 0 : theme['b-header-border'],
+          borderBottomWidth: atTop ? theme['b-header-border'] : 0,
+        },
       ]}
     >
       <View className="flex-1 flex-row">

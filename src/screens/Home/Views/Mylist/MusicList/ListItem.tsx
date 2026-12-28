@@ -10,6 +10,7 @@ import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { getMenuPosition, type RowInfo } from '@/utils/tools'
 import { useAssertApiSupport } from '@/store/common/hook'
 import { scaleSizeH } from '@/utils/pixelRatio'
+import { useTheme } from '@/store/theme/hook'
 
 export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPress, selectedItems, rowInfo, isShowAlbumName, isShowInterval }: {
   item: LX.Music.MusicInfo
@@ -25,6 +26,7 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
 }) => {
   // 在渲染时计算，确保字体缩放设置已生效，避免与其他列表行高不一致
   const itemHeight = scaleSizeH(LIST_ITEM_HEIGHT)
+  const theme = useTheme()
 
   const isSelected = selectedItems.has(item)
   const isSupported = useAssertApiSupport(item.source)
@@ -41,13 +43,13 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
       <Button variant="plain" className="h-full min-w-0 flex-1 flex-row items-center gap-2 pr-2" accessibilityState={{ selected: isSelected }} onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
         <SongRowArtwork item={item} isPlaying={active} />
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="font-semibold" size={14} numberOfLines={1}>{item.name}</Text>
+          <Text size={theme['s-list-title']} style={{ fontWeight: String(theme['w-list-title']) as any }} numberOfLines={1}>{item.name}</Text>
           <View className="flex-row items-center gap-1.5">
             <Badge>{item.source.toUpperCase()}</Badge>
-            <Text className="shrink text-muted-foreground/75" size={12} numberOfLines={1}>{singer}</Text>
+            <Text className="shrink" color={theme['c-font-label']} size={theme['s-list-meta']} numberOfLines={1}>{singer}</Text>
           </View>
         </View>
-        {isShowInterval ? <Text className="tabular-nums text-muted-foreground/75" size={12} numberOfLines={1}>{item.interval}</Text> : null}
+        {isShowInterval ? <Text className="tabular-nums" color={theme['c-font-label']} size={theme['s-list-meta']} numberOfLines={1}>{item.interval}</Text> : null}
       </Button>
       <ListRowAction onPress={handleShowMenu} ref={moreButtonRef} />
     </Row>

@@ -36,19 +36,34 @@ export function CheckBox({ check, label, children, onChange, disabled, need, siz
   const showHelp = () => {
     void tipDialog({ title: helpTitle ?? '', message: helpDesc, btnText: global.i18n.t('understand') })
   }
+  const boxSize = theme['s-checkbox'] * size
+  const checkedFill = theme['c-checkbox-checked-bg'] !== 'transparent'
+  const borderWidth = checkedFill && check ? 0 : theme['b-checkbox-border']
   return (
     <View className={cn('flex-row items-center', fullWidth ? 'w-full' : 'mr-4 shrink')} style={{ marginBottom: scaleSizeH(marginBottom) }}>
-      <Button variant="plain" className="min-h-9 shrink flex-row items-center gap-1 py-1" role="checkbox"
+      <Button variant="plain" className="min-h-11 shrink flex-row items-center gap-2 py-1" role="checkbox"
         accessibilityState={{ checked: check, disabled: locked }} disabled={disabled}
         onPress={locked ? undefined : () => { onChange(!check) }}>
-        <View>
-          <Icon name="checkbox-blank-outline" size={18 * size} color={theme['c-border-background']} />
-          <Animated.View style={{ position: 'absolute', transform: [{ scale }] }}>
-            <Icon name="checkbox-marked" size={18 * size} color={theme['c-primary-border']} />
-          </Animated.View>
+        <View
+          style={{
+            width: boxSize,
+            height: boxSize,
+            borderRadius: theme['r-checkbox'],
+            borderWidth,
+            borderColor: theme['c-checkbox-border'],
+            backgroundColor: check ? theme['c-checkbox-checked-bg'] : theme['c-checkbox-bg'],
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {check && (
+            <Animated.View style={{ transform: [{ scale }] }}>
+              <Icon name="check" rawSize={boxSize * 0.72} color={theme['c-checkbox-check']} />
+            </Animated.View>
+          )}
         </View>
         <View className="shrink pr-1" style={{ marginRight: scaleSizeW(marginRight) }}>
-          {label ? <Text size={14 * size}>{label}</Text> : children}
+          {label ? <Text size={theme['s-input-text'] ?? 14}>{label}</Text> : children}
         </View>
       </Button>
       {helpTitle ?? helpDesc ? (

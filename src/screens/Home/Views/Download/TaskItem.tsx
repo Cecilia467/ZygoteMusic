@@ -12,6 +12,7 @@ import { getMenuPosition } from '@/utils/tools'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import type { Position } from '@/components/common/Menu'
+import { useTheme } from '@/store/theme/hook'
 
 interface Props {
   item: LX.Download.ListItem
@@ -23,6 +24,7 @@ interface Props {
 export default ({ item, isPlaying, onPlay, onShowMenu }: Props) => {
   // 在渲染时计算，确保与搜索结果、歌单等列表行高一致
   const itemHeight = scaleSizeH(LIST_ITEM_HEIGHT)
+  const theme = useTheme()
 
   const musicInfo = item.metadata.musicInfo
   const isComplate = item.status == 'completed' || item.isComplate
@@ -41,17 +43,17 @@ export default ({ item, isPlaying, onPlay, onShowMenu }: Props) => {
     <>
       <SongRowArtwork item={musicInfo} visibilityKey={item.id} isPlaying={isPlaying} />
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="font-semibold" size={14} numberOfLines={1}>{musicInfo.name}</Text>
+        <Text size={theme['s-list-title']} style={{ fontWeight: String(theme['w-list-title']) as any }} numberOfLines={1}>{musicInfo.name}</Text>
         <View className="flex-row items-center gap-1.5">
           <Badge>{item.metadata.quality.toUpperCase()}</Badge>
-          <Text className="shrink text-muted-foreground/75" size={12} numberOfLines={1}>
-            <Text size={12} className="font-semibold">{item.statusText}</Text>
+          <Text className="shrink" color={theme['c-font-label']} size={theme['s-list-meta']} numberOfLines={1}>
+            <Text size={theme['s-list-meta']} className="font-semibold">{item.statusText}</Text>
             {item.speed ? ` · ${item.speed}` : ''}
             {musicInfo.singer ? ` · ${musicInfo.singer}` : ''}
           </Text>
         </View>
       </View>
-      <Text className="tabular-nums text-muted-foreground/75" size={12} numberOfLines={1}>{progressText}</Text>
+      <Text className="tabular-nums" color={theme['c-font-label']} size={theme['s-list-meta']} numberOfLines={1}>{progressText}</Text>
     </>
   )
 
@@ -62,8 +64,8 @@ export default ({ item, isPlaying, onPlay, onShowMenu }: Props) => {
         : <View className={contentClass}>{content}</View>}
       <ListRowAction onPress={handleShowMenu} ref={moreButtonRef} />
       {!isComplate ? (
-        <View pointerEvents="none" className="absolute inset-x-0 bottom-0 h-0.5 bg-foreground/15">
-          <View className="h-full bg-foreground" style={{ width: progressWidth }} />
+        <View pointerEvents="none" className="absolute inset-x-0 bottom-0 h-0.5" style={{ backgroundColor: theme['c-progress-track'] }}>
+          <View className="h-full" style={{ width: progressWidth, backgroundColor: theme['c-progress-active'] }} />
         </View>
       ) : null}
     </Row>

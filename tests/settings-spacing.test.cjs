@@ -21,7 +21,8 @@ test('settings secondary pages use tighter shared row and section spacing', () =
   }
 
   const subTitle = read('src/screens/Home/Views/Setting/components/SubTitle.tsx')
-  assert.match(subTitle, /border-b border-divider py-2/)
+  assert.match(subTitle, /className="py-2"/)
+  assert.match(subTitle, /theme\['b-row-divider'\]/)
   assert.match(subTitle, /my-1\.5 h-px/)
 
   const inputItem = read('src/screens/Home/Views/Setting/components/InputItem.tsx')

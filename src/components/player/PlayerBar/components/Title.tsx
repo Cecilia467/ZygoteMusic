@@ -8,11 +8,13 @@ import { Text } from '@/components/ui/text'
 import { LIST_IDS } from '@/config/constant'
 import { formatMusicName } from '@/utils/tools'
 import { useI18n } from '@/lang'
+import { useTheme } from '@/store/theme/hook'
 
 export default function Title() {
   const musicInfo = usePlayerMusicInfo()
   const downloadFileName = useSettingValue('download.fileName')
   const t = useI18n()
+  const theme = useTheme()
 
   const handlePress = () => {
     navigations.pushPlayDetailScreen(commonState.componentIds.home!)
@@ -31,7 +33,7 @@ export default function Title() {
 
   return (
     <Button variant="plain" className="min-h-8 justify-center" accessibilityLabel={title || t('player_no_music')} onLongPress={handleLongPress} onPress={handlePress}>
-      <Text className={placeholder ? 'text-sm font-semibold leading-5 text-muted-foreground' : 'text-sm font-semibold leading-5 text-foreground'} numberOfLines={1}>{title || t('player_no_music')}</Text>
+      <Text size={theme['s-player-title']} color={placeholder ? theme['c-font-label'] : theme['c-font']} style={{ fontWeight: String(theme['w-title']) as any, lineHeight: theme['s-player-title'] + 6 }} numberOfLines={1}>{title || t('player_no_music')}</Text>
     </Button>
   )
 }

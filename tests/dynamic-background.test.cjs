@@ -72,12 +72,17 @@ test('dynamic background defaults off, survives settings updates and follows the
   update({ 'player.volume': 0.5 })
   assert.equal(updateSetting(store.setting, true).setting['theme.dynamicBg'], true)
   assert.equal(common.bgPic, '/one.jpg')
+  // 动态封面只允许默认主题；切到实验主题立即撤下，切回默认恢复当前封面。
+  update({ 'theme.style': 'md3' })
+  assert.equal(common.bgPic, null)
+  update({ 'theme.style': 'translucent' })
+  assert.equal(common.bgPic, '/one.jpg')
   for (const pic of [null, '   ', 'https://example.org/two.jpg', 'https://example.org/two.jpg']) {
     player.musicInfo = { id: 'two', pic }
     events.emit('playerMusicInfoChanged', player.musicInfo)
   }
   update({ 'theme.dynamicBg': false })
-  assert.deepEqual(changes, ['/one.jpg', null, 'https://example.org/two.jpg', null])
+  assert.deepEqual(changes, ['/one.jpg', null, '/one.jpg', null, 'https://example.org/two.jpg', null])
 })
 
 test('artwork removes control fills, keeps outline-only panels and dims the artwork behind them', () => {
@@ -167,6 +172,7 @@ test('wallpaper pauses on covered pages and open overlays, then resumes the paus
   let pic = '/cover.jpg'
   let foreground = 'page'
   let overlayActive = false
+  let themeStyle = 'translucent'
   let effect
   let motion = true
   const state = { ready: false }
@@ -201,6 +207,7 @@ test('wallpaper pauses on covered pages and open overlays, then resumes the paus
       useMotionOverlayActive: () => overlayActive,
     },
     '@/store/common/hook': { useBgPic: () => pic },
+    '@/store/setting/hook': { useSettingValue: () => themeStyle },
     '@/components/common/Image': { defaultHeaders: {}, useImageUri: url => url },
     './player/usePlayerMotion': () => motion,
   })
@@ -260,33 +267,53 @@ test('wallpaper pauses on covered pages and open overlays, then resumes the paus
   assert.equal(layers(render())[1], false)
   effect()
   assert.equal(runs.length, 3)
+  // 动态封面只属于默认主题；实验主题直接不渲染壁纸。
+  motion = true
+  themeStyle = 'md3'
+  assert.equal(render(), null)
+  themeStyle = 'translucent'
   pic = null
   assert.equal(render(), null)
 })
 
-test('secondary actions are unframed while primary actions, selected tabs and explicit outlines keep borders', () => {
+test('buttons resolve variant colours, borders and shapes from the active theme', () => {
   const palette = load('theme/index.ts', {})
   const md3e = palette.getThemePalette('md3e', false)
   const { Button } = load('components/ui/button.tsx', {
     'react/jsx-runtime': require('react/jsx-runtime'),
     'class-variance-authority': require('class-variance-authority'),
     'react-native': { Pressable: 'Pressable' },
-    './text': { TextContext: { Provider: 'Provider' } },
+    './text': { Text: 'Text', TextContext: { Provider: 'Provider' }, TextColorContext: { Provider: 'Provider' } },
     './utils': load('components/ui/utils.ts', { clsx: require('clsx'), 'tailwind-merge': require('tailwind-merge') }),
     '@/store/theme/hook': { useTheme: () => md3e },
   })
-  const button = (variant, size) => Button({ variant, size }).props.children.props
-  const action = button('ghost', 'icon')
-  assert.doesNotMatch(action.className, /\bborder\b|\bbg-/)
-  assert.equal(action.style({ pressed: true }).at(-1).opacity, 0.72)
-  for (const size of ['sm', 'compact', 'default', null]) {
-    assert.doesNotMatch(button('ghost', size).className, /\bborder\b|\bbg-/)
-  }
-  assert.match(button('secondary', 'default').className, /border-secondary-line/)
-  assert.match(button('default', 'icon').className, /border-primary-line/)
-  assert.match(button('outline', 'icon').className, /border-border/)
-  // MD3E 的胶囊圆角通过主题令牌注入原生样式，ghost/plain 仍保持无框。
-  assert.equal(button('default', 'icon').style({ pressed: false })[0].borderRadius, md3e['r-control'])
-  assert.equal(button('ghost', 'icon').style({ pressed: false })[0].borderRadius, md3e['r-control'])
-  assert.equal(button('plain', null).style({ pressed: false })[0].borderRadius, undefined)
+  const pressable = (variant, size, props = {}) => Button({ variant, size, ...props }).props.children.props.children.props
+  const style = (variant, size, pressed = false, props = {}) => pressable(variant, size, props).style({ pressed })
+
+  const filled = style('default', 'icon')
+  assert.equal(filled[0].backgroundColor, md3e['c-button-filled-bg'])
+  assert.equal(filled[0].borderWidth, md3e['b-button-border'])
+  assert.equal(filled[0].borderRadius, md3e['r-control'])
+  assert.equal(pressable('default', 'icon').android_ripple.color, md3e['c-state-press'])
+
+  const tonal = style('secondary', 'default')
+  assert.equal(tonal[0].backgroundColor, md3e['c-button-tonal-bg'])
+  assert.equal(tonal[0].borderWidth, md3e['b-button-border'])
+
+  const outlined = style('outline', 'icon')
+  assert.equal(outlined[0].backgroundColor, md3e['c-button-outlined-bg'])
+  assert.equal(outlined[0].borderColor, md3e['c-button-outlined-border'])
+  assert.equal(outlined[0].borderWidth, 1)
+
+  const text = style('ghost', 'icon')
+  assert.equal(text[0].backgroundColor, 'transparent')
+  assert.equal(text[0].borderWidth, 0)
+  assert.equal(text[0].borderRadius, md3e['r-control'])
+
+  const plain = style('plain', null)
+  assert.equal(plain[0].borderRadius, undefined)
+  assert.equal(pressable('plain', null).android_ripple, undefined)
+
+  const disabled = style('default', 'icon', false, { disabled: true })
+  assert.equal(disabled[0].backgroundColor, md3e['c-button-filled-disabled-bg'])
 })

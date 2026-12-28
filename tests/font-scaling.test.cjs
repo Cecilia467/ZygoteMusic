@@ -52,7 +52,7 @@ function loadText() {
         case 'react':
           return {
             createContext: value => ({ value }),
-            useContext: () => 'body',
+            useContext: context => context?.value ?? null,
           }
         case 'react/jsx-runtime':
           return require('react/jsx-runtime')
@@ -70,6 +70,8 @@ function loadText() {
           return { cn: (...values) => values.filter(Boolean).join(' ') }
         case '@/theme/fontFamily':
           return { useFontFamily: () => 'sans-serif' }
+        case '@/store/theme/hook':
+          return { useTheme: () => ({ 'w-button': 500 }) }
         case '@/utils/pixelRatio':
           return { setSpText: size => size * 2 }
         default:
@@ -87,7 +89,7 @@ function loadInput() {
     require: name => {
       switch (name) {
         case 'react':
-          return { useCallback: fn => fn, useImperativeHandle() {}, useRef: () => ({ current: null }) }
+          return { useCallback: fn => fn, useImperativeHandle() {}, useRef: () => ({ current: null }), useState: initial => [initial, () => {}] }
         case 'react/jsx-runtime':
           return require('react/jsx-runtime')
         case 'react-native':

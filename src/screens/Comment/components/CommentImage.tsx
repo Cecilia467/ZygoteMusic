@@ -3,6 +3,7 @@ import Image, { getSize } from '@/components/common/Image'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { scaleSizeH } from '@/utils/pixelRatio'
+import { useTheme } from '@/store/theme/hook'
 
 const MAX_IMAGE_HEIGHT = scaleSizeH(260)
 
@@ -10,6 +11,7 @@ const MAX_IMAGE_HEIGHT = scaleSizeH(260)
 export default ({ url, maxWidth }: { url: string, maxWidth: number }) => {
   const [show, setShow] = useState(false)
   const [wh, setWH] = useState({ width: 0, height: 0 })
+  const theme = useTheme()
 
   useEffect(() => {
     getSize(url, (realWidth, realHeight) => {
@@ -41,9 +43,9 @@ export default ({ url, maxWidth }: { url: string, maxWidth: number }) => {
   return (
     wh.width ? (
       show ? (
-        <Image url={url} style={wh} />
+        <Image url={url} style={[wh, { borderRadius: theme['r-artwork'] }]} />
       ) : (
-        <Button variant="outline" className="border-dashed p-0" style={wh} onPress={() => { setShow(true) }}>
+        <Button variant="outline" className="border-dashed p-0" style={[wh, { borderRadius: theme['r-artwork'] }]} onPress={() => { setShow(true) }}>
           <Text size={13}>{global.i18n.t('comment_show_image')}</Text>
         </Button>
       )

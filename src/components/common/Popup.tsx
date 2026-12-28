@@ -138,7 +138,7 @@ export default forwardRef<PopupType, PopupProps>(({
   return (
     <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} animationType={animationType} ref={modalRef}>
       <View style={{ ...styles.centeredView, ...centeredViewStyle, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
-        <DialogCard title={title} onClose={closeBtn ? () => modalRef.current?.setVisible(false) : undefined}
+        <DialogCard title={title} variant="sheet" sheetPosition={position} onClose={closeBtn ? () => modalRef.current?.setVisible(false) : undefined}
           style={[styles.modalView, modalViewStyle]} onStartShouldSetResponder={() => true}>
           {children}
         </DialogCard>

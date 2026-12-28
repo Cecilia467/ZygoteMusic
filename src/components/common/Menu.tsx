@@ -6,14 +6,13 @@ import Modal, { type ModalType } from './Modal'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Row } from '@/components/ui/row'
+import { Icon } from '@/components/ui/icon'
+import { useTheme } from '@/store/theme/hook'
 
 import { createStyle } from '@/utils/tools'
 import { Text } from '@/components/ui/text'
-import { scaleSizeH, scaleSizeW, setSpText } from '@/utils/pixelRatio'
+import { scaleSizeW, setSpText } from '@/utils/pixelRatio'
 
-// Never shrink a menu row below a 44px touch target on narrow layouts
-// (scaleSizeH(44) is ~37px at 320px wide).
-const menuItemHeight = Math.max(44, scaleSizeH(44))
 const defaultMenuItemWidth = scaleSizeW(100)
 
 // 估算文本宽度，避免菜单项因宽度不足而显示“...”
@@ -60,27 +59,31 @@ const Menu = ({
   onPress = () => {},
   onHide,
   activeId,
-  fontSize = 14,
+  fontSize,
   center = false,
 }: Props) => {
   const windowSize = useWindowSize()
+  const theme = useTheme()
+  const textSize = fontSize ?? theme['s-menu-font']
+  const itemHeight = theme['s-menu-item']
+  const itemPaddingX = theme['s-menu-px']
 
   const menuItemStyle = useMemo(() => {
     const maxWidth = windowSize.width > 0 ? windowSize.width - scaleSizeW(16) : Number.MAX_SAFE_INTEGER
-    const textSize = setSpText(fontSize)
+    const scaledTextSize = setSpText(textSize)
     let textWidth = 0
     for (const menu of menus) {
-      const labelWidth = getTextWidth(menu.label, textSize)
+      const labelWidth = getTextWidth(menu.label, scaledTextSize)
       if (labelWidth > textWidth) textWidth = labelWidth
     }
-    // 内容所需宽度 = 最长文案 + 左右内边距 + 边框与少量余量
-    const contentWidth = Math.ceil(textWidth) + scaleSizeW(12) * 2 + scaleSizeW(8)
+    // 内容所需宽度 = 最长文案 + 左右内边距 + 选中勾选图标与少量余量
+    const contentWidth = Math.ceil(textWidth) + scaleSizeW(itemPaddingX) * 2 + scaleSizeW(theme['b-menu-check'] ? 28 : 8)
     const baseWidth = width ?? menuSize.width ?? defaultMenuItemWidth
     return {
       width: Math.min(Math.max(baseWidth, contentWidth), maxWidth),
-      height: height ?? menuSize.height ?? menuItemHeight,
+      height: height ?? menuSize.height ?? itemHeight,
     }
-  }, [menus, fontSize, menuSize, width, height, windowSize.width])
+  }, [menus, textSize, itemHeight, itemPaddingX, menuSize, width, height, windowSize.width, theme])
 
   const menuStyle = useMemo(() => {
     let menuHeight = menus.length * menuItemStyle.height + 2
@@ -109,15 +112,16 @@ const Menu = ({
   }
 
   return (
-    <Card floating className="absolute overflow-hidden" style={menuStyle} onStartShouldSetResponder={() => true}>
+    <Card floating variant="menu" className="absolute overflow-hidden" style={menuStyle} onStartShouldSetResponder={() => true}>
       <ScrollView overScrollMode="never" bounces={false} keyboardShouldPersistTaps={'always'}>
         {menus.map(menu => {
           const active = menu.action == activeId
           return (
-            <Row key={menu.action} selected={active} style={{ height: menuItemStyle.height }}>
-              <Button variant="plain" className="flex-1" style={styles.menuItem} disabled={menu.disabled}
+            <Row key={menu.action} divider={false} style={{ height: menuItemStyle.height, backgroundColor: active ? theme['c-menu-active-bg'] : undefined }}>
+              <Button variant="plain" className="flex-1 flex-row items-center justify-between gap-2" style={{ ...styles.menuItem, paddingHorizontal: itemPaddingX }} disabled={menu.disabled}
                 accessibilityState={{ selected: active }} onPress={active ? undefined : () => { menuPress(menu) }}>
-                <Text className={active ? 'font-semibold' : undefined} style={{ textAlign: center ? 'center' : 'left' }} size={fontSize} numberOfLines={1}>{menu.label}</Text>
+                <Text className={active && theme['b-menu-check'] === 0 ? 'font-semibold' : undefined} color={active ? theme['c-menu-active-fg'] : undefined} style={{ textAlign: center ? 'center' : 'left', flexShrink: 1 }} size={textSize} numberOfLines={1}>{menu.label}</Text>
+                {active && theme['b-menu-check'] === 1 ? <Icon name="check" rawSize={18} color={theme['c-menu-active-fg']} /> : null}
               </Button>
             </Row>
           )

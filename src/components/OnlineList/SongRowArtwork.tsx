@@ -8,6 +8,7 @@ import { temporaryDirectoryPath } from '@/utils/fs'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { Icon } from '@/components/ui/icon'
 import { useCanLoadArtwork } from './ArtworkVisibility'
+import { useTheme } from '@/store/theme/hook'
 
 const MAX_ARTWORK_LOOKUPS = 4
 const MAX_CACHED_ARTWORK = 512
@@ -70,6 +71,7 @@ export default memo(function SongRowArtwork({ item, isPlaying, visibilityKey = i
   visibilityKey?: string
 }) {
   const key = item.source === 'local' ? `local:${item.meta.filePath}` : `${item.source}:${item.id}`
+  const theme = useTheme()
   const primaryUrl = item.meta.picUrl?.trim()
   const alternateUrl = item.meta.toggleMusicInfo?.meta.picUrl?.trim()
   const knownUrl = primaryUrl?.length ? primaryUrl : alternateUrl?.length ? alternateUrl : null
@@ -78,7 +80,7 @@ export default memo(function SongRowArtwork({ item, isPlaying, visibilityKey = i
   const savedUrl = resolved?.key === artworkKey ? resolved.url : null
   const canLoad = useCanLoadArtwork(visibilityKey, savedUrl != null)
   const edge = scaleSizeH(34)
-  const imageStyle = useMemo(() => ({ width: edge, height: edge, opacity: isPlaying ? 0.25 : 1 }), [edge, isPlaying])
+  const imageStyle = useMemo(() => ({ width: edge, height: edge, borderRadius: theme['r-artwork'], opacity: isPlaying ? 0.25 : 1 }), [edge, isPlaying, theme])
 
   useEffect(() => {
     if (!canLoad || savedUrl) return
@@ -104,8 +106,8 @@ export default memo(function SongRowArtwork({ item, isPlaying, visibilityKey = i
     <View className="ml-3 shrink-0 overflow-hidden" pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       {canLoad || url ? <Image url={url} style={imageStyle} thumbnailSize={edge} /> : <View style={imageStyle} />}
       {isPlaying ? (
-        <View className="absolute inset-0 items-center justify-center border border-foreground">
-          <Icon name="play-outline" size={16} />
+        <View className="absolute inset-0 items-center justify-center border" style={{ borderColor: theme['c-primary-border'], borderRadius: theme['r-artwork'] }}>
+          <Icon name="play-outline" size={16} color={theme['c-primary-border']} />
         </View>
       ) : null}
     </View>

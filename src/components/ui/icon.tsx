@@ -1,6 +1,6 @@
 import { scaleSizeW } from '@/utils/pixelRatio'
 import { memo, useContext, type ReactNode } from 'react'
-import { TextContext } from './text'
+import { TextColorContext, TextContext } from './text'
 import { useTheme } from '@/store/theme/hook'
 import { View } from 'react-native'
 import {
@@ -14,6 +14,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Check,
   Circle,
   CirclePlay,
   CircleQuestionMark,
@@ -69,6 +70,7 @@ const iconMap: Record<string, LucideIcon> = {
   'back-2': ArrowLeft,
   'checkbox-blank-outline': Square,
   'checkbox-marked': SquareCheck,
+  check: Check,
   'chevron-down': ChevronDown,
   'chevron-left': ChevronLeft,
   'chevron-left-2': ChevronsLeft,
@@ -129,8 +131,9 @@ interface IconProps {
 export const Icon = memo(({ name, size = 15, rawSize, color }: IconProps): ReactNode => {
   const theme = useTheme()
   const context = useContext(TextContext)
+  const contextColor = useContext(TextColorContext)
   const iconSize = rawSize ?? scaleSizeW(size)
-  const iconColor = color ?? theme[context === 'primary' ? 'c-primary-foreground' : 'c-font']
+  const iconColor = color ?? contextColor ?? theme[context === 'primary' ? 'c-primary-foreground' : context === 'accent' ? 'c-accent' : 'c-icon']
   const LucideIconComponent = iconMap[name]
   if (!LucideIconComponent) return null
 

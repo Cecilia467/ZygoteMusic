@@ -124,7 +124,7 @@ export default forwardRef<AlertContentType, AlertContentProps>(({
             {actions.length
               ? (
                   <>
-                    <Separator className="opacity-30" />
+                    <Separator />
                     <CardContent className="px-4 py-3">
                       <View style={isColumn ? styles.btnsColumn : styles.btnsRow}>
                         {actions.map((action, index) => (

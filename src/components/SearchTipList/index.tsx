@@ -50,10 +50,12 @@ export default function SearchTipList<T>({ ref, onPressBg, ...props }: SearchTip
       <Animated.View style={[styles.container, {
         transformOrigin: 'top',
         transform: [{ scaleY: progress }],
-        backgroundColor: theme['c-popover'],
-        borderBottomColor: theme['c-border-background'],
-        borderBottomLeftRadius: theme['r-popover'],
-        borderBottomRightRadius: theme['r-popover'],
+        backgroundColor: theme['c-menu'],
+        borderBottomColor: theme['c-menu-border'],
+        borderBottomWidth: theme['c-menu-border'] === 'transparent' ? 0 : 1,
+        borderBottomLeftRadius: theme['r-menu'],
+        borderBottomRightRadius: theme['r-menu'],
+        ...(theme['e-menu'] > 0 ? { elevation: theme['e-menu'] } : {}),
       }]}>
         <FlatList
           removeClippedSubviews

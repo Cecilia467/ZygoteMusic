@@ -49,8 +49,17 @@ export default forwardRef<HeaderBarType, HeaderBarProps>(({ searchType, onTypeCh
         <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} />
         <SearchTypeSelector type={searchType} onTypeChange={onTypeChange} />
       </DiscoveryHeader>
-      <View className="mx-3 my-1.5 min-h-12 flex-row items-center border border-border bg-panel px-2">
-        <Icon name="search-2" size={19} color={theme['c-font-label']} />
+      <View
+        className="mx-3 my-1.5 flex-row items-center px-2"
+        style={{
+          minHeight: theme['s-search'],
+          backgroundColor: theme['c-search'],
+          borderColor: theme['c-search-border'],
+          borderWidth: theme['b-search-border'],
+          borderRadius: theme['r-search'],
+        }}
+      >
+        <Icon name="search-2" size={19} color={theme['c-icon']} />
         <SearchInput ref={searchInputRef} onChangeText={onTipSearch} onSubmit={onSearch} onBlur={onHideTipList} onTouchStart={onShowTipList} />
       </View>
     </View>

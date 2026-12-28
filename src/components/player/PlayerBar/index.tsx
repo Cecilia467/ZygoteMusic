@@ -4,6 +4,7 @@ import { Separator } from '@/components/ui/separator'
 import { useKeyboard } from '@/utils/hooks'
 import useWideLayout from '@/utils/hooks/useWideLayout'
 import { useSettingValue } from '@/store/setting/hook'
+import { useTheme } from '@/store/theme/hook'
 import Pic from './components/Pic'
 import Title from './components/Title'
 import PlayInfo from './components/PlayInfo'
@@ -13,11 +14,12 @@ export default memo(({ isHome = false }: { isHome?: boolean }) => {
   const { keyboardShown } = useKeyboard()
   const autoHidePlayBar = useSettingValue('common.autoHidePlayBar')
   const isWide = useWideLayout()
+  const theme = useTheme()
 
   if (autoHidePlayBar && keyboardShown) return null
 
   return (
-    <View className="w-full bg-panel">
+    <View className="w-full" style={{ backgroundColor: theme['c-playerbar'] }}>
       <Separator />
       <View
         className="flex-row items-center gap-3 px-4 py-2"

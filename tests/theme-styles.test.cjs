@@ -158,14 +158,24 @@ test('default, Paper MD3, MD3E and MIUIx expose distinct readable palettes and s
   assert.equal(miuix['r-card'], 16)
   assert.equal(miuix['r-control'], 16)
   assert.equal(miuix['r-popover'], 28)
+  assert.equal(miuix['r-dialog'], 32)
+  assert.equal(miuix['r-menu'], 16)
   assert.notEqual(md3e['c-content-background'], miuix['c-content-background'])
   assert.notEqual(md3e['c-primary'], miuix['c-primary'])
   assert.notEqual(md3['c-primary'], md3e['c-primary'])
   assert.notEqual(md3['c-primary'], miuix['c-primary'])
   assert.equal(md3e['r-control'], 9999, 'MD3E controls should be pill-shaped')
-  assert.equal(md3e['r-card'], 28)
+  assert.equal(md3e['r-card'], 12)
+  assert.equal(md3e['r-menu'], 4)
+  assert.equal(md3e['r-dialog'], 28)
   assert.equal(md3e['r-popover'], 28)
-  assert.ok(md3e['r-card'] > miuix['r-card'] && miuix['r-card'] > 0)
+  assert.equal(md3['r-card'], 12)
+  assert.equal(md3['r-menu'], 4)
+  assert.equal(md3['r-dialog'], 28)
+  assert.equal(md3['r-artwork'], 8)
+  assert.equal(miuix['r-artwork'], 16)
+  assert.equal(miuix['r-checkbox'], 9999)
+  assert.equal(md3e['r-checkbox'], 2)
   assert.ok(miuix['r-control'] > 0)
   assert.ok(miuix['r-popover'] > 0)
 
@@ -174,15 +184,13 @@ test('default, Paper MD3, MD3E and MIUIx expose distinct readable palettes and s
     const artwork = theme.getThemePalette(style, true)
     for (const [name, value] of Object.entries(plain)) {
       if (name.startsWith('c-')) assert.equal(typeof value, 'string', `${style}.${name}`)
+      else if (name.startsWith('f-') || name.startsWith('a-')) assert.equal(typeof value, 'string', `${style}.${name}`)
       else assert.equal(typeof value, 'number', `${style}.${name}`)
     }
-    // 实验主题在普通模式下使用不透明表面，在动态封面开启时改用同色系半透明表面。
+    // 动态封面只属于默认主题：实验主题即使 artwork=true 也必须返回普通调色板。
     assert.notEqual(plain['c-panel'], 'transparent')
     assert.notEqual(plain['c-surface'], 'transparent')
-    assert.equal(artwork['c-content-background'], plain['c-content-background'])
-    assert.notEqual(artwork['c-panel'], plain['c-panel'])
-    assert.match(artwork['c-panel'], /^rgba\(/)
-    assert.match(artwork['c-popover'], /^rgba\(/)
+    assert.equal(artwork, plain)
     // MD3 / MD3E 满足 WCAG AA；MIUIx 保留上游白字 + HyperOS 蓝的原始配对（约 4.0:1）。
     assert.ok(contrast(plain['c-primary'], plain['c-primary-foreground']) >= (style === 'miuix' ? 3.0 : 4.5), `${style} primary contrast`)
     assert.ok(contrast(plain['c-font'], plain['c-surface']) >= 4.5, `${style} body contrast`)
@@ -191,6 +199,7 @@ test('default, Paper MD3, MD3E and MIUIx expose distinct readable palettes and s
     const variables = theme.cssVariables(plain)
     assert.equal(variables['--c-primary'], plain['c-primary'])
     assert.equal(variables['--r-card'], undefined)
+    assert.equal(variables['--f-body'], undefined)
     assert.equal(theme.getThemePageColor(style), plain['c-content-background'])
   }
   assert.equal(theme.getThemePageColor('translucent'), '#141414')
@@ -213,6 +222,85 @@ test('third-party theme sources and licenses stay recorded', () => {
   assert.match(pkg.dependencies['@material/material-color-utilities'], /^\^?0\.3\.0$/)
   assert.match(pkg.dependencies['react-native-paper'], /^\^?5\.15\.5$/)
   assert.match(pkg.dependencies['react-native-safe-area-context'], /^\^?5\.11\.1$/)
+})
+
+test('component tokens follow Paper MD3, MD3E and MIUIx component specs', () => {
+  const theme = load('theme/index.ts')
+  const paperSource = load('theme/paper.ts')
+  const paper = paperSource.MD3DarkTheme.colors
+  const md3Source = load('theme/md3e.ts')
+  const md3e = theme.getThemePalette('md3e', false)
+  const md3 = theme.getThemePalette('md3', false)
+  const miuix = theme.getThemePalette('miuix', false)
+
+  // Paper MD3: elevated card/menu/dialog use Paper elevation levels; buttons use Paper modes.
+  assert.equal(md3['c-card'], paper.elevation.level1)
+  assert.equal(md3['c-menu'], paper.elevation.level2)
+  assert.equal(md3['c-dialog'], paper.elevation.level3)
+  assert.equal(md3['c-button-filled-bg'], paper.primary)
+  assert.equal(md3['c-button-tonal-bg'], paper.secondaryContainer)
+  assert.equal(md3['c-button-outlined-bg'], 'transparent')
+  assert.equal(md3['c-button-outlined-fg'], paper.primary)
+  assert.equal(md3['c-button-text-fg'], paper.primary)
+  assert.equal(md3['b-card-border'], 0)
+  assert.equal(md3['e-card'], 1)
+  assert.equal(md3['r-menu'], 4)
+  assert.equal(md3['r-dialog'], 28)
+  assert.equal(md3['s-dialog-title'], 24)
+  assert.equal(md3['s-nav'], 80)
+  assert.equal(md3['h-header'], 64)
+
+  // MD3E: SchemeExpressive surfaces + Expressive shape scale (card 12, menu 4, dialog 28, button full).
+  const roles = md3Source.MD3E_ROLES
+  assert.equal(md3e['c-card'], roles.surfaceContainerLow)
+  assert.equal(md3e['c-menu'], roles.surfaceContainer)
+  assert.equal(md3e['c-dialog'], roles.surfaceContainerHigh)
+  assert.equal(md3e['c-sheet'], roles.surfaceContainerLow)
+  assert.equal(md3e['c-selected'], roles.secondaryContainer)
+  assert.equal(md3e['c-button-tonal-bg'], roles.secondaryContainer)
+  assert.equal(md3e['c-button-tonal-fg'], roles.onSecondaryContainer)
+  assert.equal(md3e['c-play-bg'], roles.primaryContainer)
+  assert.equal(md3e['r-card'], 12)
+  assert.equal(md3e['r-control'], 9999)
+  assert.equal(md3e['r-menu'], 4)
+  assert.equal(md3e['r-dialog'], 28)
+  assert.equal(md3e['r-checkbox'], 2)
+  assert.equal(md3e['s-dialog-title'], 24)
+  assert.equal(md3e['s-nav'], 80)
+  assert.equal(md3e['h-header'], 64)
+  assert.equal(md3e['b-row-divider'], 0)
+  assert.equal(md3e['c-overlay'], 'rgba(0, 0, 0, 0.32)')
+
+  // MIUIx: HyperOS solid surfaces, dialog 32, menu 16, sheet 28, circle checkbox, 28dp slider track.
+  assert.equal(miuix['c-card'], '#242424')
+  assert.equal(miuix['c-menu'], '#242424')
+  assert.equal(miuix['c-dialog'], '#242424')
+  assert.equal(miuix['c-button-filled-bg'], '#277AF7')
+  assert.equal(miuix['c-button-tonal-bg'], '#434343')
+  assert.equal(miuix['c-button-outlined-bg'], '#434343')
+  assert.equal(miuix['c-input-bg'], '#434343')
+  assert.equal(miuix['c-checkbox-bg'], '#505050')
+  assert.equal(miuix['c-checkbox-checked-bg'], '#277AF7')
+  assert.equal(miuix['c-slider-active'], '#277AF7')
+  assert.equal(miuix['c-slider-thumb'], '#FFFFFF')
+  assert.equal(miuix['c-slider-inactive'], 'rgba(255,255,255,0.15)')
+  assert.equal(miuix['r-dialog'], 32)
+  assert.equal(miuix['r-menu'], 16)
+  assert.equal(miuix['r-sheet'], 28)
+  assert.equal(miuix['r-checkbox'], 9999)
+  assert.equal(miuix['s-button'], 17)
+  assert.equal(miuix['w-button'], 400)
+  assert.equal(miuix['s-dialog-title'], 18)
+  assert.equal(miuix['s-nav'], 64)
+  assert.equal(miuix['s-nav-label'], 0)
+  assert.equal(miuix['c-nav-selected-bg'], 'transparent')
+  assert.equal(miuix['c-nav-border'], '#393939')
+  assert.equal(miuix['b-nav-border'], 1)
+  assert.equal(miuix['h-header'], 52)
+  assert.equal(miuix['s-input'], 52)
+  assert.equal(miuix['s-slider-track'], 28)
+  assert.equal(miuix['s-slider-thumb-w'], 20)
+  assert.equal(miuix['e-menu'], 8)
 })
 
 test('theme switcher renders the default 默认 / MD3 / MD3E / MIUI options and updates the setting', () => {
@@ -257,9 +345,9 @@ test('theme switcher renders the default 默认 / MD3 / MD3E / MIUI options and 
   buttons[2].props.onPress()
   buttons[3].props.onPress()
   assert.deepEqual(JSON.parse(JSON.stringify(updates)), [
-    { 'theme.style': 'md3' },
-    { 'theme.style': 'md3e' },
-    { 'theme.style': 'miuix' },
+    { 'theme.style': 'md3', 'theme.dynamicBg': false },
+    { 'theme.style': 'md3e', 'theme.dynamicBg': false },
+    { 'theme.style': 'miuix', 'theme.dynamicBg': false },
   ])
 
   activeStyle = 'md3'
@@ -316,5 +404,9 @@ test('cards and popovers consume the active theme radius tokens', () => {
   assert.equal(card.type, 'View')
   assert.equal(card.props.style[0].borderRadius, miuix['r-card'])
   const floating = Card({ floating: true, children: 'content' }).props.children
-  assert.equal(floating.props.style[0].borderRadius, miuix['r-popover'])
+  assert.equal(floating.props.style[0].borderRadius, miuix['r-dialog'])
+  const menu = Card({ floating: true, variant: 'menu', children: 'content' }).props.children
+  assert.equal(menu.props.style[0].borderRadius, miuix['r-menu'])
+  const sheet = Card({ floating: true, variant: 'sheet', children: 'content' }).props.children
+  assert.equal(sheet.props.style[0].borderRadius, miuix['r-sheet'])
 })

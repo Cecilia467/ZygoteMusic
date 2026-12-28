@@ -2,9 +2,10 @@ import { cn } from '@/components/ui/utils'
 import { Slot } from '@rn-primitives/slot'
 import { cva, type VariantProps } from 'class-variance-authority'
 import * as React from 'react'
-import { Animated, Platform, Text as RNText, type ColorValue, type Role } from 'react-native'
+import { Animated, Platform, Text as RNText, type ColorValue, type Role, type TextStyle } from 'react-native'
 import { useFontFamily } from '@/theme/fontFamily'
 import { setSpText } from '@/utils/pixelRatio'
+import { useTheme } from '@/store/theme/hook'
 
 const textVariants = cva(
   cn(
@@ -57,7 +58,9 @@ const ROLE: Partial<Record<TextVariant, Role>> = {
   code: Platform.select({ web: 'code' as Role }),
 }
 
-export const TextContext = React.createContext<'body' | 'button' | 'primary'>('body')
+export const TextContext = React.createContext<'body' | 'button' | 'primary' | 'accent'>('body')
+/** Button/Icon buttons pass their resolved variant foreground down to text and icons. */
+export const TextColorContext = React.createContext<ColorValue | null>(null)
 
 export type TextProps = React.ComponentPropsWithRef<typeof RNText> & TextVariantProps & {
   asChild?: boolean
@@ -75,12 +78,31 @@ function Text({
   ...props
 }: TextProps) {
   const context = React.useContext(TextContext)
+  const contextColor = React.useContext(TextColorContext)
+  const theme = useTheme()
   const fontFamily = useFontFamily()
   const Component = asChild ? Slot : RNText
+  const isButtonLabel = context === 'button' || context === 'primary' || context === 'accent'
+  const hasExplicitWeight = /\bfont-(?:normal|medium|semibold|bold|extrabold)\b/.test(className ?? '')
   return (
     <Component
-      className={cn(context !== 'body' && 'font-medium', textVariants({ variant }), size != null && 'leading-[normal]', context === 'primary' && 'text-primary-foreground', className)}
-      style={[{ fontFamily, ...(size != null && { fontSize: setSpText(size) }), ...(color != null && { color }) }, style]}
+      className={cn(
+        textVariants({ variant }),
+        size != null && 'leading-[normal]',
+        context === 'primary' && 'text-primary-foreground',
+        context === 'accent' && 'text-accent',
+        className,
+      )}
+      style={[
+        {
+          fontFamily,
+          ...(isButtonLabel && !hasExplicitWeight ? { fontWeight: String(theme['w-button']) as TextStyle['fontWeight'] } : {}),
+          ...(size != null && { fontSize: setSpText(size) }),
+          ...(contextColor != null && { color: contextColor }),
+          ...(color != null && { color }),
+        },
+        style,
+      ]}
       // 字号由应用统一按 dp 计算，避免系统字体缩放与页面尺寸、应用内字号设置相互干扰
       allowFontScaling={false}
       role={variant ? ROLE[variant] : undefined}

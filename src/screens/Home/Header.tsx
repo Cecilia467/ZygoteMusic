@@ -1,19 +1,30 @@
-import { View } from 'react-native'
+import { View, type TextStyle } from 'react-native'
 import { Text } from '@/components/ui/text'
 import StatusBar from '@/components/common/StatusBar'
 import { type NAV_ID_Type } from '@/config/constant'
 import { useI18n } from '@/lang'
+import { useTheme } from '@/store/theme/hook'
 
 export default function Header({ activeId }: { activeId: NAV_ID_Type }) {
   const t = useI18n()
-  // bg-panel is transparent in artwork/translucent mode (wallpaper shows through)
-  // and the solid page colour in normal mode. The opaque page root behind it
-  // prevents the old "see-through gap" while keeping the bar itself translucent.
+  const theme = useTheme()
   return (
-    <View className="border-b border-border bg-panel">
+    <View
+      className="border-b"
+      style={{
+        backgroundColor: theme['c-appbar'],
+        borderBottomWidth: theme['b-header-border'],
+        borderBottomColor: theme['c-appbar-border'],
+      }}
+    >
       <StatusBar />
-      <View className="h-12 flex-row items-center px-4">
-        <Text accessibilityRole="header" className="shrink text-xl font-semibold">{t(activeId)}</Text>
+      <View className="flex-row items-center px-4" style={{ height: theme['h-header'] }}>
+        <Text
+          accessibilityRole="header"
+          className="flex-1"
+          size={theme['s-header-title']}
+          style={{ fontWeight: String(theme['w-header-title']) as TextStyle['fontWeight'], textAlign: theme['a-header-align'] as TextStyle['textAlign'] }}
+        >{t(activeId)}</Text>
       </View>
     </View>
   )

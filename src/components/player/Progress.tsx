@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { PanResponder, StyleSheet, View } from 'react-native'
 import { useDrag } from '@/utils/hooks'
 import { useI18n } from '@/lang'
+import { useTheme } from '@/store/theme/hook'
 
 interface ProgressProps {
   progress: number
@@ -13,13 +14,16 @@ interface ProgressProps {
 const width = (fraction: number): `${number}%` => `${(Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0) * 100}%`
 
 function Track({ buffered, progress, preview, full }: Pick<ProgressProps, 'buffered' | 'progress' | 'full'> & { preview?: number }) {
+  const theme = useTheme()
+  const trackHeight = theme['s-progress-height']
+  const thumbSize = theme['s-progress-thumb']
   return (
-    <View className={full ? 'mx-1.5 h-0.5' : 'h-0.5'} pointerEvents="none">
-      <View className="absolute inset-0 bg-foreground opacity-20" />
-      <View className="absolute inset-y-0 left-0 bg-foreground opacity-50" style={{ width: width(buffered) }} />
-      <View className="absolute inset-y-0 left-0 bg-foreground" style={{ width: width(progress), opacity: preview == null ? 1 : 0.45 }} />
-      {preview != null && <View className="absolute inset-y-0 left-0 bg-foreground" style={{ width: width(preview) }} />}
-      {full && <View className="absolute -top-1 size-2.5 bg-foreground" style={{ left: width(preview ?? progress), marginLeft: -5 }} />}
+    <View className={full ? 'mx-1.5' : undefined} style={{ height: trackHeight }} pointerEvents="none">
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: trackHeight / 2, backgroundColor: theme['c-progress-track'] }} />
+      <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: trackHeight / 2, backgroundColor: theme['c-progress-buffered'], width: width(buffered) }} />
+      <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: trackHeight / 2, backgroundColor: theme['c-progress-active'], width: width(progress), opacity: preview == null ? 1 : 0.45 }} />
+      {preview != null && <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: trackHeight / 2, backgroundColor: theme['c-progress-active'], width: width(preview) }} />}
+      {full && <View style={{ position: 'absolute', top: (trackHeight - thumbSize) / 2, width: thumbSize, height: thumbSize, borderRadius: thumbSize / 2, backgroundColor: theme['c-progress-thumb'], left: width(preview ?? progress), marginLeft: -thumbSize / 2 }} />}
     </View>
   )
 }

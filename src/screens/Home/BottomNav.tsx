@@ -1,30 +1,89 @@
-import { StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View, type TextStyle } from 'react-native'
 import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { HOME_TABS, type NAV_ID_Type } from '@/config/constant'
 import { setNavActiveId } from '@/core/common'
 import { useI18n } from '@/lang'
+import { useTheme } from '@/store/theme/hook'
+
+const TAB_ICONS: Record<string, string> = {
+  nav_search: 'home',
+  nav_top: 'leaderboard',
+  nav_songlist: 'playlist',
+  nav_my: 'user',
+}
 
 export default function BottomNav({ activeId }: { activeId: NAV_ID_Type }) {
   const t = useI18n()
+  const theme = useTheme()
   const activeTab = HOME_TABS.find(tab => tab.id === activeId)?.id ?? 'nav_my'
+  const showIcons = theme['s-nav-icon'] > 0
+  const showLabels = theme['s-nav-label'] > 0
+  const showIndicator = theme['c-nav-selected-bg'] !== 'transparent'
 
   return (
-    <View className="flex-row border-t border-border bg-panel">
+    <View
+      style={{
+        flexDirection: 'row',
+        backgroundColor: theme['c-nav-bg'],
+        borderTopWidth: theme['b-nav-border'],
+        borderTopColor: theme['c-nav-border'],
+        minHeight: theme['s-nav'],
+      }}
+    >
       {HOME_TABS.map(({ id, label }) => {
         const selected = id === activeTab
+        const onPress = () => { setNavActiveId(id) }
+        if (!showIcons) {
+          // 默认（通透）主题保留原有文字式底栏；实验主题按各自导航栏规范渲染。
+          return (
+            <Button
+              key={id}
+              variant={selected ? 'secondary' : 'ghost'}
+              className="h-auto min-h-12 flex-1 px-1 py-2"
+              role="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={t(label)}
+              onPress={onPress}
+            >
+              <Text className={selected ? 'text-center text-sm font-bold' : 'text-center text-sm text-muted-foreground'} style={styles.label}>{t(label)}</Text>
+            </Button>
+          )
+        }
+        const iconColor = selected ? theme['c-nav-selected-fg'] : theme['c-nav-unselected-fg']
+        const labelColor = selected ? theme['c-font'] : theme['c-nav-unselected-fg']
         return (
-          <Button
+          <Pressable
             key={id}
-            variant={selected ? 'secondary' : 'ghost'}
-            className="h-auto min-h-12 flex-1 px-1 py-2"
             role="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={t(label)}
-            onPress={() => { setNavActiveId(id) }}
+            onPress={onPress}
+            style={({ pressed }) => [{ flex: 1, minHeight: theme['s-nav'], alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.72 : 1 }]}
           >
-            <Text className={selected ? 'text-center text-sm font-bold' : 'text-center text-sm text-muted-foreground'} style={styles.label}>{t(label)}</Text>
-          </Button>
+            <View style={{ alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+              <View
+                style={{
+                  width: showIndicator ? 64 : theme['s-nav-icon'],
+                  height: showIndicator ? 32 : theme['s-nav-icon'],
+                  borderRadius: showIndicator ? theme['r-control'] : 0,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: selected ? theme['c-nav-selected-bg'] : 'transparent',
+                }}
+              >
+                <Icon name={TAB_ICONS[id] ?? 'home'} rawSize={theme['s-nav-icon']} color={iconColor} />
+              </View>
+              {showLabels ? (
+                <Text
+                  size={theme['s-nav-label']}
+                  color={labelColor}
+                  style={{ fontWeight: String(theme['w-button']) as TextStyle['fontWeight'] }}
+                >{t(label)}</Text>
+              ) : null}
+            </View>
+          </Pressable>
         )
       })}
     </View>

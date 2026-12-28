@@ -97,7 +97,7 @@ function PlayerPages({ componentId }: { componentId: string }) {
               accessibilityState={{ selected }}
               onPress={() => { selectPage(index) }}
             >
-              <View className={selected ? 'h-1 w-7 bg-foreground' : 'h-0.5 w-7 bg-foreground/40'} />
+              <View className={selected ? 'h-1 w-7 bg-primary-line' : 'h-0.5 w-7 bg-primary-line opacity-40'} />
             </Button>
           )
         })}

@@ -9,6 +9,7 @@ import { usePageVisible } from '@/store/common/hook'
 import { useBufferProgress } from '@/plugins/player'
 import { useSettingValue } from '@/store/setting/hook'
 import { useWindowSize } from '@/utils/hooks'
+import { useTheme } from '@/store/theme/hook'
 
 export default function PlayInfo({ isHome }: { isHome: boolean }) {
   const [autoUpdate, setAutoUpdate] = useState(true)
@@ -20,6 +21,7 @@ export default function PlayInfo({ isHome }: { isHome: boolean }) {
   // only a few characters. Drop the time label there (it is still shown in the
   // play detail screen) so the status keeps the available width.
   const hideTime = width > 0 && width < 360
+  const theme = useTheme()
 
   usePageVisible([COMPONENT_IDS.home], useCallback((visible) => {
     if (isHome) setAutoUpdate(visible)
@@ -31,7 +33,7 @@ export default function PlayInfo({ isHome }: { isHome: boolean }) {
     <View>
       <View className="flex-row items-center gap-2">
         <View className="min-w-0 flex-1"><Status autoUpdate={autoUpdate} /></View>
-        {hideTime ? null : <Text className="shrink-0 text-[10px] tabular-nums leading-4 text-muted-foreground">{nowPlayTimeStr} / {maxPlayTimeStr}</Text>}
+        {hideTime ? null : <Text className="shrink-0 tabular-nums" color={theme['c-font-label']} size={theme['s-player-meta']} numberOfLines={1}>{nowPlayTimeStr} / {maxPlayTimeStr}</Text>}
       </View>
       <Track progress={progress} duration={maxPlayTime} buffered={buffered} />
     </View>

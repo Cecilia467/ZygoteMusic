@@ -32,6 +32,7 @@ const Pic = ({ componentId, playCount, imgUrl }: {
   playCount: string
   imgUrl?: string
 }) => {
+  const theme = useTheme()
   const [pic, setPic] = useState(imgUrl)
   const [animated, setAnimated] = useState(false)
   const info = useListInfo()
@@ -44,7 +45,7 @@ const Pic = ({ componentId, playCount, imgUrl }: {
   })
 
   return (
-    <View className="shrink-0 overflow-hidden" style={{ width: IMAGE_WIDTH, height: IMAGE_WIDTH }}>
+    <View className="shrink-0 overflow-hidden" style={{ width: IMAGE_WIDTH, height: IMAGE_WIDTH, borderRadius: theme['r-artwork'] }}>
       <Image nativeID={`${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_to_${info.id}`} url={pic} style={{ flex: 1 }} />
       {playCount && animated ? <CountText count={playCount} /> : null}
     </View>
@@ -66,6 +67,7 @@ export interface DetailInfo {
 }
 
 export default forwardRef<HeaderType, HeaderProps>(({ componentId }, ref) => {
+  const theme = useTheme()
   const info = useListInfo()
   const [detailInfo, setDetailInfo] = useState<DetailInfo>({ name: '', desc: '', playCount: '', imgUrl: info.img })
 
@@ -76,7 +78,7 @@ export default forwardRef<HeaderType, HeaderProps>(({ componentId }, ref) => {
   }), [])
 
   return (
-    <View className="border-b border-border bg-panel">
+    <View style={{ backgroundColor: theme['c-appbar'], borderBottomWidth: theme['b-header-border'], borderBottomColor: theme['c-appbar-border'] }}>
       <View className="flex-row items-center gap-4 px-4 py-4">
         <Pic componentId={componentId} playCount={detailInfo.playCount} imgUrl={detailInfo.imgUrl} />
         <View className="min-w-0 flex-1 gap-1" nativeID={NAV_SHEAR_NATIVE_IDS.songlistDetail_title}>

@@ -8,6 +8,7 @@ import { View } from 'react-native'
 import { type ListInfoItem } from '@/store/songlist/state'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
+import { useTheme } from '@/store/theme/hook'
 
 export default memo(({ item, index, showSource, onPress }: {
   item: ListInfoItem
@@ -17,6 +18,7 @@ export default memo(({ item, index, showSource, onPress }: {
 }) => {
   // 在渲染时计算，确保与其他列表行高一致
   const itemHeight = scaleSizeH(LIST_ITEM_HEIGHT)
+  const theme = useTheme()
   const handlePress = () => {
     onPress(item, index)
   }
@@ -24,12 +26,12 @@ export default memo(({ item, index, showSource, onPress }: {
   return (
     <Row style={{ height: itemHeight }}>
       <Button variant="plain" className="flex-1 flex-row items-center gap-2 pr-3" onPress={handlePress}>
-        <Text className="w-10 text-center tabular-nums text-muted-foreground/70" size={12}>{index + 1}</Text>
+        <Text className="w-10 text-center tabular-nums" color={theme['c-font-label']} size={theme['s-list-meta']}>{index + 1}</Text>
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text size={14} className="font-semibold" numberOfLines={1}>{item.name}</Text>
+          <Text size={theme['s-list-title']} style={{ fontWeight: String(theme['w-list-title']) as any }} numberOfLines={1}>{item.name}</Text>
           <View className="flex-row items-center gap-1.5">
             {showSource ? <Badge>{item.source}</Badge> : null}
-            <Text className="shrink text-muted-foreground/75" size={12} numberOfLines={1}>
+            <Text className="shrink" color={theme['c-font-label']} size={theme['s-list-meta']} numberOfLines={1}>
               {item.author}{item.play_count ? ` · ${item.play_count}` : ''}
             </Text>
           </View>

@@ -5,6 +5,7 @@ import { HeaderTextButton } from '@/components/common/SecondaryHeader'
 import { Input, type InputType } from '@/components/ui/input'
 
 import { useI18n } from '@/lang'
+import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 
 interface SearchInputProps {
@@ -46,6 +47,7 @@ export interface ListSearchBarType {
 
 export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, onExitSearch }, ref) => {
   const t = useI18n()
+  const theme = useTheme()
   const [visible, setVisible] = useState(false)
   const [animatePlayed, setAnimatPlayed] = useState(true)
   const animFade = useRef(new Animated.Value(0)).current
@@ -120,7 +122,10 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
   const component = useMemo(() => {
     return (
       <Animated.View style={animaStyle}>
-        <View className="flex-1 flex-row items-center border-b border-border bg-panel pl-2 pr-2">
+        <View
+          className="flex-1 flex-row items-center pl-2 pr-2"
+          style={{ backgroundColor: theme['c-appbar'], borderBottomWidth: theme['b-header-border'], borderBottomColor: theme['c-appbar-border'] }}
+        >
           <View className="flex-1 flex-row">
             <SearchInput ref={searchInputRef} onSearch={onSearch} />
           </View>
@@ -128,7 +133,7 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
         </View>
       </Animated.View>
     )
-  }, [animaStyle, onSearch, onExitSearch, t])
+  }, [animaStyle, onSearch, onExitSearch, t, theme])
 
   return !visible && animatePlayed ? null : component
 })

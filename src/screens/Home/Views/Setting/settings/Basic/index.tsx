@@ -20,11 +20,14 @@ import ThemeStyle from './ThemeStyle'
 export default memo(() => {
   const t = useI18n()
   const dynamicBg = useSettingValue('theme.dynamicBg')
+  const themeStyle = useSettingValue('theme.style')
+  const supportsDynamicBg = themeStyle === 'translucent'
   return (
     <Section>
       <ThemeStyle />
       <CheckBoxItem
-        check={dynamicBg}
+        check={supportsDynamicBg && dynamicBg}
+        disabled={!supportsDynamicBg}
         label={t('setting_basic_theme_dynamic_bg')}
         helpDesc={t('setting_basic_theme_dynamic_bg_tip')}
         onChange={enabled => { updateSetting({ 'theme.dynamicBg': enabled }) }}

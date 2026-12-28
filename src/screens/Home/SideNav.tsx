@@ -5,6 +5,7 @@ import { Icon } from '@/components/ui/icon'
 import { HOME_TABS, type NAV_ID_Type } from '@/config/constant'
 import { setNavActiveId } from '@/core/common'
 import { useI18n } from '@/lang'
+import { useTheme } from '@/store/theme/hook'
 
 const TAB_ICONS: Record<string, string> = {
   nav_search: 'home',
@@ -19,10 +20,11 @@ const TAB_ICONS: Record<string, string> = {
  */
 export default function SideNav({ activeId }: { activeId: NAV_ID_Type }) {
   const t = useI18n()
+  const theme = useTheme()
   const activeTab = HOME_TABS.find(tab => tab.id === activeId)?.id ?? 'nav_my'
 
   return (
-    <View className="border-r border-border bg-panel" style={styles.rail}>
+    <View className="border-r" style={[styles.rail, { backgroundColor: theme['c-appbar'], borderRightColor: theme['c-appbar-border'], borderRightWidth: theme['b-header-border'] }]}>
       {HOME_TABS.map(({ id, label }) => {
         const selected = id === activeTab
         return (
@@ -37,7 +39,7 @@ export default function SideNav({ activeId }: { activeId: NAV_ID_Type }) {
             accessibilityLabel={t(label)}
             onPress={() => { setNavActiveId(id) }}
           >
-            <Icon name={TAB_ICONS[id] ?? 'home'} rawSize={20} />
+            <Icon name={TAB_ICONS[id] ?? 'home'} rawSize={theme['s-nav-icon'] || 20} />
             <Text className={selected ? 'shrink text-sm font-bold' : 'shrink text-sm text-muted-foreground'}>{t(label)}</Text>
           </Button>
         )

@@ -17,6 +17,7 @@ const defaultUser = require('@/resources/images/defaultUser.jpg')
 const avatarWidth = scaleSizeW(36)
 
 function CommentAvatar({ avatar }: Pick<Comment, 'avatar'>) {
+  const theme = useTheme()
   const [isAvatarError, setIsAvatarError] = useState(false)
   const handleAvatarError = useCallback(() => {
     setIsAvatarError(true)
@@ -25,7 +26,7 @@ function CommentAvatar({ avatar }: Pick<Comment, 'avatar'>) {
     <Image
       url={avatar && !isAvatarError ? avatar : defaultUser}
       onError={handleAvatarError}
-      style={stylesRaw.avatar} />
+      style={[stylesRaw.avatar, { borderRadius: theme['r-avatar'] }]} />
   )
 }
 
@@ -130,7 +131,6 @@ const stylesRaw = StyleSheet.create({
   avatar: {
     height: avatarWidth,
     width: avatarWidth,
-    borderRadius: 0,
   },
 })
 

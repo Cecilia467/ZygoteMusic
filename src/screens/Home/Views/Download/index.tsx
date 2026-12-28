@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { HeaderIconButton, HeaderTab, SecondaryHeader } from '@/components/common/SecondaryHeader'
 import { useI18n } from '@/lang'
+import { useTheme } from '@/store/theme/hook'
 import { useDownloadList } from '@/store/download/hook'
 import { usePlayMusicInfo } from '@/store/player/hook'
 import { createStyle, confirmDialog, getMenuPosition, toast } from '@/utils/tools'
@@ -54,6 +55,7 @@ const getFilterLabel = (filter: Filter) => {
 
 export default () => {
   const t = useI18n()
+  const theme = useTheme()
   const downloadList = useDownloadList()
   const playMusicInfo = usePlayMusicInfo()
   const artworkVisibility = useArtworkVisibility()
@@ -182,7 +184,8 @@ export default () => {
           bounces={false}
           horizontal
           showsHorizontalScrollIndicator={false}
-          className="grow-0 shrink-0 border-b border-border bg-panel"
+          className="grow-0 shrink-0 border-b"
+          style={{ backgroundColor: theme['c-appbar'], borderBottomWidth: theme['b-header-border'], borderBottomColor: theme['c-appbar-border'] }}
           contentContainerClassName="items-center gap-1 px-2 py-1"
           keyboardShouldPersistTaps={'always'}
         >

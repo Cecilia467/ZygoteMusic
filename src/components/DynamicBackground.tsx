@@ -1,6 +1,7 @@
 import { createElement, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, Platform, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { useBgPic } from '@/store/common/hook'
+import { useSettingValue } from '@/store/setting/hook'
 import { defaultHeaders, useImageUri } from '@/components/common/Image'
 import usePlayerMotion from './player/usePlayerMotion'
 import { useForegroundScreen, useMotionOverlayActive } from '@/utils/motionVisibility'
@@ -248,6 +249,9 @@ export default memo(function DynamicBackground({ componentId }: { componentId: s
   const resolvedPic = useImageUri(pic)
   const foreground = useForegroundScreen()
   const overlayActive = useMotionOverlayActive()
+  const themeStyle = useSettingValue('theme.style')
+  // 动态封面仅默认（通透）主题可用；实验主题始终使用纯色/实心表面。
+  if (themeStyle !== 'translucent') return null
   // 被覆盖的栈内页面保留静态壁纸但暂停旋转和流光；返回该页面时恢复当前角度。
   return resolvedPic ? <ArtworkLight key={pic} pic={resolvedPic} active={foreground == componentId && !overlayActive} /> : null
 })

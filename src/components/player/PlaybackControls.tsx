@@ -41,7 +41,7 @@ export default function PlaybackControls({ compact = false, showPrevious = true,
         </Button>
       )}
       <Animated.View style={{ transform: [{ scale }] }}>
-        <Button size="icon" style={{ width: compact ? 44 : landscape ? 88 : 112, height: primaryHeight }} accessibilityLabel={t(isPlaying ? 'pause' : 'play')} onPress={togglePlay} onPressIn={() => { animatePress(true) }} onPressOut={() => { animatePress(false) }}>
+        <Button variant="play" size="icon" style={{ width: compact ? 44 : landscape ? 88 : 112, height: primaryHeight }} accessibilityLabel={t(isPlaying ? 'pause' : 'play')} onPress={togglePlay} onPressIn={() => { animatePress(true) }} onPressOut={() => { animatePress(false) }}>
           <Icon name={isPlaying ? 'pause' : 'play'} rawSize={compact ? 19 : 27} />
         </Button>
       </Animated.View>

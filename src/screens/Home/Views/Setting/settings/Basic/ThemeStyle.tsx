@@ -38,7 +38,11 @@ export default memo(() => {
               role="tab"
               accessibilityLabel={t(LABEL_KEYS[id])}
               accessibilityState={{ selected }}
-              onPress={() => { updateSetting({ 'theme.style': id }) }}
+              onPress={() => {
+                updateSetting(id === 'translucent'
+                  ? { 'theme.style': id }
+                  : { 'theme.style': id, 'theme.dynamicBg': false })
+              }}
             >
               <View
                 style={{
@@ -46,14 +50,14 @@ export default memo(() => {
                   alignItems: 'center',
                   gap: 3,
                   padding: 4,
-                  borderRadius: 999,
+                  borderRadius: palette['r-control'],
                   backgroundColor: palette['c-content-background'],
                   borderWidth: 1,
                   borderColor: palette['c-border-background'],
                 }}
               >
-                <View style={{ width: 9, height: 9, borderRadius: 999, backgroundColor: palette['c-primary'] }} />
-                <View style={{ width: 9, height: 9, borderRadius: 999, backgroundColor: surfaceColor, borderWidth: 1, borderColor: palette['c-border-background'] }} />
+                <View style={{ width: 9, height: 9, borderRadius: palette['r-control'], backgroundColor: palette['c-primary'] }} />
+                <View style={{ width: 9, height: 9, borderRadius: palette['r-control'], backgroundColor: surfaceColor, borderWidth: 1, borderColor: palette['c-border-background'] }} />
               </View>
               <Text size={13} className="font-semibold">{t(LABEL_KEYS[id])}</Text>
             </Button>

@@ -9,7 +9,7 @@ import { ThemeContext } from '../theme/state'
 export default function ThemeProvider({ children }: { children: React.ReactNode }) {
   const artwork = useBgPic()
   const style = useSettingValue('theme.style')
-  const palette = getThemePalette(style, Boolean(artwork))
+  const palette = getThemePalette(style, style === 'translucent' && Boolean(artwork))
   const variables = cssVariables(palette)
   const paperTheme = getPaperTheme(style, palette)
   // Portalled UI (react-native-web Modal → Dialog / Alert / Menu / Popup) is

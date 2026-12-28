@@ -43,7 +43,11 @@ export const toNewMusicInfo = (oldMusicInfo: any): LX.Music.MusicInfo => {
   }
 
   if (oldMusicInfo.source == 'local') {
-    meta.filePath = oldMusicInfo.filePath ?? oldMusicInfo.songmid ?? ''
+    // An empty string is a missing path too: some old exports contain
+    // `filePath: ''` while songmid still holds the real path. `??` would keep
+    // the empty value, making the new id empty and dropping the song in
+    // filterMusicList().
+    meta.filePath = oldMusicInfo.filePath || oldMusicInfo.songmid || ''
     meta.ext = oldMusicInfo.ext ?? /\.(\w+)$/.exec(meta.filePath as string)?.[1] ?? ''
     // Current local songs use the file path as their id (buildLocalMusicInfo /
     // buildLocalMusicInfoByFilePath). Keep imported/migrated local songs on the
@@ -148,11 +152,31 @@ export const toOldMusicInfo = (minfo: LX.Music.MusicInfo): any => {
  * @param musicInfo
  */
 export const fixNewMusicInfoQuality = (musicInfo: LX.Music.MusicInfo) => {
-  if (musicInfo.source == 'local') return musicInfo
+  if (musicInfo.source == 'local') {
+    // Local songs are identified by their file path (buildLocalMusicInfo /
+    // buildLocalMusicInfoByFilePath). Old v2 data may still carry the legacy
+    // `local_<path>` id; normalize it here so imports/overwrites use the same
+    // key as newly added local files.
+    if (musicInfo.meta?.filePath && musicInfo.id !== musicInfo.meta.filePath) {
+      musicInfo.id = musicInfo.meta.filePath
+    }
+    return musicInfo
+  }
 
   // 旧版/导入数据可能缺少音质字段，避免直接解引用导致导入中断
   // 旧数据里的 flac32bit 已不在 LX.Quality 类型中，这里按历史键单独处理
   const qualitys = musicInfo.meta._qualitys as Record<string, { size: string | null } | undefined>
+  if (!Array.isArray(musicInfo.meta.qualitys)) musicInfo.meta.qualitys = []
+  // Older/partial backups may omit meta.songId; playback resolves the provider
+  // id from it. Derive it from the standard `<source>_<songmid>[_<hash>]` id.
+  if (musicInfo.meta.songId == null || String(musicInfo.meta.songId).trim() === '') {
+    const id = String(musicInfo.id ?? '')
+    const prefix = `${musicInfo.source}_`
+    let songId = id.startsWith(prefix) ? id.slice(prefix.length) : id
+    const hash = (musicInfo.meta as { hash?: string }).hash
+    if (musicInfo.source === 'kg' && hash && songId.endsWith(`_${hash}`)) songId = songId.slice(0, -(hash.length + 1))
+    musicInfo.meta.songId = songId
+  }
   const legacyFlac32bit = qualitys?.flac32bit
   if (legacyFlac32bit && !qualitys.flac24bit) {
     qualitys.flac24bit = legacyFlac32bit
@@ -214,9 +238,11 @@ export const dateFormat2 = (time: number): string => {
  * @param {*} num 数字
  */
 export const formatPlayCount = (num: number): string => {
-  if (num >= 100000000) return `${Math.trunc(num / 10000000) / 10}亿`
-  if (num >= 10000) return `${Math.trunc(num / 1000) / 10}万`
-  return String(num)
+  const value = Number(num)
+  if (!Number.isFinite(value) || value < 0) return '0'
+  if (value >= 100000000) return `${Math.trunc(value / 10000000) / 10}亿`
+  if (value >= 10000) return `${Math.trunc(value / 1000) / 10}万`
+  return String(value)
 }
 
 export const decodeName = (str: string | null = '') => {

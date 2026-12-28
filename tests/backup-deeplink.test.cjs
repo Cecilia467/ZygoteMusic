@@ -413,7 +413,12 @@ function createActionsHarness(overrides = {}) {
     '@/utils': {
       filterMusicList: list => list.filter(item => item && item.id && item.name),
       fixNewMusicInfoQuality: item => item,
-      toNewMusicInfo: item => item.id ? { ...item } : { ...item, id: `${item.source}_${item.songmid}` },
+      toNewMusicInfo: item => {
+        const meta = item.meta ?? (item.source === 'local'
+          ? { filePath: item.filePath ?? item.songmid ?? '' }
+          : { _qualitys: item._types ?? {}, qualitys: item.types ?? [] })
+        return item.id ? { ...item, meta } : { ...item, id: `${item.source}_${item.songmid}`, meta }
+      },
     },
     '@/utils/data': {
       getUserApiList: async () => state.userApis.map(api => ({ ...api })),

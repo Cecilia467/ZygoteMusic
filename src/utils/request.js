@@ -18,6 +18,7 @@ export const httpFetch = (url, options = { method: 'get' }) => {
   return {
     promise: requestObj.request.catch(err => {
       console.log('出错', err.message)
+      if (requestObj.isCancelled()) return Promise.reject(new Error(requestMsg.cancelRequest))
       switch (err.message) {
         case 'socket hang up':
           return Promise.reject(new Error(requestMsg.unachievable))
@@ -130,6 +131,7 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
   console.log('---start---', url)
 
   const controller = new global.AbortController()
+  let cancelled = false
   let id = BackgroundTimer.setTimeout(() => {
     id = null
     controller.abort()
@@ -167,7 +169,11 @@ const fetchData = (url, { timeout = 15000, ...options }) => {
       BackgroundTimer.clearTimeout(id)
     }),
     abort() {
+      cancelled = true
       controller.abort()
+    },
+    isCancelled() {
+      return cancelled
     },
   }
 }

@@ -193,6 +193,22 @@ export const getListMusicSync = (id: string | null) => {
   return id ? allMusicList.get(id) ?? [] : []
 }
 
+// Old v2 lists may still contain local songs with the legacy `local_<path>`
+// id while newly added local files use the path itself. Normalize on load so
+// duplicate checks and lyric/URL cache keys match.
+const normalizeLocalMusicIds = (list: LX.Music.MusicInfo[]): LX.Music.MusicInfo[] => {
+  if (!Array.isArray(list)) return list
+  let changed = false
+  const normalized = list.map((musicInfo) => {
+    if (musicInfo?.source === 'local' && musicInfo.meta?.filePath && musicInfo.id !== musicInfo.meta.filePath) {
+      changed = true
+      return { ...musicInfo, id: musicInfo.meta.filePath }
+    }
+    return musicInfo
+  })
+  return changed ? normalized : list
+}
+
 /**
  * 获取列表内的歌曲
  * @param listId
@@ -203,6 +219,7 @@ export const getListMusics = async(listId: string): Promise<LX.Music.MusicInfo[]
   let promise = listLoadingPromises.get(listId)
   if (!promise) {
     promise = getListMusicsFromStore(listId).then(list => {
+      list = normalizeLocalMusicIds(list)
       // Another path (e.g. list_data_overwrite) may have populated the cache
       // while this read was in flight; never replace newer in-memory data.
       if (allMusicList.has(listId)) return allMusicList.get(listId)!

@@ -8,6 +8,29 @@ const partKeyArrPrefixRxp = /^@___PART_A___/
 const keySplit = ','
 const limit = 500000
 
+// Serialize writes that touch the same storage key. Without this, two
+// overlapping split-value writes could let the slower writer's stale-part
+// cleanup delete the parts that the newer writer just wrote.
+const keyWriteChains = new Map<string, Promise<void>>()
+const withKeyLocks = async<T>(keys: readonly string[], task: () => Promise<T>): Promise<T> => {
+  const uniqueKeys = [...new Set(keys)]
+  if (!uniqueKeys.length) return await task()
+  const previous = Promise.all(uniqueKeys.map(async key => (keyWriteChains.get(key) ?? Promise.resolve())))
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const next = previous.then(async() => { await gate })
+  for (const key of uniqueKeys) keyWriteChains.set(key, next)
+  await previous
+  try {
+    return await task()
+  } finally {
+    release()
+    for (const key of uniqueKeys) {
+      if (keyWriteChains.get(key) === next) keyWriteChains.delete(key)
+    }
+  }
+}
+
 const getStorageEntries = async(keys: readonly string[]): Promise<Array<[string, string | null]>> => {
   const values = await AsyncStorage.getMany([...keys])
   return keys.map(key => [key, values[key] ?? null])
@@ -21,7 +44,7 @@ const buildData = (key: string, value: any, datas: Array<[string, string]>) => {
   }
 
   const partKeys: string[] = []
-  for (let i = 0, len = Math.floor(valueStr.length / limit); i <= len; i++) {
+  for (let i = 0; i * limit < valueStr.length; i++) {
     let partKey = `${partKeyArrPrefix}${key}${i}`
     partKeys.push(partKey)
     datas.push([partKey, valueStr.substring(i * limit, (i + 1) * limit)])
@@ -93,14 +116,16 @@ export const saveData = async(key: string, value: any) => {
   const datas: Array<[string, string]> = []
   buildData(key, value, datas)
 
-  try {
-    const oldPartKeys = await getOldPartKeys([key])
-    await AsyncStorage.setMany(Object.fromEntries(datas))
-    await removeStaleParts(oldPartKeys, datas)
-  } catch (e: any) {
-    log.error('storage error[saveData]:', key, e.message)
-    throw e
-  }
+  return withKeyLocks([key], async() => {
+    try {
+      const oldPartKeys = await getOldPartKeys([key])
+      await AsyncStorage.setMany(Object.fromEntries(datas))
+      await removeStaleParts(oldPartKeys, datas)
+    } catch (e: any) {
+      log.error('storage error[saveData]:', key, e.message)
+      throw e
+    }
+  })
 }
 
 export const getData = async<T = unknown>(key: string): Promise<T | null> => {
@@ -118,43 +143,45 @@ export const getData = async<T = unknown>(key: string): Promise<T | null> => {
 }
 
 export const removeData = async(key: string) => {
-  let value: string | null
-  try {
-    value = await AsyncStorage.getItem(key)
-  } catch (e: any) {
-    log.error('storage error[removeData]:', key, e.message)
-    throw e
-  }
-  if (value) {
-    if (partKeyPrefixRxp.test(value)) {
-      let partKeys = value.replace(partKeyPrefixRxp, '').split(keySplit)
-      partKeys.push(key)
-      try {
-        await AsyncStorage.removeMany(partKeys)
-      } catch (e: any) {
-        log.error('storage error[removeData]:', key, e.message)
-        throw e
-      }
-      return
-    } else if (partKeyArrPrefixRxp.test(value)) {
-      let partKeys = JSON.parse(value.replace(partKeyArrPrefixRxp, '')) as string[]
-      partKeys.push(key)
-      try {
-        await AsyncStorage.removeMany(partKeys)
-      } catch (e: any) {
-        log.error('storage error[removeData]:', key, e.message)
-        throw e
-      }
-      return
+  return withKeyLocks([key], async() => {
+    let value: string | null
+    try {
+      value = await AsyncStorage.getItem(key)
+    } catch (e: any) {
+      log.error('storage error[removeData]:', key, e.message)
+      throw e
     }
-  }
+    if (value) {
+      if (partKeyPrefixRxp.test(value)) {
+        let partKeys = value.replace(partKeyPrefixRxp, '').split(keySplit)
+        partKeys.push(key)
+        try {
+          await AsyncStorage.removeMany(partKeys)
+        } catch (e: any) {
+          log.error('storage error[removeData]:', key, e.message)
+          throw e
+        }
+        return
+      } else if (partKeyArrPrefixRxp.test(value)) {
+        let partKeys = JSON.parse(value.replace(partKeyArrPrefixRxp, '')) as string[]
+        partKeys.push(key)
+        try {
+          await AsyncStorage.removeMany(partKeys)
+        } catch (e: any) {
+          log.error('storage error[removeData]:', key, e.message)
+          throw e
+        }
+        return
+      }
+    }
 
-  try {
-    await AsyncStorage.removeItem(key)
-  } catch (e: any) {
-    log.error('storage error[removeData]:', key, e.message)
-    throw e
-  }
+    try {
+      await AsyncStorage.removeItem(key)
+    } catch (e: any) {
+      log.error('storage error[removeData]:', key, e.message)
+      throw e
+    }
+  })
 }
 
 export const getAllKeys = async() => {
@@ -198,37 +225,41 @@ export const saveDataMultiple = async(datas: Array<[string, any]>) => {
   for (const [key, value] of datas) {
     buildData(key, value, allData)
   }
-  try {
-    const oldPartKeys = await getOldPartKeys(datas.map(k => k[0]))
-    await AsyncStorage.setMany(Object.fromEntries(allData))
-    await removeStaleParts(oldPartKeys, allData)
-  } catch (e: any) {
-    log.error('storage error[saveDataMultiple]:', e.message)
-    throw e
-  }
+  return withKeyLocks(datas.map(k => k[0]), async() => {
+    try {
+      const oldPartKeys = await getOldPartKeys(datas.map(k => k[0]))
+      await AsyncStorage.setMany(Object.fromEntries(allData))
+      await removeStaleParts(oldPartKeys, allData)
+    } catch (e: any) {
+      log.error('storage error[saveDataMultiple]:', e.message)
+      throw e
+    }
+  })
 }
 
 
 export const removeDataMultiple = async(keys: string[]) => {
   if (!keys.length) return
-  const datas = await getStorageEntries(keys)
-  let allKeys: string[] = []
-  for (const [key, value] of datas) {
-    allKeys.push(key)
-    if (value) {
-      if (partKeyPrefixRxp.test(value)) {
-        allKeys.push(...value.replace(partKeyPrefixRxp, '').split(keySplit))
-      } else if (partKeyArrPrefixRxp.test(value)) {
-        allKeys.push(...JSON.parse(value.replace(partKeyArrPrefixRxp, '')) as string[])
+  return withKeyLocks(keys, async() => {
+    const datas = await getStorageEntries(keys)
+    let allKeys: string[] = []
+    for (const [key, value] of datas) {
+      allKeys.push(key)
+      if (value) {
+        if (partKeyPrefixRxp.test(value)) {
+          allKeys.push(...value.replace(partKeyPrefixRxp, '').split(keySplit))
+        } else if (partKeyArrPrefixRxp.test(value)) {
+          allKeys.push(...JSON.parse(value.replace(partKeyArrPrefixRxp, '')) as string[])
+        }
       }
     }
-  }
-  try {
-    await AsyncStorage.removeMany(allKeys)
-  } catch (e: any) {
-    log.error('storage error[removeDataMultiple]:', e.message)
-    throw e
-  }
+    try {
+      await AsyncStorage.removeMany(allKeys)
+    } catch (e: any) {
+      log.error('storage error[removeDataMultiple]:', e.message)
+      throw e
+    }
+  })
 }
 
 export const clearAll = async() => {

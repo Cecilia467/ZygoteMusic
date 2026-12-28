@@ -63,15 +63,19 @@ export const getAllListData = async(): Promise<{
           if (id === LIST_IDS.TEMP) break
           const saved = savedUserLists.find(list => list.id == id)
           userList.push({
-            id: saved?.id ?? id,
+            id: String(saved?.id ?? id),
             name: saved?.name ?? id,
             source: saved?.source,
-            sourceListId: saved?.sourceListId,
+            sourceListId: saved?.sourceListId != null ? String(saved.sourceListId) : undefined,
             locationUpdateTime: saved?.locationUpdateTime ?? undefined,
             list: value,
             isNewFormat: true,
           })
         } else {
+          if (value != null && typeof value === 'object') {
+            if (typeof value.id === 'number') value.id = String(value.id)
+            if (typeof value.sourceListId === 'number') value.sourceListId = String(value.sourceListId)
+          }
           userList.push(value)
         }
         break
@@ -81,8 +85,13 @@ export const getAllListData = async(): Promise<{
   const listSort: Record<string, number> = await getData(storageDataPrefixOld.listSort) ?? {}
 
   userList.sort((a, b) => {
-    if (listSort[a.id] == null) return listSort[b.id] == null ? -1 : 1
-    return listSort[b.id] == null ? 1 : listSort[a.id] - listSort[b.id]
+    const aSort = listSort[a.id]
+    const bSort = listSort[b.id]
+    // Both missing: equal. Returning -1 for both directions made V8 reverse
+    // the whole array during migration when @listsort__ was absent.
+    if (aSort == null) return bSort == null ? 0 : -1
+    if (bSort == null) return 1
+    return aSort - bSort
   })
   userList.forEach((list, index) => {
     if (listSort[list.id] == null) {
@@ -124,6 +133,8 @@ export const migrateListData = async() => {
       const { list, isNewFormat, ...listInfo } = l
       return {
         ...listInfo,
+        id: String(listInfo.id),
+        sourceListId: listInfo.sourceListId != null ? String(listInfo.sourceListId) : undefined,
         locationUpdateTime: listInfo.locationUpdateTime ?? null,
         list: convertList(list, isNewFormat),
       }
@@ -143,7 +154,11 @@ export const migrateListData = async() => {
 }
 
 const timeStr2Intv = (timeStr: string) => {
-  let intvArr = timeStr.split(':')
+  const trimmed = timeStr.trim()
+  // Old play info may contain the placeholder '--/--' from formatPlayTime();
+  // parseInt() produced NaN, which JSON.stringify persisted as null.
+  if (!/^\d+(?::\d+){1,2}$/.test(trimmed)) return 0
+  let intvArr = trimmed.split(':')
   let intv = 0
   let unit = 1
   while (intvArr.length) {
@@ -159,7 +174,10 @@ const migratePlayInfo = async() => {
   // Old versions stored maxTime as "mm:ss"; tolerate already-numeric values
   // instead of throwing and aborting the whole migration.
   const maxTime: unknown = playInfo.maxTime
-  if (typeof maxTime === 'string' && maxTime) playInfo.maxTime = timeStr2Intv(maxTime)
+  if (typeof maxTime === 'string' && maxTime) {
+    const intv = timeStr2Intv(maxTime)
+    playInfo.maxTime = Number.isFinite(intv) ? intv : 0
+  }
   await saveData(storageDataPrefix.playInfo, playInfo)
 }
 /**

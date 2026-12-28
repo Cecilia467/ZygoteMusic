@@ -7,7 +7,7 @@ import { useI18n } from '@/lang'
 import Dialog, { type DialogType } from '@/components/common/Dialog'
 
 export interface DislikeEditModalProps {
-  onSave: (rules: string) => void
+  onSave: (rules: string) => void | Promise<void>
 }
 export interface DislikeEditModalType {
   show: (rules: string) => void
@@ -35,7 +35,10 @@ export default forwardRef<DislikeEditModalType, DislikeEditModalProps>(({ onSave
   }
   const handleConfirm = () => {
     handleCancel()
-    onSave(text.trim())
+    // Parent saves asynchronously; swallow rejections here (the parent shows
+    // the failure toast) so a storage error cannot become an unhandled
+    // rejection.
+    void Promise.resolve(onSave(text.trim())).catch(() => {})
   }
 
   if (!visible) return null

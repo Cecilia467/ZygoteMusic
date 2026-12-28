@@ -18,7 +18,13 @@ export default memo(() => {
   const getErrorLog = () => {
     void getLogs().then(log => {
       if (isUnmountedRef.current) return
-      const logArr = log.split(/^----lx log----\n|\n----lx log----\n|\n----lx log----$/)
+      // log.ts writes one entry per line as `<ISO time> [LEVEL] <text>` (stack
+      // traces may span following lines). The old `----lx log----` separator
+      // is no longer emitted anywhere, so splitting on it left a single
+      // element and `reverse()` did nothing. Split on entry timestamps and
+      // keep legacy separators working too.
+      const normalized = log.replace(/\n?----lx log----\n?/g, '\n')
+      const logArr = normalized.split(/(?=^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z \[(?:DEBUG|INFO|WARN|ERROR)\] )/m).filter(item => item.trim() !== '')
       logArr.reverse()
       setLogText(logArr.join('\n\n').replace(/^\n+|\n+$/, ''))
     })

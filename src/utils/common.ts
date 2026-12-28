@@ -26,16 +26,33 @@ export const sizeFormate = (size: number): string => {
 export const toDateObj = (date?: number | string | Date): Date | '' => {
   if (!date) return ''
   switch (typeof date) {
-    case 'string':
-      if (!date.includes('T')) date = date.split('.')[0].replace(/-/g, '/')
-    // eslint-disable-next-line no-fallthrough
+    case 'string': {
+      const trimmed = date.trim()
+      if (!trimmed) return ''
+      // API fields sometimes carry millisecond timestamps as numeric strings.
+      // `new Date('1700000000000')` is Invalid Date in JS; parse those as a
+      // number instead of rendering "NaN-NaN-NaN".
+      if (/^\d{10,}$/.test(trimmed)) {
+        const timestamp = Number(trimmed)
+        // 10-digit values are Unix seconds (some providers return publishTime
+        // as a seconds string); longer values are already milliseconds.
+        date = new Date(trimmed.length === 10 ? timestamp * 1000 : timestamp)
+        break
+      }
+      if (!trimmed.includes('T')) date = trimmed.split('.')[0].replace(/-/g, '/')
+      date = new Date(date)
+      break
+    }
     case 'number':
       date = new Date(date)
-    // eslint-disable-next-line no-fallthrough
+      break
     case 'object':
       break
     default: return ''
   }
+  // Avoid `instanceof Date`: it fails for Date objects created in another JS
+  // realm (e.g. VM/test harnesses), which are still valid dates.
+  if (typeof date.getTime !== 'function' || Number.isNaN(date.getTime())) return ''
   return date
 }
 
@@ -65,16 +82,18 @@ export const dateFormat = (_date: number | string | Date, format = 'Y-M-D h:m:s'
 
 
 export const formatPlayTime = (time: number) => {
-  if (!Number.isFinite(time) || time < 0) return '--/--'
-  let m = Math.trunc(time / 60)
-  let s = Math.trunc(time % 60)
+  const value = Number(time)
+  if (!Number.isFinite(value) || value < 0) return '--/--'
+  let m = Math.trunc(value / 60)
+  let s = Math.trunc(value % 60)
   return m == 0 && s == 0 ? '--/--' : numFix(m) + ':' + numFix(s)
 }
 
 export const formatPlayTime2 = (time: number) => {
-  if (!Number.isFinite(time) || time < 0) return '00:00'
-  let m = Math.trunc(time / 60)
-  let s = Math.trunc(time % 60)
+  const value = Number(time)
+  if (!Number.isFinite(value) || value < 0) return '00:00'
+  let m = Math.trunc(value / 60)
+  let s = Math.trunc(value % 60)
   return numFix(m) + ':' + numFix(s)
 }
 
@@ -127,7 +146,9 @@ export function throttle<Args extends any[]>(fn: (...args: Args) => void | Promi
     timer = setTimeout(() => {
       timer = null
       pendingThrottles.delete(entry)
-      void fn(..._args)
+      void Promise.resolve().then(async() => fn(..._args)).catch((err) => {
+        console.warn('throttled callback failed', err)
+      })
     }, delay)
   }
 }
@@ -162,7 +183,9 @@ export function debounce<Args extends any[]>(fn: (...args: Args) => void | Promi
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => {
       timer = null
-      void fn(..._args)
+      void Promise.resolve().then(async() => fn(..._args)).catch((err) => {
+        console.warn('debounced callback failed', err)
+      })
     }, delay)
   }
 }

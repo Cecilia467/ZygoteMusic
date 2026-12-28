@@ -25,7 +25,7 @@ export const LEGACY_ALL_DATA_TYPE = 'allData' as const
 export const ALL_DATA_FILE_NAME = 'lx_all_data.lxmc'
 export const ALL_DATA_KNOWN_LANGS = ['zh_cn', 'zh_tw', 'en_us'] as const
 /** Built-in source ids accepted in `common.apiSource` (see src/utils/musicSdk). */
-export const ALL_DATA_BUILTIN_API_SOURCES = ['kw', 'kg', 'tx', 'wy', 'mg', 'xm'] as const
+export const ALL_DATA_BUILTIN_API_SOURCES = ['kw', 'kg', 'tx', 'wy', 'mg', 'bili'] as const
 /** Setting keys that must never be overwritten by an imported backup. */
 export const ALL_DATA_PRESERVED_SETTING_KEYS = ['common.isAgreePact'] as const
 
@@ -75,14 +75,22 @@ const validateV2Music = (listId: string, music: unknown, index: number) => {
   // missing block would otherwise make the whole list get skipped silently.
   if (!isPlainObject(music.meta)) throw new Error(`${where} is missing a valid "meta"`)
   if (!isPlainObject(music.meta._qualitys)) throw new Error(`${where} is missing a valid "meta._qualitys"`)
+  // Playback URL resolution uses meta.songId as the provider song id; a song
+  // without it would import fine but never resolve a playable URL. Older
+  // backups/fixtures may omit it, so fixNewMusicInfoQuality() derives it from
+  // the id instead of rejecting the whole backup here.
+  if (music.meta.qualitys != null && !Array.isArray(music.meta.qualitys)) throw new Error(`${where} has an invalid "meta.qualitys"`)
 }
 
-const validatePlayList = (playList: unknown, format: 'v2' | 'old'): any[] => {
+export const validatePlayList = (playList: unknown, format: 'v2' | 'old'): any[] => {
   if (!Array.isArray(playList)) throw new Error(`"playList" must be an array, got ${describeValue(playList)}`)
   for (let i = 0; i < playList.length; i++) {
     const list = playList[i]
     if (!isPlainObject(list)) throw new Error(`playList #${i} is not an object`)
-    if (list.id == null || String(list.id).trim() === '') throw new Error(`playList #${i} is missing a valid "id"`)
+    // A list id must be a non-empty string (legacy numeric ids are accepted
+    // and normalized by the import code). Objects/booleans/arrays used to
+    // pass this check and then produce `@list__[object Object]` storage keys.
+    if ((typeof list.id !== 'string' && typeof list.id !== 'number') || String(list.id).trim() === '') throw new Error(`playList #${i} is missing a valid "id"`)
     if (typeof list.name !== 'string' || !list.name.trim()) throw new Error(`playList #${i} ("${String(list.id)}") is missing a valid "name"`)
     if (!Array.isArray(list.list)) throw new Error(`playList #${i} ("${String(list.id)}") is missing a valid "list" array`)
     if (format === 'v2') {
@@ -134,6 +142,12 @@ export const parseAllDataBackup = (raw: unknown): ParsedAllDataBackup => {
     if (raw.userApi != null) {
       if (!Array.isArray(raw.userApi)) throw new Error(`"userApi" must be an array, got ${describeValue(raw.userApi)}`)
       userApi = raw.userApi.map((item: unknown, index: number) => validateUserApi(item, index))
+      const ids = new Set<string>()
+      for (const item of userApi) {
+        if (!item.id) continue
+        if (ids.has(item.id)) throw new Error(`duplicate userApi id: ${item.id}`)
+        ids.add(item.id)
+      }
     }
     return { type, rawSetting: raw.setting, playList, defaultList: null, userApi }
   }

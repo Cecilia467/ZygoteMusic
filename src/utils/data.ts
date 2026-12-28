@@ -48,23 +48,32 @@ let leaderboardSettingPromise: Promise<void> | null = null
 let searchHistoryList: string[] | undefined
 let searchHistoryListPromise: Promise<void> | null = null
 
-const saveListPositionThrottle = throttle(() => {
-  void saveData(listScrollPositionKey, listPosition ?? {})
+const saveListPositionThrottle = throttle(async() => {
+  await saveData(listScrollPositionKey, listPosition ?? {})
 }, 1000)
-const saveSearchSettingThrottle = throttle(() => {
-  void saveData(searchSettingKey, searchSetting ?? DEFAULT_SETTING.search)
+const saveSearchSettingThrottle = throttle(async() => {
+  await saveData(searchSettingKey, searchSetting ?? DEFAULT_SETTING.search)
 }, 1000)
-const saveSearchHistoryThrottle = throttle(() => {
-  void saveData(searchHistoryListKey, searchHistoryList ?? [])
+const saveSearchHistoryThrottle = throttle(async() => {
+  await saveData(searchHistoryListKey, searchHistoryList ?? [])
 }, 1000)
-const saveSongListSettingThrottle = throttle(() => {
-  void saveData(songListSettingKey, songListSetting ?? DEFAULT_SETTING.songList)
+const saveSongListSettingThrottle = throttle(async() => {
+  await saveData(songListSettingKey, songListSetting ?? DEFAULT_SETTING.songList)
 }, 1000)
-const saveLeaderboardSettingThrottle = throttle(() => {
-  void saveData(leaderboardSettingKey, leaderboardSetting ?? DEFAULT_SETTING.leaderboard)
+const saveLeaderboardSettingThrottle = throttle(async() => {
+  await saveData(leaderboardSettingKey, leaderboardSetting ?? DEFAULT_SETTING.leaderboard)
 }, 1000)
 
-export const getFontSize = async() => (await getData<number>(fontSizeKey) ?? 1)
+export const getFontSize = async() => {
+  try {
+    const size = await getData<number>(fontSizeKey)
+    return typeof size === 'number' && Number.isFinite(size) && size > 0 ? size : 1
+  } catch (err) {
+    // A storage read failure must not block app boot; fall back to 1.
+    console.warn('getFontSize failed, using default:', err)
+    return 1
+  }
+}
 export const saveFontSize = async(size: number) => {
   await saveData(fontSizeKey, size)
 }
@@ -103,8 +112,8 @@ export const overwriteListPosition = async(ids: string[]) => {
   saveListPositionThrottle()
 }
 
-const saveListPrevSelectIdThrottle = throttle(() => {
-  void saveData(listPrevSelectIdKey, listPrevSelectId)
+const saveListPrevSelectIdThrottle = throttle(async() => {
+  await saveData(listPrevSelectIdKey, listPrevSelectId)
 }, 200)
 export const getListPrevSelectId = async() => {
   if (listPrevSelectId === undefined) {
@@ -123,8 +132,8 @@ export const saveListPrevSelectId = (id: string) => {
   saveListPrevSelectIdThrottle()
 }
 
-const saveListUpdateInfoThrottle = throttle(() => {
-  void saveData(listUpdateInfoKey, listUpdateInfo)
+const saveListUpdateInfoThrottle = throttle(async() => {
+  await saveData(listUpdateInfoKey, listUpdateInfo)
 }, 1000)
 
 const initListUpdateInfo = async(): Promise<LX.List.ListUpdateInfo> => {
@@ -226,7 +235,18 @@ export const getSearchSetting = async() => {
   if (!searchSetting) {
     searchSettingPromise ??= (async() => {
       const data = await getData<Partial<typeof DEFAULT_SETTING['search']>>(searchSettingKey)
-      if (!searchSetting) searchSetting = { ...DEFAULT_SETTING.search, ...(data ?? {}) }
+      if (!searchSetting) {
+        const merged = {
+          ...DEFAULT_SETTING.search,
+          ...(data && typeof data === 'object' && !Array.isArray(data) ? data : {}),
+        }
+        // A stale/corrupted stored type would make the Search screen index
+        // `sourcesByType[type]` as undefined and crash on mount.
+        if (merged.type !== 'music' && merged.type !== 'songlist') merged.type = DEFAULT_SETTING.search.type
+        if (typeof merged.source !== 'string' || !merged.source) merged.source = DEFAULT_SETTING.search.source
+        if (typeof merged.temp_source !== 'string' || !merged.temp_source) merged.temp_source = merged.source
+        searchSetting = merged
+      }
     })().finally(() => { searchSettingPromise = null })
     await searchSettingPromise
   }
@@ -299,6 +319,11 @@ const idFixRxp = /\.0$/
 export const getUserLists = async(): Promise<LX.List.UserListInfo[]> => {
   const list = await getData<LX.List.UserListInfo[]>(userListKey) ?? []
   for (const info of list) {
+    if (info == null) continue
+    // Legacy PC data inserted numeric ids; strict comparisons (active list
+    // lookup, part-import target lookup, scroll-position keys) expect strings.
+    if (typeof info.id === 'number') info.id = String(info.id)
+    if (typeof info.sourceListId === 'number') info.sourceListId = String(info.sourceListId)
     // 兼容v2.3.0之前版本PC端插入数字类型的ID导致其意外在末尾追加 .0 的问题
     if (info.sourceListId?.endsWith?.('.0')) {
       info.sourceListId = info.sourceListId.replace(idFixRxp, '')
@@ -378,17 +403,37 @@ export const clearMusicUrl = async(keys?: string[]) => {
 
 export const getLyric = async(musicInfo: LX.Music.MusicInfo) => getData<LX.Music.LyricInfo>(`${storageDataPrefix.lyric}${musicInfo.id}`).then(lrcInfo => lrcInfo ?? { lyric: '' })
 export const saveLyric = async(musicInfo: LX.Music.MusicInfo, lyricInfo: LX.Music.LyricInfo) => saveData(`${storageDataPrefix.lyric}${musicInfo.id}`, lyricInfo)
+// Edited lyrics keep their historical `@lyric__<id>_edited` key for backward
+// compatibility, but are additionally marked. Without the marker a local song
+// whose id/path ends with `_edited` looked like an edited lyric: its raw lyric
+// was hidden from cache stats and deleted by clearEditedLyric().
+const lyricEditedMarkerPrefix = '@lyric_edited_marker__'
+const getEditedLyricKey = (id: string) => `${storageDataPrefix.lyric}${id}_edited`
+const getEditedLyricMarkerKey = (id: string) => `${lyricEditedMarkerPrefix}${id}`
+const isEditedLyricKey = (key: string, allKeys: Set<string>) => {
+  if (!key.startsWith(storageDataPrefix.lyric) || !key.endsWith('_edited')) return false
+  const baseKey = key.slice(0, -'_edited'.length)
+  const id = baseKey.slice(storageDataPrefix.lyric.length)
+  return allKeys.has(getEditedLyricMarkerKey(id)) || allKeys.has(baseKey)
+}
 export const clearLyric = async(keys?: string[]) => {
   if (!keys) {
     // `_edited` holds user-edited lyrics, not a cache; clearing cached raw
     // lyrics must never delete them.
-    keys = (await getAllKeys()).filter(key => key.startsWith(storageDataPrefix.lyric) && !key.endsWith('_edited'))
+    const allKeys = await getAllKeys()
+    const keySet = new Set(allKeys)
+    keys = allKeys.filter(key => key.startsWith(storageDataPrefix.lyric) && !isEditedLyricKey(key, keySet))
   }
   await removeDataMultiple(keys)
 }
-export const saveEditedLyric = async(musicInfo: LX.Music.MusicInfo, lyricInfo: LX.Music.LyricInfo) => saveData(`${storageDataPrefix.lyric}${musicInfo.id}_edited`, lyricInfo)
+export const saveEditedLyric = async(musicInfo: LX.Music.MusicInfo, lyricInfo: LX.Music.LyricInfo) => saveDataMultiple([
+  [getEditedLyricKey(musicInfo.id), lyricInfo],
+  [getEditedLyricMarkerKey(musicInfo.id), true],
+])
 export const clearEditedLyric = async() => {
-  let keys = (await getAllKeys()).filter(key => key.startsWith(storageDataPrefix.lyric) && key.endsWith('_edited'))
+  const allKeys = await getAllKeys()
+  const keySet = new Set(allKeys)
+  let keys = allKeys.filter(key => key.startsWith(lyricEditedMarkerPrefix) || isEditedLyricKey(key, keySet))
   await removeDataMultiple(keys)
 }
 export const getPlayerLyric = async(musicInfo: LX.Music.MusicInfo): Promise<LX.Player.LyricInfo> => {
@@ -441,6 +486,7 @@ export const saveDislikeListRules = async(rules: string) => {
 
 export const getMetaCache = async() => {
   const keys = await getAllKeys()
+  const keySet = new Set(keys)
   const info = {
     otherSourceKeys: [] as string[],
     // musicUrlKeys: [] as string[],
@@ -449,7 +495,7 @@ export const getMetaCache = async() => {
 
   for (const key of keys) {
     if (key.startsWith(storageDataPrefix.musicOtherSource)) info.otherSourceKeys.push(key)
-    else if (key.startsWith(storageDataPrefix.lyric) && !key.endsWith('_edited')) info.lyricKeys.push(key)
+    else if (key.startsWith(storageDataPrefix.lyric) && !isEditedLyricKey(key, keySet)) info.lyricKeys.push(key)
   }
 
   return info
@@ -482,8 +528,8 @@ export const getSelectedManagedFolder = async(): Promise<string | null> => {
 
 let downloadList: LX.Download.ListItem[] | undefined
 let downloadListPromise: Promise<void> | null = null
-const saveDownloadListThrottle = throttle(() => {
-  void saveData(downloadListKey, downloadList ?? [])
+const saveDownloadListThrottle = throttle(async() => {
+  await saveData(downloadListKey, downloadList ?? [])
 }, 1000)
 export const getDownloadList = async(): Promise<LX.Download.ListItem[]> => {
   if (!downloadList) {
@@ -608,11 +654,20 @@ export const addUserApi = async(script: string, options: AddUserApiOptions = {})
     ...scriptInfo,
     allowShowUpdateAlert: true,
   }
+  const previousApis = userApis.slice()
   userApis.push(apiInfo)
-  await saveDataMultiple([
-    [userApiPrefix, userApis],
-    [`${userApiPrefix}${apiInfo.id}`, normalized],
-  ])
+  try {
+    await saveDataMultiple([
+      [userApiPrefix, userApis],
+      [`${userApiPrefix}${apiInfo.id}`, normalized],
+    ])
+  } catch (err) {
+    // Keep the in-memory index consistent with storage: otherwise the next
+    // successful add would persist this source's index entry even though its
+    // script was never written (export later fails with "source missing").
+    userApis.splice(0, userApis.length, ...previousApis)
+    throw err
+  }
   return apiInfo
 })
 
@@ -673,14 +728,17 @@ export const importUserApiList = async(items: ImportUserApiItem[]): Promise<Impo
         id = `user_api_${Math.random().toString().substring(2, 5)}_${Date.now()}_${index}`
       } while (usedIds.has(id) || preparedMap.has(id))
     }
+    if (preparedMap.has(id)) throw new Error(`Duplicate custom source id: ${id}`)
     usedIds.add(id)
     const info: LX.UserApi.UserApiInfo = {
       id,
       name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : (scriptInfo.name || `user_api_${new Date().toLocaleString()}`),
-      description: typeof item.description === 'string' ? item.description : scriptInfo.description,
-      author: typeof item.author === 'string' ? item.author : scriptInfo.author,
-      homepage: typeof item.homepage === 'string' ? item.homepage : scriptInfo.homepage,
-      version: typeof item.version === 'string' ? item.version : scriptInfo.version,
+      // Empty strings produced by older/partial backups must fall back to the
+      // script header instead of wiping an existing source's metadata.
+      description: typeof item.description === 'string' && item.description.trim() ? item.description : scriptInfo.description,
+      author: typeof item.author === 'string' && item.author.trim() ? item.author : scriptInfo.author,
+      homepage: typeof item.homepage === 'string' && item.homepage.trim() ? item.homepage : scriptInfo.homepage,
+      version: typeof item.version === 'string' && item.version.trim() ? item.version : scriptInfo.version,
       allowShowUpdateAlert: typeof item.allowShowUpdateAlert === 'boolean' ? item.allowShowUpdateAlert : true,
     }
     preparedMap.set(id, { info, script })

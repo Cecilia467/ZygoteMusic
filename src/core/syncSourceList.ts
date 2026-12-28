@@ -24,7 +24,9 @@ const fetchList = async(id: string, source: LX.OnlineSource, sourceListId: strin
 
 export default async(targetListInfo: LX.List.UserListInfo) => {
   // console.log(targetListInfo)
-  if (!targetListInfo.source || !targetListInfo.sourceListId) return
+  // Silently resolving made the caller show "sync success" without doing
+  // anything. Missing source data must be reported as a failure.
+  if (!targetListInfo.source || !targetListInfo.sourceListId) throw new Error('sync source info missing: ' + targetListInfo.id)
   if (!hasUserList(targetListInfo.id)) throw new Error('sync target list not found: ' + targetListInfo.id)
   const list = await fetchList(targetListInfo.id, targetListInfo.source, targetListInfo.sourceListId)
   // console.log(list)

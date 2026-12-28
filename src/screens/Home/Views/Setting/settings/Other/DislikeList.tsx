@@ -8,6 +8,7 @@ import { Text } from '@/components/ui/text'
 import { state, useRuleNum } from '@/store/dislikeList'
 import DislikeEditModal, { type DislikeEditModalType } from './DislikeEditModal'
 import { overwirteDislikeInfo } from '@/core/dislikeList'
+import { log } from '@/utils/log'
 
 export default memo(() => {
   const t = useI18n()
@@ -20,8 +21,13 @@ export default memo(() => {
 
   const handleSave = async(rules: string) => {
     if (state.dislikeInfo.rules.trim() == rules.trim()) return
-    await overwirteDislikeInfo(rules)
-    toast(t('setting__other_dislike_list_saved_tip'))
+    try {
+      await overwirteDislikeInfo(rules)
+      toast(t('setting__other_dislike_list_saved_tip'))
+    } catch (err) {
+      log.error(err)
+      toast(t('metadata_edit_modal_failed'))
+    }
   }
 
   return (

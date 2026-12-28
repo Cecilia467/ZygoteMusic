@@ -47,6 +47,11 @@ const hasVisible = (visibleNames: COMPONENT_IDS[], ids: InitState['componentIds'
 export const usePageVisible = (visibleNames: COMPONENT_IDS[], onChange: (visible: boolean) => void) => {
   useEffect(() => {
     let visible = hasVisible(visibleNames, state.componentIds)
+    // Report the state at mount too. Consumers such as PlayInfo start with
+    // their own default (autoUpdate=true); if they mount while already
+    // covered by another screen, waiting for the next componentIdsUpdated
+    // event would leave them updating in the background forever.
+    onChange(visible)
     const handlecheck = (ids: InitState['componentIds']) => {
       const res = hasVisible(visibleNames, ids)
       if (res == visible) return

@@ -77,7 +77,17 @@ const handleScrollY = (element: ScrollElement<FlatList<any>>, info: NativeSynthe
       : clamp(Math.round(easeInOutQuad(progress * duration, start, change, duration)))
     if (offset != lastOffset || progress >= 1) {
       lastOffset = offset
-      element.scrollToOffset({ offset, animated: false })
+      try {
+        element.scrollToOffset({ offset, animated: false })
+      } catch (err) {
+        // A detached FlatList / invalid ref can throw here. Without cleanup
+        // the lock stayed set forever and every later scroll queued behind a
+        // dead animation. Release the lock and finish the caller's callback.
+        console.warn('scrollToOffset failed', err)
+        clean()
+        fn()
+        return
+      }
     }
     if (progress < 1) {
       element.lx_scrollFrame = requestAnimationFrame(animateScroll)

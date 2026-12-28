@@ -1,11 +1,12 @@
 const timeFieldExp = /^(?:\[[\d:.]+\])+/g
-// LRC timestamps may omit the fractional part (`[mm:ss]`) and use 1-3 fraction
-// digits. Parse every label into milliseconds so `[00:02.5]` and `[00:02.50]`
-// (and labels with/without milliseconds) compare equal.
-const timeExp = /\d{1,3}(?::\d{1,3}){0,2}(?:\.\d{1,3})?/g
+const timeLabelExp = /\[([^\]]+)\]/g
 
 const parseTimeLabel = (label: string): number | null => {
-  const match = /^(\d{1,3})(?::(\d{1,3}))?(?::(\d{1,3}))?(?:\.(\d{1,3}))?$/.exec(label)
+  // LRC timestamps may omit the fractional part (`[mm:ss]`) and use 1-4
+  // fraction digits. Extra digits are truncated to milliseconds instead of
+  // being split into a bogus extra timestamp (e.g. `[00:01.1234]` used to
+  // yield both 1.123s and 4s).
+  const match = /^(\d{1,3})(?::(\d{1,3}))?(?::(\d{1,3}))?(?:\.(\d{1,4}))?$/.exec(label.trim())
   if (!match) return null
   const groups = [match[1], match[2], match[3]]
     .filter((value): value is string => value != null)
@@ -15,6 +16,17 @@ const parseTimeLabel = (label: string): number | null => {
   for (const value of groups) seconds = seconds * 60 + value
   const fraction = match[4] ? parseInt(match[4].padEnd(3, '0').slice(0, 3), 10) : 0
   return seconds * 1000 + fraction
+}
+
+const extractTimeLabels = (timeField: string): Array<{ label: string, ms: number }> => {
+  const labels: Array<{ label: string, ms: number }> = []
+  timeLabelExp.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = timeLabelExp.exec(timeField)) != null) {
+    const ms = parseTimeLabel(match[1])
+    if (ms != null) labels.push({ label: match[1], ms })
+  }
+  return labels
 }
 
 const filterExtendedLyricLabel = (lrcTimeLabels: Set<number>, extendedLyric: string) => {
@@ -30,16 +42,13 @@ const filterExtendedLyricLabel = (lrcTimeLabels: Set<number>, extendedLyric: str
     const timeField = result[0]
     const text = line.replace(timeFieldExp, '').trim()
     if (!text) continue
-    let times = timeField.match(timeExp)
-    if (times == null) continue
+    const times = extractTimeLabels(timeField)
+    if (!times.length) continue
 
-    const newTimes = times.filter((time) => {
-      const timeMs = parseTimeLabel(time)
-      return timeMs != null && lrcTimeLabels.has(timeMs)
-    })
+    const newTimes = times.filter(({ ms }) => lrcTimeLabels.has(ms))
     if (newTimes.length != times.length) {
       if (!newTimes.length) continue
-      line = `[${newTimes.join('][')}]${text}`
+      line = `${newTimes.map(({ label }) => `[${label}]`).join('')}${text}`
     }
     lines.push(line)
   }
@@ -60,12 +69,7 @@ const parseLrcTimeLabel = (lrc: string) => {
       const timeField = result[0]
       const text = line.replace(timeFieldExp, '').trim()
       if (text) {
-        const times = timeField.match(timeExp)
-        if (times == null) continue
-        for (const time of times) {
-          const timeMs = parseTimeLabel(time)
-          if (timeMs != null) linesSet.add(timeMs)
-        }
+        for (const { ms } of extractTimeLabels(timeField)) linesSet.add(ms)
       }
     }
   }

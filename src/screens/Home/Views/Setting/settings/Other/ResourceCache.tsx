@@ -9,6 +9,7 @@ import { sizeFormate } from '@/utils'
 import { useI18n } from '@/lang'
 import { Text } from '@/components/ui/text'
 import { clearMusicUrl } from '@/utils/data'
+import { log } from '@/utils/log'
 
 export default memo(() => {
   const t = useI18n()
@@ -19,11 +20,16 @@ export default memo(() => {
     void Promise.all([getAppCacheSize(), getCacheSize()]).then(([size, size2]) => {
       const count = size + size2
       setCacheSize(sizeFormate(count))
+    }).catch((err) => {
+      log.error(err)
+      // Let the clear button stay usable even when the size query fails.
+      setCacheSize('0 B')
+      toast(t('list_remove_cache_fail_tip', { msg: String(err?.message ?? err) }))
     })
   }
 
   const handleCleanCache = () => {
-    if (cacheSize == null) return
+    if (cleaning) return
     void confirmDialog({
       title: t('setting_other_cache_clear_btn'),
       message: t('confirm_tip'),
@@ -39,6 +45,9 @@ export default memo(() => {
         resetIgnoringBatteryOptimizationCheck(),
       ]).then(() => {
         toast(t('setting_other_cache_clear_success_tip'))
+      }).catch((err) => {
+        log.error(err)
+        toast(t('list_remove_cache_fail_tip', { msg: String(err?.message ?? err) }))
       }).finally(() => {
         handleGetAppCacheSize()
         setCleaning(false)

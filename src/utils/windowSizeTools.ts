@@ -5,7 +5,7 @@ export type SizeHandler = (size: { width: number, height: number }) => void
 
 export const getWindowSize = async() => {
   return getWindowSizeRaw().then((size) => {
-    const scale = Dimensions.get('window').scale
+    const scale = Dimensions.get('window').scale || 1
     size.width = size.width / scale
     size.height = size.height / scale
     return size
@@ -31,8 +31,15 @@ export const windowSizeTools = {
     }
   },
   async init() {
-    const size = await getWindowSize()
-    if (size.width) {
+    let size: { width: number, height: number } | null = null
+    try {
+      size = await getWindowSize()
+    } catch (err) {
+      // A missing/failing native window-size bridge must not abort app boot;
+      // fall back to RN Dimensions below.
+      console.warn('getWindowSize failed, falling back to Dimensions:', err)
+    }
+    if (size && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0) {
       this.size = size
     } else {
       const window = Dimensions.get('window')
@@ -41,13 +48,25 @@ export const windowSizeTools = {
         height: Math.round(window.height),
       }
     }
-    return size
+    return this.size
   },
   setWindowSize(width: number, height: number) {
     this.size = {
       width: Math.round(width),
       height: Math.round(height),
     }
-    for (const handler of this.listeners) handler(this.size)
+    // Snapshot: a handler may unsubscribe itself/another handler while the
+    // size change is being dispatched. Iterating the live array used to skip
+    // the following listener after such a splice.
+    for (const handler of [...this.listeners]) {
+      // A handler unsubscribed by an earlier handler during this dispatch must
+      // not be called, and must not shift the remaining snapshot entries.
+      if (!this.listeners.includes(handler)) continue
+      try {
+        handler(this.size)
+      } catch (err) {
+        console.error('window size listener failed', err)
+      }
+    }
   },
 }

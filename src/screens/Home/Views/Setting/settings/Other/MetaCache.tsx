@@ -7,6 +7,7 @@ import { toast } from '@/utils/tools'
 import { useI18n } from '@/lang'
 import { Text } from '@/components/ui/text'
 import { clearLyric, clearOtherSource, getMetaCache } from '@/utils/data'
+import { log } from '@/utils/log'
 
 export default memo(() => {
   const t = useI18n()
@@ -20,6 +21,9 @@ export default memo(() => {
   const handleGetMetaCache = () => {
     void getMetaCache().then((info) => {
       setCacheInfo(info)
+    }).catch((err) => {
+      log.error(err)
+      toast(t('load_failed'))
     })
   }
 
@@ -28,6 +32,9 @@ export default memo(() => {
     setOtherSourceCleaning(true)
     void clearOtherSource(cacheInfo.otherSourceKeys).then(() => {
       toast(t('setting_other_cache_clear_success_tip'))
+    }).catch((err) => {
+      log.error(err)
+      toast(t('list_remove_cache_fail_tip', { msg: String(err?.message ?? err) }))
     }).finally(() => {
       handleGetMetaCache()
       setOtherSourceCleaning(false)
@@ -39,6 +46,9 @@ export default memo(() => {
     setLyricCleaning(true)
     void clearLyric(cacheInfo.lyricKeys).then(() => {
       toast(t('setting_other_cache_clear_success_tip'))
+    }).catch((err) => {
+      log.error(err)
+      toast(t('list_remove_cache_fail_tip', { msg: String(err?.message ?? err) }))
     }).finally(() => {
       handleGetMetaCache()
       setLyricCleaning(false)

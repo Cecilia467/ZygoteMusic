@@ -119,34 +119,55 @@ export const handleSaveFile = async(path: string, data: any) => {
     await unlink(tempFilePath).catch(() => {})
   }
 }
-export const handleReadFile = async<T = unknown>(path: string): Promise<T> => {
-  // The system picker matches extensions case-insensitively, so an uppercase
-  // `.JSON` file must be read as plain JSON too instead of being ungzipped.
-  let isJSON = path.toLowerCase().endsWith('.json')
-  let data
-  if (isJSON) {
-    data = await readFile(path)
-  } else {
-    const tempFilePath = `${temporaryDirectoryPath}/tempFile-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`
-    try {
-      await unGzipFile(path, tempFilePath)
-      data = await readFile(tempFilePath)
-    } finally {
-      await unlink(tempFilePath).catch(() => {})
-    }
-  }
-  data = JSON.parse(data)
+const parseBackupJson = (text: string): unknown => {
+  // UTF-8 BOM (common on Windows editors) is rejected by JSON.parse.
+  return JSON.parse(String(text ?? '').replace(/^\uFEFF/, ''))
+}
+const decodeBackupData = (text: string): unknown => {
+  let data = parseBackupJson(text)
 
   // 修复PC v1.14.0出现的导出数据被序列化两次的问题
   if (typeof data != 'object') {
     try {
-      data = JSON.parse(data as string)
+      data = parseBackupJson(data as string)
     } catch (err) {
       return data
     }
   }
-
   return data
+}
+export const handleReadFile = async<T = unknown>(path: string, isJSON?: boolean): Promise<T> => {
+  const lowerPath = path.toLowerCase()
+  // The system picker matches extensions case-insensitively, so an uppercase
+  // `.JSON` file must be read as plain JSON too instead of being ungzipped.
+  const knownJSON = lowerPath.endsWith('.json')
+  const knownGzip = lowerPath.endsWith('.lxmc') || lowerPath.endsWith('.bin') || lowerPath.endsWith('.gz')
+  const readPlain = async(): Promise<unknown> => decodeBackupData(await readFile(path))
+  const readGzip = async(): Promise<unknown> => {
+    const tempFilePath = `${temporaryDirectoryPath}/tempFile-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`
+    try {
+      await unGzipFile(path, tempFilePath)
+      return decodeBackupData(await readFile(tempFilePath))
+    } finally {
+      await unlink(tempFilePath).catch(() => {})
+    }
+  }
+  if (isJSON === true) return await readPlain() as T
+  if (isJSON === false) return await readGzip() as T
+  // `content://`/SAF URIs often have no usable extension, and renamed files
+  // may not match their content. Prefer the extension when known and fall
+  // back to the other format; this fixes `.json` backups behind content://
+  // being sent to unGzipFile and vice versa.
+  const preferPlain = knownJSON || !knownGzip
+  try {
+    return await (preferPlain ? readPlain() : readGzip()) as T
+  } catch (err) {
+    try {
+      return await (preferPlain ? readGzip() : readPlain()) as T
+    } catch {
+      throw err
+    }
+  }
 }
 
 export const confirmDialog = async({
@@ -155,17 +176,31 @@ export const confirmDialog = async({
   cancelButtonText = global.i18n.t('dialog_cancel'),
   confirmButtonText = global.i18n.t('dialog_confirm'),
   bgClose = true,
+  onBusy,
+}: {
+  title?: string
+  message?: string
+  cancelButtonText?: string
+  confirmButtonText?: string
+  bgClose?: boolean
+  /** Called when another alert was already open and this one was skipped. */
+  onBusy?: () => void
 }) => {
   const result = await showAlert({
     title,
     message,
     bgClose,
     cancelValue: 'cancel',
+    busyValue: 'busy',
     actions: [
       { text: cancelButtonText, variant: 'outline', value: 'cancel' },
       { text: confirmButtonText, variant: 'default', value: 'confirm' },
     ],
   })
+  if (result === 'busy') {
+    onBusy?.()
+    return false
+  }
   return result === 'confirm'
 }
 
@@ -175,11 +210,12 @@ export const tipDialog = async({
   btnText = global.i18n.t('dialog_confirm'),
   bgClose = true,
 }) => {
-  await showAlert({
+  return await showAlert({
     title,
     message,
     bgClose,
     cancelValue: 'confirm',
+    busyValue: 'busy',
     actions: [
       { text: btnText, variant: 'default', value: 'confirm' },
     ],
@@ -200,6 +236,7 @@ export const checkNotificationPermission = async() => {
     title: global.i18n.t('notifications_check_title'),
     message: global.i18n.t('notifications_check_tip'),
     cancelValue: 'decline',
+    busyValue: 'busy',
     actions: [
       { text: global.i18n.t('never_show'), variant: 'ghost', value: 'never' },
       { text: global.i18n.t('disagree'), variant: 'outline', value: 'decline' },
@@ -207,6 +244,8 @@ export const checkNotificationPermission = async() => {
     ],
   })
   switch (result) {
+    case 'busy':
+      return
     case 'never':
       await saveData(storageDataPrefix.notificationTipEnable, '1')
       toast(global.i18n.t('disagree_tip'))
@@ -232,6 +271,7 @@ export const checkIgnoringBatteryOptimization = async() => {
     title: global.i18n.t('ignoring_battery_optimization_check_title'),
     message: global.i18n.t('ignoring_battery_optimization_check_tip'),
     cancelValue: 'decline',
+    busyValue: 'busy',
     actions: [
       { text: global.i18n.t('never_show'), variant: 'ghost', value: 'never' },
       { text: global.i18n.t('disagree'), variant: 'outline', value: 'decline' },
@@ -239,6 +279,8 @@ export const checkIgnoringBatteryOptimization = async() => {
     ],
   })
   switch (result) {
+    case 'busy':
+      return
     case 'never':
       await saveData(storageDataPrefix.ignoringBatteryOptimizationTipEnable, '1')
       toast(global.i18n.t('disagree_tip'))
@@ -368,7 +410,9 @@ export function throttleBackgroundTimer<Args extends any[]>(fn: (...args: Args) 
     if (timer) return
     timer = BackgroundTimer.setTimeout(() => {
       timer = null
-      void fn(..._args)
+      void Promise.resolve().then(async() => fn(..._args)).catch((err) => {
+        console.warn('background throttled callback failed', err)
+      })
     }, delay)
   }
 }
@@ -387,7 +431,9 @@ export function debounceBackgroundTimer<Args extends any[]>(fn: (...args: Args) 
     if (timer) BackgroundTimer.clearTimeout(timer)
     timer = BackgroundTimer.setTimeout(() => {
       timer = null
-      void fn(..._args)
+      void Promise.resolve().then(async() => fn(..._args)).catch((err) => {
+        console.warn('background debounced callback failed', err)
+      })
     }, delay)
   }
 }
@@ -524,7 +570,9 @@ export const remoteLyricTip = async() => {
     message: '若在驾驶过程中使用远程歌词功能，请遵守交通法规并注意行车安全。',
     btnText: '我知道了',
     bgClose: true,
-  }).then(() => {
-    void saveData(storageDataPrefix.remoteLyricTip, true)
+  }).then((result) => {
+    // Do not mark the safety tip as read when the alert was skipped because
+    // another alert was already open (busy).
+    if (result === 'confirm') void saveData(storageDataPrefix.remoteLyricTip, true)
   })
 }

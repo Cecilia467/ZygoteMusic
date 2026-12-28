@@ -28,9 +28,9 @@ import { showPactModal as handleShowPactModal } from '@/navigation'
 import { hideDesktopLyricView } from '@/utils/nativeModules/lyricDesktop'
 
 
-const throttleSaveSetting = throttle(() => {
-  void saveData(storageDataPrefix.setting, settingState.setting)
-})
+const throttleSaveSetting = throttle(async() => {
+  await saveData(storageDataPrefix.setting, settingState.setting)
+}, 100)
 
 /**
  * 初始化设置
@@ -127,7 +127,9 @@ export const setFontSize = (size: number) => {
   // the new size applies immediately instead of only after the next app start.
   global.lx.fontSize = size
   commonActions.setFontSize(size)
-  void saveFontSize(size)
+  void saveFontSize(size).catch((err) => {
+    console.warn('saveFontSize failed', err)
+  })
 }
 
 export const setStatusbarHeight = (size: number) => {

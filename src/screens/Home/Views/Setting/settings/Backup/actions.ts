@@ -18,6 +18,7 @@ import {
   parseAllDataBackup,
   resolveImportedApiSource,
   sanitizeAllDataSetting,
+  validatePlayList,
   type AllDataBackup,
   type AllDataUserApi,
   type ParsedAllDataBackup,
@@ -44,16 +45,21 @@ const importOldListData = async(lists: any[]) => {
   const errors: string[] = []
   for (const list of lists) {
     try {
-      const targetList = allLists.find(l => l.id == list.id)
+      if (list == null || typeof list !== 'object') throw new Error('Invalid list entry')
+      const id = String(list.id ?? '')
+      const name = typeof list.name === 'string' ? list.name : ''
+      const mapped = filterMusicList((list.list as any[]).map(m => toNewMusicInfo(m)))
+      validatePlayList([{ id, name, list: mapped }], 'v2')
+      const targetList = allLists.find(l => String(l.id) === id)
       if (targetList) {
-        targetList.list = filterMusicList((list.list as any[]).map(m => toNewMusicInfo(m)))
+        targetList.list = mapped
       } else {
         const listInfo = {
-          name: list.name,
-          id: list.id,
-          list: filterMusicList((list.list as any[]).map(m => toNewMusicInfo(m))),
+          name,
+          id,
+          list: mapped,
           source: list.source,
-          sourceListId: list.sourceListId,
+          sourceListId: list.sourceListId != null ? String(list.sourceListId) : undefined,
           locationUpdateTime: list.locationUpdateTime ?? null,
         }
         allLists.push(listInfo as LX.List.UserListInfoFull)
@@ -77,16 +83,24 @@ const importNewListData = async(lists: Array<LX.List.MyDefaultListInfoFull | LX.
   const errors: string[] = []
   for (const list of lists) {
     try {
-      const targetList = allLists.find(l => l.id == list.id)
+      if (list == null || typeof list !== 'object') throw new Error('Invalid list entry')
+      const id = String(list.id ?? '')
+      const name = typeof list.name === 'string' ? list.name : ''
+      // Single-list imports used to bypass the All-data validation entirely:
+      // a missing id/name or a local song without meta was written and only
+      // crashed later while rendering/playing the list.
+      validatePlayList([{ ...list, id, name }], 'v2')
+      const mapped = filterMusicList(list.list).map(m => fixNewMusicInfoQuality(m))
+      const targetList = allLists.find(l => String(l.id) === id)
       if (targetList) {
-        targetList.list = filterMusicList(list.list).map(m => fixNewMusicInfoQuality(m))
+        targetList.list = mapped
       } else {
         const data = {
-          name: list.name,
-          id: list.id,
-          list: filterMusicList(list.list).map(m => fixNewMusicInfoQuality(m)),
+          name,
+          id,
+          list: mapped,
           source: (list as LX.List.UserListInfoFull).source,
-          sourceListId: (list as LX.List.UserListInfoFull).sourceListId,
+          sourceListId: (list as LX.List.UserListInfoFull).sourceListId != null ? String((list as LX.List.UserListInfoFull).sourceListId) : undefined,
           locationUpdateTime: (list as LX.List.UserListInfoFull).locationUpdateTime ?? null,
         }
         allLists.push(data as LX.List.UserListInfoFull)
@@ -111,17 +125,45 @@ const importNewListData = async(lists: Array<LX.List.MyDefaultListInfoFull | LX.
  * @returns
  */
 export const handleImportListPart = async(listData: LX.ConfigFile.MyListInfoPart['data'], position: number = listState.userList.length) => {
-  const targetList = listState.allList.find(l => l.id === listData.id)
+  try {
+    if (listData == null || typeof listData !== 'object') throw new Error('Invalid list data')
+    // Legacy part backups may carry numeric ids; normalize before validation
+    // and lookup so they match existing string ids (and get the overwrite
+    // confirmation instead of silently creating/merging a list).
+    const listDataId = listData as { id: string | number }
+    if (typeof listDataId.id === 'number') listDataId.id = String(listDataId.id)
+    const listDataInfo = listData as LX.List.UserListInfoFull
+    if (typeof listDataInfo.sourceListId === 'number') listDataInfo.sourceListId = String(listDataInfo.sourceListId)
+    validatePlayList([listData], 'v2')
+  } catch (err) {
+    log.error(err)
+    toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
+    return
+  }
+  const targetList = listState.allList.find(l => String(l.id) === String(listData.id))
   if (targetList) {
+    let busy = false
     const confirm = await confirmDialog({
       title: global.i18n.t('dialog_title_import_list'),
       message: global.i18n.t('list_import_part_confirm', { importName: listData.name, localName: targetList.name }),
       cancelButtonText: global.i18n.t('list_import_part_button_cancel'),
       confirmButtonText: global.i18n.t('list_import_part_button_confirm'),
       bgClose: false,
+      onBusy: () => { busy = true },
     })
+    // Another alert was already open; the user never saw this confirmation.
+    // Abort instead of treating the auto-cancel as "import as a new list".
+    if (busy) return
     if (confirm) {
       listData.name = targetList.name
+      // Old playListPart backups have no source/sourceListId/locationUpdateTime.
+      // Keep the target list's existing metadata instead of wiping its sync
+      // binding in overwriteList().
+      const targetInfo = targetList as LX.List.UserListInfo
+      const listDataAny = listData as LX.List.UserListInfoFull
+      if (!listDataAny.source && targetInfo.source) listDataAny.source = targetInfo.source
+      if (!listDataAny.sourceListId && targetInfo.sourceListId) listDataAny.sourceListId = targetInfo.sourceListId
+      if (listDataAny.locationUpdateTime == null && targetInfo.locationUpdateTime != null) listDataAny.locationUpdateTime = targetInfo.locationUpdateTime
       try {
         await overwriteList(listData)
         toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
@@ -163,7 +205,11 @@ const importParsedPlayList = async(configData: any): Promise<boolean> => {
   switch (configData?.type) {
     case 'defautlList': // 兼容0.6.2及以前版本的列表数据
       if (!await showConfirm()) return true
-      await overwriteListMusics(LIST_IDS.DEFAULT, filterMusicList((configData.data as LX.List.MyDefaultListInfoFull).list.map(m => toNewMusicInfo(m))))
+      {
+        const mapped = filterMusicList((configData.data as LX.List.MyDefaultListInfoFull).list.map(m => toNewMusicInfo(m)))
+        validatePlayList([{ id: LIST_IDS.DEFAULT, name: 'default', list: mapped }], 'v2')
+        await overwriteListMusics(LIST_IDS.DEFAULT, mapped)
+      }
       break
     case 'playList':
       if (!await showConfirm()) return true
@@ -199,10 +245,10 @@ const importParsedPlayList = async(configData: any): Promise<boolean> => {
   }
   return false
 }
-const importPlayList = async(path: string) => {
+const importPlayList = async(path: string, isJSON?: boolean) => {
   let configData: any
   try {
-    configData = await handleReadFile(path)
+    configData = await handleReadFile(path, isJSON)
   } catch (error: any) {
     log.error(error.stack)
     throw error
@@ -210,15 +256,18 @@ const importPlayList = async(path: string) => {
   return importParsedPlayList(configData)
 }
 
-export const handleImportList = async(path: string): Promise<void> => {
+export const handleImportList = async(path: string, options: { isJSON?: boolean, throwOnError?: boolean } = {}): Promise<void> => {
   toast(global.i18n.t('setting_backup_part_import_list_tip_unzip'))
   try {
-    const skipTip = await importPlayList(path)
+    const skipTip = await importPlayList(path, options.isJSON)
     if (skipTip) return
     toast(global.i18n.t('setting_backup_part_import_list_tip_success'))
   } catch (err) {
     log.error(err)
     toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
+    // Deep-link callers need the failure so they can show the error dialog
+    // instead of relying on a transient toast.
+    if (options.throwOnError) throw err
   }
 }
 
@@ -231,7 +280,7 @@ const exportAllList = async(path: string) => {
 
   // Let write/zip failures propagate so handleExportList shows the error toast
   // instead of reporting a successful backup when no file was written.
-  await handleSaveFile(path + '/lx_list.lxmc', data)
+  await handleSaveFile(joinExportPath(path, 'lx_list.lxmc'), data)
 }
 export const handleExportList = (path: string) => {
   toast(global.i18n.t('setting_backup_part_export_list_tip_zip'))
@@ -306,7 +355,7 @@ export interface ImportAllDataResult {
  * Order: custom sources → lists → settings/active source. Custom sources go
  * first because the imported `common.apiSource` may reference one of them.
  */
-export const applyAllDataBackup = async(raw: unknown): Promise<ImportAllDataResult> => {
+const applyAllDataBackupOnce = async(raw: unknown): Promise<ImportAllDataResult> => {
   const parsed = parseAllDataBackup(raw)
   const counts = getAllDataImportCounts(parsed)
 
@@ -326,7 +375,9 @@ export const applyAllDataBackup = async(raw: unknown): Promise<ImportAllDataResu
   // 2. Lists. Strict mode: a malformed list throws before overwriting anything.
   if (parsed.type === LEGACY_ALL_DATA_TYPE) {
     if (parsed.defaultList) {
-      await overwriteListMusics(LIST_IDS.DEFAULT, filterMusicList(parsed.defaultList.list.map(m => toNewMusicInfo(m))))
+      const mapped = filterMusicList(parsed.defaultList.list.map(m => toNewMusicInfo(m)))
+      validatePlayList([{ id: LIST_IDS.DEFAULT, name: 'default', list: mapped }], 'v2')
+      await overwriteListMusics(LIST_IDS.DEFAULT, mapped)
     }
     if (parsed.playList.length) await importOldListData(parsed.playList)
   } else {
@@ -361,6 +412,17 @@ export const applyAllDataBackup = async(raw: unknown): Promise<ImportAllDataResu
     settingCount: Object.keys(sanitized).length,
     apiSource: targetApiSource,
   }
+}
+
+// UI and deep-link imports can enter applyAllDataBackup concurrently. Serialize
+// them so the second backup is applied on top of the first instead of both
+// racing from the same old snapshot.
+let allDataApplyQueue: Promise<unknown> = Promise.resolve()
+export const applyAllDataBackup = async(raw: unknown): Promise<ImportAllDataResult> => {
+  const run = async() => applyAllDataBackupOnce(raw)
+  const result = allDataApplyQueue.then(run, run)
+  allDataApplyQueue = result.then(async() => {}, async() => {})
+  return result
 }
 
 const confirmAllDataImport = async(parsed: ParsedAllDataBackup): Promise<boolean> => {
@@ -435,7 +497,11 @@ const PART_LIST_TYPES = ['playListPart', 'playListPart_v2']
  * error dialog instead of silently doing nothing.
  */
 export const handleImportLxmcFile = async(path: string, name?: string): Promise<void> => {
-  const raw: any = await handleReadFile(path)
+  // The display name keeps the real extension even when `path` is a content://
+  // URI without one; pass it through so plain JSON backups are not sent to
+  // unGzipFile (and vice versa).
+  const isJSON = typeof name === 'string' && name ? name.toLowerCase().endsWith('.json') : undefined
+  const raw: any = await handleReadFile(path, isJSON)
   const type: unknown = raw != null && typeof raw === 'object' ? raw.type : undefined
 
   if (type === ALL_DATA_TYPE || type === LEGACY_ALL_DATA_TYPE) {
@@ -466,5 +532,5 @@ export const handleImportLxmcFile = async(path: string, name?: string): Promise<
   }
   // Await the list flow so callers (the deep-link queue) can serialise
   // overlapping file imports until the confirmation/import has finished.
-  await handleImportList(path)
+  await handleImportList(path, { isJSON, throwOnError: true })
 }

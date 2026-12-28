@@ -26,6 +26,8 @@ export default () => {
   }, [])
 
   useEffect(() => {
+    // Catch an orientation change that happened between render and effect.
+    onChange(windowSizeTools.getSize())
     const removeChangeEvent = windowSizeTools.onSizeChanged(onChange)
 
     return () => {

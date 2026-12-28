@@ -5,6 +5,8 @@ export default () => {
   const [size, setSize] = useState(windowSizeTools.getSize())
 
   useEffect(() => {
+    // Catch a size change that happened between render and effect subscription.
+    setSize(windowSizeTools.getSize())
     const onChange: SizeHandler = (size) => {
       setSize(size)
     }

@@ -13,18 +13,26 @@ export default class Event {
   off(eventName: string, listener: (...args: any[]) => any) {
     let targetListeners = this.listeners.get(eventName)
     if (!targetListeners) return
-    const index = targetListeners.indexOf(listener)
-    if (index < 0) return
-    targetListeners.splice(index, 1)
+    // Remove every registration of this listener. `off` used to remove only
+    // the first occurrence, so a listener registered twice kept receiving
+    // events after it was supposedly unsubscribed.
+    const nextListeners = targetListeners.filter(item => item !== listener)
+    if (nextListeners.length === targetListeners.length) return
+    if (nextListeners.length) this.listeners.set(eventName, nextListeners)
+    else this.listeners.delete(eventName)
   }
 
   emit(eventName: string, ...args: any[]) {
+    // Snapshot at emit time: a listener added after the event was emitted
+    // must not receive the stale event, and a listener removed before the
+    // async dispatch runs must not be called.
+    const snapshot = this.listeners.get(eventName)?.slice()
+    if (!snapshot?.length) return
     setImmediate(() => {
-      let targetListeners = this.listeners.get(eventName)
-      if (!targetListeners) return
-      // 监听器执行期间可能有组件挂载/卸载并增删监听器，
-      // 遍历快照以避免漏掉后续监听器（如切换抽屉方向时 Header 换边导致 Content 收不到更新）
-      for (const listener of targetListeners.slice()) {
+      for (const listener of snapshot) {
+        // Skip listeners that were unsubscribed while the event was queued.
+        const currentListeners = this.listeners.get(eventName)
+        if (!currentListeners?.includes(listener)) continue
         try {
           // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
           listener(...args)

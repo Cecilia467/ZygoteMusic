@@ -22,6 +22,12 @@ export interface AlertOptions {
   actions: AlertAction[]
   /** 点击遮罩 / 返回键时返回的值 */
   cancelValue?: string
+  /**
+   * 已有弹窗在等待时，本次请求被自动放弃时返回的值。默认与 cancelValue
+   * 相同以兼容旧调用方；需要区分“用户取消”和“被并发请求挤掉”的调用方
+   * 可传入独立值（例如 'busy'）。
+   */
+  busyValue?: string
   bgClose?: boolean
 }
 
@@ -178,8 +184,9 @@ const showOverlayAlert = async(token: string, options: AlertOptions) => new Prom
 })
 
 export const showAlert = async(options: AlertOptions) => {
-  // 已有弹窗在等待用户操作时，后来的请求按取消处理，保证调用方不会被卡住
-  if (activeToken) return Promise.resolve(options.cancelValue)
+  // 已有弹窗在等待用户操作时，后来的请求按取消处理，保证调用方不会被卡住。
+  // 调用方可用 busyValue 区分“用户取消”和“被并发请求挤掉”。
+  if (activeToken) return Promise.resolve(options.busyValue ?? options.cancelValue)
   const token = `alert_${Date.now()}_${++tokenSeed}`
   activeToken = token
   const origin = getLastPressPoint(1000)

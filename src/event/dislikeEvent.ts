@@ -1,10 +1,18 @@
-import { addDislikeInfo, clearDislikeInfo, overwirteDislikeInfo } from '@/utils/dislikeManage'
+import { addDislikeInfo, clearDislikeInfo, getDislikeInfo, overwirteDislikeInfo } from '@/utils/dislikeManage'
 import Event from './Event'
 import { saveDislikeListRules } from '@/utils/data'
 import { setDislikeInfo } from '@/core/dislikeList'
 
 const updateList = async(dislikeInfo: LX.Dislike.DislikeInfo) => {
-  await saveDislikeListRules(dislikeInfo.rules)
+  try {
+    await saveDislikeListRules(dislikeInfo.rules)
+  } catch (err) {
+    // The in-memory rules were already replaced by add/overwrite/clear. Reload
+    // the persisted rules so a failed save does not leave module state ahead
+    // of storage and the store.
+    await getDislikeInfo().catch(() => {})
+    throw err
+  }
   setDislikeInfo(dislikeInfo)
 }
 
@@ -65,4 +73,3 @@ export type DislikeEventTypes = Omit<EventType, keyof Omit<Event, 'on' | 'off'>>
 export const createDislikeEventHub = (): DislikeEventTypes => {
   return new DislikeEvent()
 }
-

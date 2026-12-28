@@ -1,4 +1,4 @@
-import { fetchJson } from './request'
+import { fetchJson, refreshBuvidCookie } from './request'
 import { getView } from './musicInfo'
 import { stripHtml, normalizeImageUrl, parseDuration, formatDuration } from './util'
 
@@ -54,7 +54,9 @@ const enrichWithViews = async(items) => {
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(5, list.length) }, worker))
+  // Keep detail enrichment gentle: Bilibili starts answering 412 when many
+  // view requests are fired at once. Search data is still returned if one fails.
+  await Promise.all(Array.from({ length: Math.min(2, list.length) }, worker))
   return list
 }
 
@@ -67,8 +69,9 @@ export default {
     const url = `https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=${encodeURIComponent(keyword)}&page=${page}&page_size=${size}`
     try {
       const body = await fetchJson(url)
-      if (body?.code === -412 && retryNum < 3) {
-        await new Promise(resolve => setTimeout(resolve, 800))
+      if (body?.code === -412 && retryNum < 4) {
+        await refreshBuvidCookie().catch(() => {})
+        await new Promise(resolve => setTimeout(resolve, 700 * (retryNum + 1)))
         return this.search(str, page, limit, retryNum + 1)
       }
       if (body?.code !== 0 || !body.data) throw new Error(body?.message || 'bilibili search failed')
@@ -85,8 +88,9 @@ export default {
         source: 'bili',
       }
     } catch (err) {
-      if (retryNum < 3) {
-        await new Promise(resolve => setTimeout(resolve, 800))
+      if (retryNum < 4) {
+        await refreshBuvidCookie().catch(() => {})
+        await new Promise(resolve => setTimeout(resolve, 700 * (retryNum + 1)))
         return this.search(str, page, limit, retryNum + 1)
       }
       throw err

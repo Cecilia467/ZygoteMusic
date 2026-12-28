@@ -20,6 +20,7 @@ import {
 } from '@/utils/fs'
 import { sizeFormate, throttle } from '@/utils/common'
 import { writeLyric, writeMediaTags, writeMetadata, writePic } from '@/utils/localMediaMetadata'
+import { BILI_REQUEST_HEADERS } from '@/utils/musicSdk/bili/headers'
 import { buildLyrics } from '@/utils/lrcTools'
 import type { I18n } from '@/lang'
 import { toast } from '@/utils/tools'
@@ -258,6 +259,7 @@ const downloadPic = async(musicInfo: LX.Music.MusicInfoOnline) => {
     const result = await downloadFile(picUrl, picPath, {
       connectionTimeout: 20000,
       readTimeout: 30000,
+      headers: musicInfo.source === 'bili' ? { ...BILI_REQUEST_HEADERS } : undefined,
     }).promise
     if ((result.statusCode && result.statusCode >= 400) || result.bytesWritten <= 0) {
       await unlink(picPath).catch(() => {})
@@ -373,6 +375,7 @@ const startDownload = async(task: LX.Download.ListItem, job: DownloadJob, tempFi
       connectionTimeout: 20000,
       readTimeout: 60000,
       progressInterval: 500,
+      headers: task.metadata.musicInfo.source === 'bili' ? { ...BILI_REQUEST_HEADERS } : undefined,
       progress: (res) => {
         if (job.stopped) return
         const now = Date.now()

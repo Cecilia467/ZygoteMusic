@@ -18,9 +18,9 @@ const bili = {
       return Promise.reject(new Error('bilibili comments are not supported'))
     },
   },
-  getMusicUrl(songInfo, type) {
+  getMusicUrl(songInfo, type, options) {
     return {
-      promise: resolveBiliAudio(songInfo, type),
+      promise: resolveBiliAudio(songInfo, type, options),
     }
   },
   getPic(songInfo) {

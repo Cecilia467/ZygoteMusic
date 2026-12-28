@@ -1,4 +1,4 @@
-import { fetchJson, fetchText } from './request'
+import { fetchJson, fetchText, refreshBuvidCookie } from './request'
 import { getView } from './musicInfo'
 import { normalizeMediaUrl } from './util'
 import { parseM3u8, selectM3u8Audio, resolveUrl } from './m3u8'
@@ -18,17 +18,26 @@ const audioFrom = (value, list) => {
   }
 }
 
-/** Pick the highest-bandwidth audio-only DASH track. Video tracks are never considered. */
+/**
+ * Pick the best audio-only DASH track. Standard AAC (`dash.audio`) is preferred
+ * for maximum device compatibility; Dolby/FLAC are only fallbacks when no AAC
+ * track is present. Video tracks are never considered.
+ */
 export const pickDashAudio = (data) => {
   const dash = data?.dash
   if (!dash) return null
-  const list = []
-  audioFrom(dash.flac?.audio, list)
-  audioFrom(dash.dolby?.audio, list)
-  audioFrom(dash.audio, list)
-  if (!list.length) return null
-  list.sort((a, b) => b.bandwidth - a.bandwidth)
-  return list[0]
+  const standard = []
+  audioFrom(dash.audio, standard)
+  if (standard.length) {
+    standard.sort((a, b) => b.bandwidth - a.bandwidth)
+    return standard[0]
+  }
+  const extra = []
+  audioFrom(dash.dolby?.audio, extra)
+  audioFrom(dash.flac?.audio, extra)
+  if (!extra.length) return null
+  extra.sort((a, b) => b.bandwidth - a.bandwidth)
+  return extra[0]
 }
 
 export const resolveM3u8Audio = async(url, depth = 0) => {
@@ -50,41 +59,90 @@ export const resolveM3u8Audio = async(url, depth = 0) => {
   return media
 }
 
-export const resolveBiliAudio = async(songInfo) => {
+export const resolveBiliAudio = async(songInfo, type, { forDownload = false } = {}) => {
   const bvid = String(songInfo?.bvid ?? songInfo?.songmid ?? '').trim()
   if (!bvid) throw new Error('bilibili bvid missing')
   const view = await getView(bvid)
   const cid = songInfo?.cid || view.cid
   const aid = songInfo?.aid || view.aid
   if (!cid) throw new Error('bilibili cid missing')
-  const params = [
+  const baseParams = [
     `bvid=${encodeURIComponent(bvid)}`,
     `cid=${encodeURIComponent(cid)}`,
     `aid=${encodeURIComponent(aid ?? '')}`,
-    'fnval=4048',
     'fnver=0',
     'fourk=1',
-    'platform=pc',
     'high_quality=1',
   ]
-  const body = await fetchJson(`https://api.bilibili.com/x/player/playurl?${params.join('&')}`)
-  if (body?.code !== 0 || !body.data) throw new Error(body?.message || 'bilibili playurl failed')
-  const audio = pickDashAudio(body.data)
-  if (audio) {
-    return {
-      url: audio.url,
-      type: '128k',
-      format: 'dash',
-      audioOnly: true,
-      id: audio.id,
-      bandwidth: audio.bandwidth,
-      codecs: audio.codecs,
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const requestPlayUrl = async(fnval) => {
+    const params = [...baseParams, `fnval=${fnval}`, `platform=${fnval === '0' ? 'html5' : 'pc'}`]
+    let lastErr = null
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const body = await fetchJson(`https://api.bilibili.com/x/player/playurl?${params.join('&')}`)
+        if (body?.code === -412 && attempt < 2) {
+          await refreshBuvidCookie().catch(() => {})
+          await wait(500 * (attempt + 1))
+          continue
+        }
+        return body
+      } catch (err) {
+        lastErr = err
+        if (attempt < 2) {
+          await refreshBuvidCookie().catch(() => {})
+          await wait(500 * (attempt + 1))
+        }
+      }
     }
+    throw lastErr ?? new Error('bilibili playurl failed')
   }
-  // Some endpoints return an HLS playlist instead of DASH. Resolve it to the
-  // audio rendition; never select a video stream.
-  const durl = Array.isArray(body.data.durl) ? body.data.durl : []
-  const m3u8 = durl.map(item => normalizeMediaUrl(item?.url ?? '')).find(url => /\.m3u8(?:[?#]|$)/i.test(url))
-  if (m3u8) return resolveM3u8Audio(m3u8)
-  throw new Error('bilibili video has no audio-only stream')
+  let muxedUrl = ''
+  let lastError = null
+  // Some videos reject the feature-rich fnval set, some only expose an MP4
+  // fallback. Try progressively simpler requests before giving up.
+  for (const fnval of ['4048', '16', '0']) {
+    let body
+    try {
+      body = await requestPlayUrl(fnval)
+    } catch (err) {
+      lastError = err
+      continue
+    }
+    if (body?.code !== 0 || !body.data) {
+      lastError = new Error(body?.message || 'bilibili playurl failed')
+      continue
+    }
+    const audio = pickDashAudio(body.data)
+    if (audio) {
+      return {
+        url: audio.url,
+        type: '128k',
+        format: 'dash',
+        audioOnly: true,
+        id: audio.id,
+        bandwidth: audio.bandwidth,
+        codecs: audio.codecs,
+      }
+    }
+    const durl = Array.isArray(body.data.durl) ? body.data.durl : []
+    const urls = durl.map(item => normalizeMediaUrl(item?.url ?? '')).filter(Boolean)
+    // Some endpoints return an HLS playlist instead of DASH. Resolve it to the
+    // audio rendition; never select a video stream when downloading.
+    const m3u8 = urls.find(url => /\.m3u8(?:[?#]|$)/i.test(url))
+    if (m3u8) {
+      try {
+        const resolved = await resolveM3u8Audio(m3u8)
+        if (resolved.audioOnly) return resolved
+        if (!muxedUrl) muxedUrl = resolved.url
+        continue
+      } catch (err) {
+        lastError = err
+      }
+    }
+    if (urls.length && !muxedUrl) muxedUrl = urls[0]
+  }
+  if (forDownload) throw new Error('bilibili video has no audio-only stream')
+  if (muxedUrl) return { url: muxedUrl, type: '128k', format: 'mp4', audioOnly: false }
+  throw lastError ?? new Error('bilibili video has no playable audio stream')
 }

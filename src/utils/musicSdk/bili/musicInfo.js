@@ -1,4 +1,4 @@
-import { fetchJson } from './request'
+import { fetchJson, refreshBuvidCookie } from './request'
 
 const viewCache = new Map()
 const VIEW_TTL = 5 * 60 * 1000
@@ -8,14 +8,26 @@ export const getView = async(bvid, { isRefresh = false } = {}) => {
   if (!id) throw new Error('bilibili bvid missing')
   const cached = viewCache.get(id)
   if (!isRefresh && cached && Date.now() - cached.time < VIEW_TTL) return cached.data
-  const body = await fetchJson(`https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(id)}`)
-  if (body?.code !== 0 || !body.data) throw new Error(body?.message || 'bilibili video info failed')
-  viewCache.set(id, { time: Date.now(), data: body.data })
-  if (viewCache.size > 80) {
-    const oldest = [...viewCache.entries()].sort((a, b) => a[1].time - b[1].time)[0]
-    if (oldest) viewCache.delete(oldest[0])
+  let lastError = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const body = await fetchJson(`https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(id)}`)
+      if (body?.code !== 0 || !body.data) throw new Error(body?.message || 'bilibili video info failed')
+      viewCache.set(id, { time: Date.now(), data: body.data })
+      if (viewCache.size > 80) {
+        const oldest = [...viewCache.entries()].sort((a, b) => a[1].time - b[1].time)[0]
+        if (oldest) viewCache.delete(oldest[0])
+      }
+      return body.data
+    } catch (err) {
+      lastError = err
+      if (attempt < 2) {
+        await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)))
+        await refreshBuvidCookie().catch(() => {})
+      }
+    }
   }
-  return body.data
+  throw lastError ?? new Error('bilibili video info failed')
 }
 
 export const getPlayerInfo = async({ bvid, cid, aid }) => {

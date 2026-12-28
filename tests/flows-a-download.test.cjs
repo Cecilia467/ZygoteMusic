@@ -164,6 +164,7 @@ function createDownloadEnv(config = {}) {
     '@/utils/fs': fsMock,
     '@/utils/common': { sizeFormate: bytes => `${bytes}B`, throttle: fn => fn },
     '@/utils/localMediaMetadata': mediaMock,
+    '@/utils/musicSdk/bili/headers': { BILI_REQUEST_HEADERS: { 'User-Agent': 'test', Referer: 'https://www.bilibili.com/' } },
     '@/utils/lrcTools': { buildLyrics: (info, t, r) => info?.lyric ? `[00:00.00]${info.lyric}` : '' },
     '@/utils/tools': { toast: (...args) => toasts.push(args) },
     '@/utils/log': { log: { warn: (...args) => logs.push(args.join(' ')), error: (...args) => logs.push(args.join(' ')), info() {} } },

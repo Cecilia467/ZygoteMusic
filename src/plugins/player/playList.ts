@@ -3,6 +3,7 @@ import BackgroundTimer from 'react-native-background-timer'
 import { defaultUrl } from '@/config'
 import settingState from '@/store/setting/state'
 import playerState from '@/store/player/state'
+import { BILI_USER_AGENT } from '@/utils/musicSdk/bili/headers'
 
 
 const list: LX.Player.Track[] = []
@@ -51,6 +52,7 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
   const trackKey = `${mInfo.id}__//${Math.random()}__//`
   if (url) {
     const isHls = typeof url == 'string' && /\.m3u8(?:[?#]|$)/i.test(url)
+    const isMuxedMp4 = typeof url == 'string' && /\.mp4(?:[?#]|$)/i.test(url)
     track.push({
       id: `${trackKey}${url}`,
       url,
@@ -58,14 +60,14 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
       artist: mInfo.singer || 'Unknow',
       album,
       artwork,
-      userAgent: defaultUserAgent,
+      userAgent: isBili ? BILI_USER_AGENT : defaultUserAgent,
       headers: isBili
         ? {
-            'User-Agent': defaultUserAgent,
+            'User-Agent': BILI_USER_AGENT,
             Referer: 'https://www.bilibili.com/',
           }
         : undefined,
-      contentType: isBili ? (isHls ? 'application/x-mpegURL' : 'audio/mp4') : undefined,
+      contentType: isBili ? (isHls ? 'application/x-mpegURL' : isMuxedMp4 ? 'video/mp4' : 'audio/mp4') : undefined,
       musicId: mInfo.id,
       lyric,
       duration,

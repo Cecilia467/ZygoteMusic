@@ -1,9 +1,9 @@
 import { httpFetch } from '../../request'
 import settingState from '@/store/setting/state'
+import { BILI_REQUEST_HEADERS } from './headers'
 
 export const BILI_HEADERS = {
-  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-  Referer: 'https://www.bilibili.com/',
+  ...BILI_REQUEST_HEADERS,
   Accept: 'application/json, text/plain, */*',
 }
 
@@ -16,20 +16,35 @@ export const getBiliCookie = () => {
 }
 
 let buvidPromise = null
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+const fetchBuvid = async(attempt = 0) => {
+  try {
+    const { body } = await httpFetch('https://api.bilibili.com/x/frontend/finger/spi', { method: 'get', headers: BILI_HEADERS, timeout: 10000 }).promise
+    const data = typeof body === 'string' ? JSON.parse(body)?.data : body?.data
+    if (data?.b_3) return `buvid3=${data.b_3}${data.b_4 ? `; buvid4=${encodeURIComponent(data.b_4)}` : ''}`
+  } catch {}
+  if (attempt < 2) {
+    await wait(500 * (attempt + 1))
+    return fetchBuvid(attempt + 1)
+  }
+  return ''
+}
+
 const getBuvidCookie = () => {
   if (!buvidPromise) {
-    buvidPromise = httpFetch('https://api.bilibili.com/x/frontend/finger/spi', { method: 'get', headers: BILI_HEADERS, timeout: 10000 }).promise
-      .then(({ body }) => {
-        const data = typeof body === 'string' ? JSON.parse(body)?.data : body?.data
-        if (!data?.b_3) return ''
-        return `buvid3=${data.b_3}${data.b_4 ? `; buvid4=${encodeURIComponent(data.b_4)}` : ''}`
-      })
-      .catch(() => {
-        buvidPromise = null
-        return ''
-      })
+    buvidPromise = fetchBuvid().catch(() => {
+      buvidPromise = null
+      return ''
+    })
   }
   return buvidPromise
+}
+
+/** Drop a cached anonymous fingerprint after a 412 so the next retry gets a fresh one. */
+export const refreshBuvidCookie = () => {
+  buvidPromise = null
+  return getBuvidCookie()
 }
 
 const buildCookie = async(withCookie) => {
@@ -49,6 +64,7 @@ export const fetchJson = async(url, { withCookie = false, timeout = 15000 } = {}
   if (cookie) headers.Cookie = cookie
   const { body } = await httpFetch(url, { method: 'get', headers, timeout }).promise
   if (typeof body === 'string') {
+    if (/^\s*<(!doctype|html)/i.test(body)) throw new Error('bilibili request blocked (412)')
     try {
       return JSON.parse(body)
     } catch {

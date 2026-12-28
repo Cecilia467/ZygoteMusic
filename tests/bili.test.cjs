@@ -99,6 +99,7 @@ test('bilibili playurl chooses the highest-bandwidth audio-only DASH track', asy
         { baseUrl: 'https://cdn/audio-low.m4s', bandwidth: 64000 },
         { baseUrl: 'https://cdn/audio-high.m4s', bandwidth: 192000 },
       ],
+      flac: { audio: { baseUrl: 'https://cdn/flac.m4s', bandwidth: 999999 } },
     },
   })
   assert.equal(picked.url, 'https://cdn/audio-high.m4s')
@@ -125,6 +126,24 @@ test('bilibili playurl chooses the highest-bandwidth audio-only DASH track', asy
   assert.equal(result.url, 'https://cdn/audio.m4s')
   assert.equal(result.audioOnly, true)
   assert.equal(result.type, '128k')
+
+  // A video with no DASH audio can still play from its MP4 fallback, but the
+  // download path must refuse the muxed video stream.
+  const fallback = loadTs('src/utils/musicSdk/bili/playurl.js', {
+    './request': {
+      fetchJson: async url => url.includes('fnval=16')
+        ? { code: 0, data: { durl: [{ url: 'https://cdn/video.mp4' }] } }
+        : { code: 0, data: {} },
+      fetchText: async() => '',
+    },
+    './musicInfo': { getView: async() => ({ cid: 11, aid: 22 }) },
+    './util': { normalizeMediaUrl: value => String(value ?? '') },
+    './m3u8': { parseM3u8: () => ({}), selectM3u8Audio: () => null, resolveUrl: (a, b) => b },
+  })
+  const playback = await fallback.resolveBiliAudio({ bvid: 'BV1test' })
+  assert.equal(playback.url, 'https://cdn/video.mp4')
+  assert.equal(playback.audioOnly, false)
+  await assert.rejects(fallback.resolveBiliAudio({ bvid: 'BV1test' }, '128k', { forDownload: true }), /audio-only/)
 })
 
 test('bilibili search maps title, author, description, cover and duration', async() => {

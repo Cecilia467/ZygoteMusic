@@ -382,6 +382,8 @@
   "setting_basic_show_exit_btn": "顯示退出應用按鈕",
   "setting_basic_source": "音源",
   "setting_basic_source_custom": "自訂音源",
+  "setting_basic_bili_enable": "嗶哩嗶哩介面（實驗性）",
+  "setting_basic_bili_enable_tip": "預設關閉。開啟後才會在搜尋音源、熱搜與音源設定中顯示嗶哩嗶哩及相關選項；關閉不會刪除已儲存的嗶哩嗶哩歌曲。",
   "setting_basic_bili_cookie": "嗶哩嗶哩 CC 字幕 Cookie",
   "setting_basic_bili_cookie_tip": "CC 字幕介面需要登入。可貼上瀏覽器 Cookie 中的 SESSDATA（或完整 Cookie），只儲存在本機；留空時仍可搜尋、播放與下載音訊，但不會顯示字幕。",
   "setting_basic_source_empty_tip": "尚未匯入自訂音源，點擊下方按鈕匯入音源腳本",

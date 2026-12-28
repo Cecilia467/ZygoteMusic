@@ -22,6 +22,11 @@ declare global {
       'common.apiSource': string
 
       /**
+       * 是否启用哔哩哔哩接口（实验性）。默认关闭，开启后才在搜索音源与设置中显示。
+       */
+      'bili.enable': boolean
+
+      /**
        * Bilibili 登录 Cookie（SESSDATA）。CC 字幕接口需要登录；留空时仍可搜索、播放和下载音频。
        */
       'bili.cookie': string

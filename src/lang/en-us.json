@@ -382,6 +382,8 @@
   "setting_basic_show_exit_btn": "Show \"Exit App\" button",
   "setting_basic_source": "Music Source",
   "setting_basic_source_custom": "Custom sources",
+  "setting_basic_bili_enable": "Bilibili API (Experimental)",
+  "setting_basic_bili_enable_tip": "Off by default. Enable to show Bilibili in search sources, hot searches and source settings. Disabling it does not delete saved Bilibili songs.",
   "setting_basic_bili_cookie": "Bilibili CC subtitle cookie",
   "setting_basic_bili_cookie_tip": "The CC subtitle endpoint requires a login. Paste the SESSDATA value (or the full Cookie header) from your browser; it is stored only on this device. Without it, search, playback and audio downloads still work, but CC subtitles are not shown.",
   "setting_basic_source_empty_tip": "No custom source imported yet. Tap the button below to import a source script.",

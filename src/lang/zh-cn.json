@@ -382,6 +382,8 @@
   "setting_basic_show_exit_btn": "显示退出应用按钮",
   "setting_basic_source": "音源",
   "setting_basic_source_custom": "自定义音源",
+  "setting_basic_bili_enable": "哔哩哔哩接口（实验性）",
+  "setting_basic_bili_enable_tip": "默认关闭。开启后才会在搜索音源、热搜和音源设置中显示哔哩哔哩及相关选项；关闭不会删除已保存的哔哩哔哩歌曲。",
   "setting_basic_bili_cookie": "哔哩哔哩 CC 字幕 Cookie",
   "setting_basic_bili_cookie_tip": "CC 字幕接口需要登录。可粘贴浏览器 Cookie 中的 SESSDATA（或完整 Cookie），只保存在本机；留空时仍可搜索、播放和下载音频，但不会显示字幕。",
   "setting_basic_source_empty_tip": "尚未导入自定义音源，点击下方按钮导入音源脚本",

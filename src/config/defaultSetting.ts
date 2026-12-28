@@ -3,6 +3,7 @@ const defaultSetting: LX.AppSetting = {
   'common.isAutoTheme': false,
   'common.langId': null,
   'common.apiSource': '',
+  'bili.enable': false,
   'bili.cookie': '',
   'common.shareType': 'system',
   'common.isAgreePact': false,

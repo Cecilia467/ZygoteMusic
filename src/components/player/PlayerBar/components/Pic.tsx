@@ -8,7 +8,7 @@ import playerState from '@/store/player/state'
 import { LIST_IDS, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import Image from '@/components/common/Image'
 import { useCallback } from 'react'
-import { setLoadErrorPicUrl, setMusicInfo } from '@/core/player/playInfo'
+import { setLoadErrorPicUrl } from '@/core/player/playInfo'
 import { useTheme } from '@/store/theme/hook'
 
 // Never let the cover tap target shrink below 44px on 320px-wide windows.
@@ -38,9 +38,9 @@ export default ({ isHome }: { isHome: boolean }) => {
   const handleError = useCallback((url: string | number) => {
     if (url !== playerState.musicInfo.pic) return
     setLoadErrorPicUrl(url)
-    setMusicInfo({
-      pic: null,
-    })
+    // 仅标记错误，不清空 pic：Image 组件自身会显示占位图，而 pic 还承担动态主题色 seed；
+    // 通知栏/媒体会话由 playList 的 updateMetaInfo 跳过 loadErrorPicUrl 对应的失败地址
+    global.app_event.picUpdated()
   }, [])
 
   return (

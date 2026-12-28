@@ -3,6 +3,18 @@ import { SPLIT_CHAR } from '@/config/constant'
 import { state } from '@/store/dislikeList'
 
 /**
+ * 判断歌曲是否命中“不喜欢”规则（与 filterMusicList 使用同一套归一化逻辑）
+ */
+export const hasDislikeMusic = (info: LX.Music.MusicInfo | LX.Download.ListItem | null | undefined, dislikeInfo: Omit<LX.Dislike.DislikeInfo, 'rules'>): boolean => {
+  if (!info || 'progress' in info) return false
+  const name = info.name?.replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS).toLocaleLowerCase().trim() ?? ''
+  const singer = info.singer?.replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS).toLocaleLowerCase().trim() ?? ''
+
+  return dislikeInfo.musicNames.has(name) || dislikeInfo.singerNames.has(singer) ||
+    dislikeInfo.names.has(`${name}${SPLIT_CHAR.DISLIKE_NAME}${singer}`)
+}
+
+/**
  * 过滤列表中已播放的歌曲
  */
 export const filterMusicList = ({ playedList, listId, list, playerMusicInfo, dislikeInfo, isNext }: {
@@ -34,13 +46,7 @@ export const filterMusicList = ({ playedList, listId, list, playerMusicInfo, dis
 
   let canPlayList: Array<LX.Music.MusicInfo | LX.Download.ListItem> = []
   const filteredPlayedList = playedList.filter(pmInfo => pmInfo.listId == listId && !pmInfo.isTempPlay).map(({ musicInfo }) => musicInfo)
-  const hasDislike = (info: LX.Music.MusicInfo) => {
-    const name = info.name?.replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS).toLocaleLowerCase().trim() ?? ''
-    const singer = info.singer?.replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS).toLocaleLowerCase().trim() ?? ''
-
-    return dislikeInfo.musicNames.has(name) || dislikeInfo.singerNames.has(singer) ||
-      dislikeInfo.names.has(`${name}${SPLIT_CHAR.DISLIKE_NAME}${singer}`)
-  }
+  const hasDislike = (info: LX.Music.MusicInfo) => hasDislikeMusic(info, dislikeInfo)
 
   let isDislike = false
   const filteredList: Array<LX.Music.MusicInfo | LX.Download.ListItem> = list.filter(s => {
@@ -114,12 +120,14 @@ export const filterMusicList = ({ playedList, listId, list, playerMusicInfo, dis
 /**
  * 过滤列表中已播放的歌曲
  */
-export const filterList = async({ playedList, listId, list, playerMusicInfo, isNext }: {
+export const filterList = async({ playedList, listId, list, playerMusicInfo, isNext, clearPlayed = true }: {
   playedList: LX.Player.PlayMusicInfo[] | readonly LX.Player.PlayMusicInfo[]
   listId: string
   list: Array<LX.Music.MusicInfo | LX.Download.ListItem>
   playerMusicInfo?: LX.Music.MusicInfo | LX.Download.ListItem
   isNext: boolean
+  /** 过滤结果为空时是否回收已播放历史（预加载等只读查询不应产生副作用） */
+  clearPlayed?: boolean
 }) => {
   let { filteredList, canPlayList, playerIndex } = filterMusicList({
     listId,
@@ -130,7 +138,7 @@ export const filterList = async({ playedList, listId, list, playerMusicInfo, isN
     isNext,
   })
 
-  if (!filteredList.length && playedList.length) {
+  if (clearPlayed && !filteredList.length && playedList.length) {
     clearPlayedList()
     return { filteredList: canPlayList, playerIndex }
   }

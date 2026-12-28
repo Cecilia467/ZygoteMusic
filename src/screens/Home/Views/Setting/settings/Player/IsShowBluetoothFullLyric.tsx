@@ -19,6 +19,11 @@ export default memo(() => {
       void updateNowPlayingTitles({
         lyric: playerState.musicInfo.lrc,
       })
+    } else if (!isShowBluetoothFullLyric) {
+      // 关闭完整歌词时清空媒体会话里的 LYRICS，避免蓝牙歌词继续读到旧完整歌词
+      void updateNowPlayingTitles({
+        lyric: '',
+      })
     }
   }
 

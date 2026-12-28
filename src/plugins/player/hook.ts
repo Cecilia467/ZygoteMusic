@@ -101,6 +101,12 @@ export function useBufferProgress() {
       clearInterval(interval)
       interval = null
     }
+    const startItv = () => {
+      if (interval) return
+      generation++
+      interval = setInterval(updateBuffer, 1000)
+      void updateBuffer()
+    }
     const updateBuffer = async() => {
       const sampleGeneration = generation
       const buffered = await (duration ? TrackPlayer.getBufferedPosition() : Promise.all([TrackPlayer.getBufferedPosition(), TrackPlayer.getDuration()]).then(([buffered, _duration]) => {
@@ -134,16 +140,26 @@ export function useBufferProgress() {
           interval = setInterval(updateBuffer, 1000)
           void updateBuffer()
           break
+        case State.Playing:
+          // 直接进入 Playing（缓存命中/打开详情页时已在播放）也要持续采样缓冲进度
+          startItv()
+          break
+        case State.Paused:
+        case State.Ready:
+          clearItv()
+          break
       }
     })
 
     void updateBuffer()
+    const stateGeneration = generation
     void TrackPlayer.getState().then((state) => {
       if (isUnmounted) return
+      // 挂载后若已收到新的状态事件，getState 的结果已过期，不能覆盖事件建立的轮询
+      if (stateGeneration !== generation) return
       clearItv()
-      if (state == State.Buffering) {
-        generation++
-        interval = setInterval(updateBuffer, 1000)
+      if (state == State.Buffering || state == State.Playing) {
+        startItv()
       }
     })
     return () => {

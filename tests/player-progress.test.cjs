@@ -166,3 +166,21 @@ test('trial list removal persists the successor at its new index and clears the 
   app.stateEvent.emit('playInfoChanged')
   assert.deepEqual(app.saves.at(-1), { listId: 'default', index: -1, time: 0, maxTime: 0 })
 })
+
+test('temporary playback keeps the interrupted anchor position when persisting the resumable anchor', () => {
+  const app = setup()
+  app.setting['player.isAutoCleanPlayedList'] = true
+  app.state.tempPlayAnchorTime = 30
+  app.state.progress.maxPlayTime = 180
+  app.state.completedQueueIds.add('other')
+  app.state.playMusicInfo = { listId: 'other', musicInfo: { id: 'temporary' }, isTempPlay: true }
+  app.appEvent.emit('musicToggled')
+  app.flushSave()
+  assert.deepEqual(app.saves.at(-1), {
+    time: 30,
+    maxTime: 180,
+    listId: 'list',
+    index: 0,
+    completedQueueIds: ['other'],
+  })
+})

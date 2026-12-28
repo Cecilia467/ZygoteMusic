@@ -64,9 +64,19 @@ export const showDesktopLyric = async() => {
     tlrc = tranditionalize(tlrc)
   }
   await setLyric(lrc, tlrc, rlrc)
-  if (playerState.isPlay && !global.lx.gettingUrlId) {
-    void getPosition().then(position => {
-      void play(position * 1000)
+  if (playerState.isPlay) {
+    if (!global.lx.gettingUrlId) {
+      void getPosition().then(position => {
+        if (!Number.isFinite(position) || position < 0) return
+        void play(position * 1000)
+      }).catch((err) => {
+        console.warn('get lyric position failed', err)
+      })
+    }
+  } else if (lrc) {
+    // 暂停中打开桌面歌词：原生 setLyric 会清空当前行，按当前进度定位到当前歌词行
+    void seek(Math.max(0, playerState.progress.nowPlayTime) * 1000).catch((err) => {
+      console.warn('seek desktop lyric failed', err)
     })
   }
 }
@@ -117,7 +127,10 @@ export const showRemoteLyric = async(isSend: boolean) => {
     await setLyric(lrc, tlrc, rlrc)
     if (playerState.isPlay && !global.lx.gettingUrlId) {
       void getPosition().then(position => {
+        if (!Number.isFinite(position) || position < 0) return
         void play(position * 1000)
+      }).catch((err) => {
+        console.warn('get lyric position failed', err)
       })
     }
   }

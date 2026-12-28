@@ -23,13 +23,14 @@ import {
 import { getMusicUrl, getPicPath, getLyricInfo } from '@/core/music'
 import { requestMsg } from '@/utils/message'
 import { getRandom } from '@/utils/common'
-import { filterList, filterMusicList } from './utils'
+import { filterList, filterMusicList, hasDislikeMusic } from './utils'
 import BackgroundTimer from 'react-native-background-timer'
 import { checkIgnoringBatteryOptimization, checkNotificationPermission, debounceBackgroundTimer } from '@/utils/tools'
 import { LIST_IDS } from '@/config/constant'
 import { addListMusics, removeListMusics } from '@/core/list'
 import { addDislikeInfo } from '@/core/dislikeList'
 import { state as dislikeState } from '@/store/dislikeList'
+import { setPlayedStop } from './playedStop'
 
 const createDelayNextTimeout = (delay: number) => {
   let timeout: number | null
@@ -139,6 +140,17 @@ const getMusicPlayUrl = async(musicInfo: LX.Music.MusicInfo | LX.Download.ListIt
 
 // 播放链接获取请求序号：只允许最新一次请求写全局状态/装载资源，隔离过期请求
 let gettingUrlSeq = 0
+// 仅由 setMusicUrl 递增：用于判断一次装载是否仍是“最新一次装载请求”（暂停/停止不会递增）
+let loadSeqCounter = 0
+// 用户暂停/停止代次：装载完成时若代次变化，说明用户已暂停，不得自动起播
+let pauseSeq = 0
+
+const cancelGettingUrl = () => {
+  if (cancelDelayRetry) cancelDelayRetry()
+  ++gettingUrlSeq
+  global.lx.gettingUrlId = ''
+  clearLoadTimeout()
+}
 
 /**
  * 获取并装载当前歌曲的播放链接。
@@ -148,6 +160,8 @@ export const setMusicUrl = async(musicInfo: LX.Music.MusicInfo | LX.Download.Lis
   if (!diffCurrentMusicInfo(musicInfo)) return
   if (cancelDelayRetry) cancelDelayRetry()
   const seq = ++gettingUrlSeq
+  const loadId = ++loadSeqCounter
+  const pauseSeqAtStart = pauseSeq
   // 当前任务判定：序号最新 + 未进入停止流程 + 仍是当前播放歌曲
   const isCurrent = () => seq === gettingUrlSeq &&
     !global.lx.isPlayedStop &&
@@ -161,11 +175,13 @@ export const setMusicUrl = async(musicInfo: LX.Music.MusicInfo | LX.Download.Lis
     const url = await getMusicPlayUrl(musicInfo, isRefresh, false, isCurrent)
     if (!isCurrent()) {
       releaseGettingUrl()
+      if (seq === gettingUrlSeq) clearLoadTimeout()
       return
     }
     // 返回 null 表示请求被取消/停止，并非解析失败，静默结束；空串才是解析失败
     if (url == null) {
       releaseGettingUrl()
+      if (seq === gettingUrlSeq) clearLoadTimeout()
       return
     }
     // 解析成功后立刻释放全局标记：装载/起播阶段的 PlaybackState 事件必须能进入，
@@ -176,13 +192,25 @@ export const setMusicUrl = async(musicInfo: LX.Music.MusicInfo | LX.Download.Lis
     setStatusText(global.i18n.t('player__loading'))
     // 等待资源真正装载进播放器，装载失败交给 catch 处理，避免 Promise 丢失导致状态卡死
     await setResource(musicInfo, url, playerState.progress.nowPlayTime)
-    if (!isCurrent()) return
+    if (!isCurrent()) {
+      if (seq === gettingUrlSeq) clearLoadTimeout()
+      // 用户在这次装载期间暂停/停止过：播放器可能刚被 setResource 起播，立即停住
+      if (pauseSeq !== pauseSeqAtStart && loadId === loadSeqCounter) {
+        try {
+          await setPause()
+        } catch (err) {
+          console.warn('pause after stale load failed', err)
+        }
+      }
+      return
+    }
     clearLoadTimeout()
     // 本次装载已成功（可能是失败后的手动重试）：取消先前失败排下的自动切歌，避免恢复播放后又被切走
     clearDelayNextTimeout()
   } catch (err: any) {
     if (!isCurrent()) {
       releaseGettingUrl()
+      if (seq === gettingUrlSeq) clearLoadTimeout()
       return
     }
     console.log(err)
@@ -216,6 +244,15 @@ const loadLyrics = (selection: typeof playerState.playMusicInfo) => {
     if (selection !== playerState.playMusicInfo) return
     setStatusText(global.i18n.t('lyric__load_error'))
   })
+}
+
+/**
+ * 重新拉取/转换当前歌曲歌词（如切换简繁转换设置后立即生效）。
+ */
+export const reloadLyrics = () => {
+  const selection = playerState.playMusicInfo
+  if (!selection.musicInfo) return
+  loadLyrics(selection)
 }
 
 const loadArtwork = (selection: typeof playerState.playMusicInfo) => {
@@ -270,6 +307,7 @@ const handlePlay = async() => {
   if (gettingUrlSeq) {
     ++gettingUrlSeq
     global.lx.gettingUrlId = ''
+    clearLoadTimeout()
   }
   if (!isInitialized()) {
     try {
@@ -292,6 +330,8 @@ const handlePlay = async() => {
       if (seq !== playSeq) return
       // 初始化失败必须给出可见状态并安排切歌，否则后续点播会一直静默等待
       console.error('player init failed', err)
+      // 初始化失败时本次恢复流程无法消费存档，必须清掉，否则下一次点播会被旧存档劫持
+      global.lx.restorePlayInfo = null
       setStatusText((err?.message as string | undefined) ?? global.i18n.t('player__error'))
       global.app_event.error()
       addDelayNextTimeout()
@@ -302,7 +342,7 @@ const handlePlay = async() => {
   // 初始化未成功时不能继续对未建立的播放器调用 setStop/setResource 等
   if (!isInitialized()) return
 
-  global.lx.isPlayedStop &&= false
+  setPlayedStop(false)
   if (global.lx.restorePlayInfo) {
     const restorePlayInfo = global.lx.restorePlayInfo
     global.lx.restorePlayInfo = null
@@ -391,7 +431,8 @@ const getQueueNeighbor = (direction: 1 | -1, isAutoToggle: boolean): LX.Player.P
   if (isAutoToggle && mode == 'singleLoop' && playMusicInfo.musicInfo && !playMusicInfo.isTempPlay) {
     // 只有当前歌曲仍在队列中且未完成时才重复播放；歌曲被删除/完成时继续走常规下一首扫描
     const current = source.find(track => track.id == playMusicInfo.musicInfo?.id)
-    if (current && !completedQueueIds.has(current.id)) return { listId, musicInfo: current, isTempPlay: false }
+    // 当前歌曲已被“不喜欢”时不能再单曲循环，否则用户点不喜欢后会永远重复同一首
+    if (current && !completedQueueIds.has(current.id) && !hasDislikeMusic(current, dislikeState.dislikeInfo)) return { listId, musicInfo: current, isTempPlay: false }
   }
 
   const active = source.filter(track => !completedQueueIds.has(track.id))
@@ -506,7 +547,7 @@ const getPlayedListNeighbor = (direction: 1 | -1, currentListId: string, current
   return neighbor
 }
 
-export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | null> => {
+export const getNextPlayMusicInfo = async(options?: { clearPlayed?: boolean }): Promise<LX.Player.PlayMusicInfo | null> => {
   if (playerState.tempPlayList.length) { // 如果稍后播放列表存在歌曲则直接播放改列表的歌曲
     const playMusicInfo = playerState.tempPlayList[0]
     return playMusicInfo
@@ -515,13 +556,19 @@ export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | n
   if (settingState.setting['player.isAutoCleanPlayedList']) return getQueueNeighbor(1, true)
   if (playerState.playMusicInfo.musicInfo == null) return null
 
-  if (randomNextMusicInfo.info) return randomNextMusicInfo.info
-
   const playMusicInfo = playerState.playMusicInfo
   const playInfo = playerState.playInfo
   const currentListId = playInfo.playerListId
   if (!currentListId) return null
   const currentList = getList(currentListId)
+
+  if (randomNextMusicInfo.info) {
+    const cached = randomNextMusicInfo.info
+    // 预加载缓存的下一首可能已被删除/加入不喜欢，失效后必须重新计算，不能直接返回
+    if (cached.listId == currentListId && currentList.some(m => m.id == cached.musicInfo.id) &&
+      !hasDislikeMusic(cached.musicInfo, dislikeState.dislikeInfo)) return cached
+    resetRandomNextMusicInfo()
+  }
 
   const playedList = playerState.playedList
   if (playedList.length) { // 移除已播放列表内不存在原列表的歌曲
@@ -542,6 +589,8 @@ export const getNextPlayMusicInfo = async(): Promise<LX.Player.PlayMusicInfo | n
     playedList,
     playerMusicInfo: currentList[playInfo.playerPlayIndex],
     isNext: true,
+    // 预加载/只读查询不能清空随机播放历史，否则最后 10 秒内按“上一首”会丢失历史
+    clearPlayed: options?.clearPlayed !== false,
   })
 
   if (!filteredList.length) return null
@@ -640,8 +689,14 @@ export const playNext = async(isAutoToggle = false): Promise<void> => {
     }
   }
   if (randomNextMusicInfo.info) {
-    await handlePlayNext(randomNextMusicInfo.info)
-    return
+    const cached = randomNextMusicInfo.info
+    // 缓存的下一首可能在预加载后被删除/加入不喜欢；失效时重新计算而不是播放幽灵歌曲
+    if (cached.listId == currentListId && currentList.some(m => m.id == cached.musicInfo.id) &&
+      !hasDislikeMusic(cached.musicInfo, dislikeState.dislikeInfo)) {
+      await handlePlayNext(cached)
+      return
+    }
+    resetRandomNextMusicInfo()
   }
   let { filteredList, playerIndex } = await filterList({ // 过滤已播放歌曲
     listId: currentListId,
@@ -783,8 +838,21 @@ export const play = () => {
   if (playerState.playMusicInfo.musicInfo == null) return
   // 用户主动恢复播放：清掉失败路径排下的自动切歌，避免刚恢复又被切走
   clearDelayNextTimeout()
+  const selection = playerState.playMusicInfo
+  const { musicInfo, listId, isTempPlay } = selection
+  if (!musicInfo) return
   if (isEmpty()) {
-    if (createGettingUrlId(playerState.playMusicInfo.musicInfo) != global.lx.gettingUrlId) void setMusicUrl(playerState.playMusicInfo.musicInfo)
+    // 非临时歌曲已被从列表删除（如暂停中删除当前歌且没有下一首）：不能再用旧选择起播已删除歌曲
+    if (listId && !isTempPlay && !getList(listId).some(m => m.id == musicInfo.id)) {
+      setPlayMusicInfo(null, null)
+      return
+    }
+    if (createGettingUrlId(musicInfo) != global.lx.gettingUrlId) {
+      // 暂停中删除当前歌后自动推进的选择没有走 handlePlay，歌词/封面需在恢复播放时补加载
+      if (playerState.musicInfo.lrc == null) loadLyrics(selection)
+      if (playerState.musicInfo.pic == null) loadArtwork(selection)
+      void setMusicUrl(musicInfo)
+    }
     return
   }
   void setPlay().catch((err) => {
@@ -796,6 +864,9 @@ export const play = () => {
  * 暂停播放
  */
 export const pause = async() => {
+  // 用户暂停：终止在途 URL 获取/延迟重试，并作废本次装载完成后的自动起播
+  ++pauseSeq
+  cancelGettingUrl()
   await setPause()
 }
 
@@ -803,6 +874,8 @@ export const pause = async() => {
  * 停止播放
  */
 export const stop = async() => {
+  ++pauseSeq
+  cancelGettingUrl()
   await setStop()
   setTimeout(() => {
     global.app_event.stop()
@@ -813,7 +886,7 @@ export const stop = async() => {
  * 播放、暂停播放切换
  */
 export const togglePlay = () => {
-  global.lx.isPlayedStop &&= false
+  setPlayedStop(false)
   if (playerState.isPlay) {
     void pause()
   } else {

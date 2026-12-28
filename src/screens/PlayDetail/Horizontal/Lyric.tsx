@@ -75,6 +75,7 @@ export default () => {
   const isPauseScrollRef = useRef(true)
   const scrollTimoutRef = useRef<NodeJS.Timeout | null>(null)
   const delayScrollTimeout = useRef<NodeJS.Timeout | null>(null)
+  const firstSetTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const lineRef = useRef({ line: 0, prevLine: 0 })
   const isFirstSetLrc = useRef(true)
   const scrollInfoRef = useRef<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
@@ -170,6 +171,10 @@ export default () => {
       scrollCancelRef.current()
       scrollCancelRef.current = null
     }
+    if (firstSetTimeoutRef.current) {
+      clearTimeout(firstSetTimeoutRef.current)
+      firstSetTimeoutRef.current = null
+    }
   }
 
   const onScrollEndDrag = () => {
@@ -194,14 +199,29 @@ export default () => {
         clearTimeout(scrollTimoutRef.current)
         scrollTimoutRef.current = null
       }
+      if (firstSetTimeoutRef.current) {
+        clearTimeout(firstSetTimeoutRef.current)
+        firstSetTimeoutRef.current = null
+      }
+      if (scrollCancelRef.current) {
+        scrollCancelRef.current()
+        scrollCancelRef.current = null
+      }
     }
   }, [])
 
   useEffect(() => {
     listLayoutInfoRef.current.lineHeights = []
+    if (firstSetTimeoutRef.current) {
+      clearTimeout(firstSetTimeoutRef.current)
+      firstSetTimeoutRef.current = null
+    }
+    // 无歌词时也要清空 PlayLine 里残留的旧歌词行并隐藏进度线，避免切到无歌词歌曲后仍显示上一首歌词
+    playLineRef.current?.updateLyricLines(lyricLines)
     if (!flatListRef.current) return
     scrollRetryRef.current = { index: -1, count: 0 }
     if (!lyricLines.length) {
+      playLineRef.current?.setVisible(false)
       // 歌词被清空（切歌）：回到顶部；重新加载的歌词会再触发本 effect 并按当前行定位
       flatListRef.current.scrollToOffset({
         offset: 0,
@@ -209,11 +229,11 @@ export default () => {
       })
       return
     }
-    playLineRef.current?.updateLyricLines(lyricLines)
     requestAnimationFrame(() => {
       if (isFirstSetLrc.current) {
         isFirstSetLrc.current = false
-        setTimeout(() => {
+        firstSetTimeoutRef.current = setTimeout(() => {
+          firstSetTimeoutRef.current = null
           isPauseScrollRef.current = false
           handleScrollToActive()
         }, 100)

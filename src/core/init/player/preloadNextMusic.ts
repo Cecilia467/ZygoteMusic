@@ -21,9 +21,12 @@ const resetPreloadInfo = () => {
 const preloadNextMusicUrl = async(curTime: number) => {
   if (preloadMusicInfo.isLoading || curTime - preloadMusicInfo.preProgress < 3) return
   preloadMusicInfo.isLoading = true
+  // 记录本次预加载的触发时间，避免无下一首（如顺序播放末尾）时每个进度 tick 都重复查询
+  preloadMusicInfo.preProgress = curTime
   const revision = preloadMusicInfo.revision
   try {
-    const info = await getNextPlayMusicInfo()
+    // 预加载只是只读查询，不能回收随机播放历史，否则最后 10 秒内“上一首”会丢失历史
+    const info = await getNextPlayMusicInfo({ clearPlayed: false })
     if (revision !== preloadMusicInfo.revision) return
     if (info) {
       preloadMusicInfo.info = info

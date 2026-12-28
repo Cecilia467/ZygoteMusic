@@ -283,6 +283,8 @@ function loadInitLyric(showDesktopLyricImpl) {
           showRemoteLyric: async() => {},
         }
         case '@/store/player/state': return { __esModule: true, default: { musicInfo: {}, isPlay: false } }
+        case '@/store/setting/state': return { __esModule: true, default: { setting: { 'player.isShowBluetoothLyric': true } } }
+        case '@/core/player/player': return { reloadLyrics: () => {} }
         case '@/plugins/player/utils': return { updateNowPlayingTitles: async() => {} }
         case '@/core/player/playInfo': return { setLastLyric: () => {} }
         default: throw new Error(`unexpected import: ${name}`)

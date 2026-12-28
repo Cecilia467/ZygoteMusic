@@ -100,17 +100,20 @@ export const updateMetaData = async(musicInfo: LX.Player.MusicInfo, isPlay: bool
   const playStateChanged = isPlay != state.isPlaying
   state.isPlaying = isPlay
   if (!force && !playStateChanged) {
-    const duration = await TrackPlayer.getDuration()
-    if (state.prevDuration != duration) {
-      state.prevDuration = duration
-      const trackInfo = await getCurrentTrack()
+    const [duration, trackInfo] = await Promise.all([TrackPlayer.getDuration(), getCurrentTrack()])
+    // 原生当前曲目仍是旧歌（暂停中切歌/占位符）时，不能把旧歌时长当成新歌时长发布
+    const matched = !!(trackInfo && musicInfo && trackInfo.musicId === musicInfo.id)
+    const nextDuration = matched ? duration : 0
+    if (state.prevDuration != nextDuration) {
+      state.prevDuration = nextDuration
       if (trackInfo && musicInfo) {
         delayUpdateMusicInfo(musicInfo)
       }
     }
   } else {
     const [duration, trackInfo] = await Promise.all([TrackPlayer.getDuration(), getCurrentTrack()])
-    state.prevDuration = duration
+    const matched = !!(trackInfo && musicInfo && trackInfo.musicId === musicInfo.id)
+    state.prevDuration = matched ? duration : 0
     if (trackInfo && musicInfo) {
       delayUpdateMusicInfo(musicInfo)
     }
@@ -194,20 +197,28 @@ let prevArtwork: string | undefined
 let prevArtworkId: string | null = null
 const updateMetaInfo = async(mInfo: LX.Player.MusicInfo) => {
   const isShowNotificationImage = settingState.setting['player.isShowNotificationImage']
+  const failedArtworkUrl = playerState.loadErrorPicUrl
   if (prevArtworkId !== mInfo.id) {
     // 切歌后不再沿用上一首的封面；否则无封面的新歌会一直显示上一首的图
     prevArtworkId = mInfo.id
     prevArtwork = undefined
   }
-  let artwork = isShowNotificationImage ? mInfo.pic ?? prevArtwork : undefined
-  if (mInfo.pic) prevArtwork = mInfo.pic
+  if (failedArtworkUrl && prevArtwork === failedArtworkUrl) prevArtwork = undefined
+  // 加载失败的封面地址不能再次发给通知栏/媒体会话（主题动态色 seed 仍保留在 state 中）
+  let artwork = isShowNotificationImage
+    ? (mInfo.pic && mInfo.pic !== failedArtworkUrl ? mInfo.pic : undefined) ??
+      (prevArtwork && prevArtwork !== failedArtworkUrl ? prevArtwork : undefined)
+    : undefined
+  if (mInfo.pic === failedArtworkUrl) prevArtwork = undefined
+  else if (mInfo.pic) prevArtwork = mInfo.pic
   let title: string
   let artist: string
-  if (!playerState.lastLyric) {
+  const lastLyric = settingState.setting['player.isShowBluetoothLyric'] ? playerState.lastLyric : undefined
+  if (!lastLyric) {
     title = mInfo.name ?? 'Unknow'
     artist = mInfo.singer ?? 'Unknow'
   } else {
-    title = playerState.lastLyric
+    title = lastLyric
     artist = `${mInfo.name}${mInfo.singer ? ` - ${mInfo.singer}` : ''}`
   }
   await TrackPlayer.updateNowPlayingMetadata({

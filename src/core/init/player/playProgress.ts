@@ -39,7 +39,15 @@ export default () => {
       // A temporary selection is consumed separately. Preserve a still-pending anchor, never a completed one.
       const anchor = getList(playerListId)[playerPlayIndex]
       const canRestoreAnchor = !isTrialCleanup && !!musicInfo && anchor && !completedIds.has(anchor.id)
-      await savePlayInfo({ time: 0, maxTime: 0, listId: playerListId, index: canRestoreAnchor ? playerPlayIndex : -1, ...(saveQueue ? { completedQueueIds: [...completedIds] } : {}) })
+      // 锚点可恢复时保留锚点被打断前的播放进度，恢复后不再从头播放
+      const anchorTime = canRestoreAnchor && settingState.setting['player.isSavePlayTime'] ? (playerState.tempPlayAnchorTime ?? 0) : 0
+      await savePlayInfo({
+        time: anchorTime,
+        maxTime: canRestoreAnchor ? playerState.progress.maxPlayTime : 0,
+        listId: playerListId,
+        index: canRestoreAnchor ? playerPlayIndex : -1,
+        ...(saveQueue ? { completedQueueIds: [...completedIds] } : {}),
+      })
       return
     }
     if (!listId || isTempPlay || playIndex < 0 || global.lx.restorePlayInfo) return
@@ -74,7 +82,14 @@ export default () => {
     const selection = playerState.playMusicInfo
     const revision = seekRevision
     if (!await isCurrentTrack(selection)) return
-    const position = await getPosition()
+    let position: number
+    try {
+      position = await getPosition()
+    } catch (err) {
+      // 原生位置暂不可用（如播放器切换/未就绪）：跳过本次采样，不能让 Promise 未处理拒绝
+      console.warn('get position failed', err)
+      return
+    }
     if (selection !== playerState.playMusicInfo || revision !== seekRevision || !Number.isFinite(position) || position < 0) return
     setNowPlayTime(position)
     if (settingState.setting['player.isSavePlayTime']) delaySavePlayInfo(selection)

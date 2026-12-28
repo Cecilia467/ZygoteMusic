@@ -11,6 +11,11 @@ export const useDrag = (onSetProgress: (progress: number) => void, onDragState: 
   })
 
   const onDragStart = useCallback((offsetX: number, locationX: number) => {
+    // 尚未完成布局测量时宽度为 0，locationX/0 会产生 Infinity/NaN，直接忽略本次拖动
+    if (!(info.current.progressWidth > 0)) {
+      info.current.isDraging = false
+      return
+    }
     info.current.isDraging = true
     info.current.dragStartX = offsetX
 
@@ -35,8 +40,10 @@ export const useDrag = (onSetProgress: (progress: number) => void, onDragState: 
   }, [onDragState, setDragProgress])
   const onDrag = useCallback((offsetX: number) => {
     if (!info.current.isDraging) return
+    if (!(info.current.progressWidth > 0)) return
 
     let progress = info.current.dragStartProgress + (offsetX - info.current.dragStartX) / info.current.progressWidth
+    if (!Number.isFinite(progress)) return
     if (progress > 1) progress = 1
     else if (progress < 0) progress = 0
     setDragProgress(info.current.dragProgress = progress)

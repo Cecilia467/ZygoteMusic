@@ -19,23 +19,36 @@ const lrcTools = {
   romaText: '' as string | null | undefined,
   init() {
     if (this.isInited) return
-    this.isInited = true
     this.lrc = new Lyric({
       onPlay: this.onPlay.bind(this),
       onSetLyric: this.onSetLyric.bind(this),
       // lrc-file-parser 2.5.0 起构造参数由 offset 改为 globalOffset（单位 ms）
       globalOffset: 100,
     })
+    // 构造成功后才标记已初始化，构造失败时允许下次重试
+    this.isInited = true
   },
   onPlay(line: number, text: string) {
     if (this.currentLineData.line === line && this.currentLineData.text === text) return
     this.currentLineData = { line, text }
-    for (const hook of this.playHooks) hook()
+    for (const hook of [...this.playHooks]) {
+      try {
+        hook()
+      } catch (err) {
+        console.warn('lyric play hook failed', err)
+      }
+    }
   },
   onSetLyric(lines: Lines, offset: number, globalOffset: number) {
     this.offset = offset + globalOffset
     this.currentLines = lines
-    for (const hook of this.setLyricHooks) hook(lines)
+    for (const hook of [...this.setLyricHooks]) {
+      try {
+        hook(lines)
+      } catch (err) {
+        console.warn('lyric set hook failed', err)
+      }
+    }
   },
   addSetLyricHook(hook: SetLyricHook) {
     this.setLyricHooks.push(hook)

@@ -19,6 +19,8 @@ export default memo(() => {
     const isLock = !settingState.setting['desktopLyric.isLock']
     void toggleDesktopLyricLock(isLock).then(() => {
       updateSetting({ 'desktopLyric.isLock': isLock })
+    }).catch((err) => {
+      console.warn('toggle desktop lyric lock failed', err)
     })
   }
 

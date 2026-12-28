@@ -322,6 +322,7 @@ function createPlayerEventHarness() {
   const appEvent = new EventEmitter()
   const timers = []
   const calls = { playNext: [], setMusicUrl: [], status: [], stop: 0, now: [] }
+  calls.exit = 0
   const lx = { isPlayedStop: false }
   const state = {
     isPlay: false,
@@ -353,6 +354,7 @@ function createPlayerEventHarness() {
     'react-native-background-timer': { __esModule: true, default: bt },
     '@/store/player/state': { __esModule: true, default: state },
     '@/core/player/progress': { setNowPlayTime: (time) => { calls.now.push(time) } },
+    '@/core/player/timeoutExit': { exitForTimeout: () => { calls.exit++ } },
   }, { global: { lx, app_event: appEvent, i18n: { t: key => key } } })
   mod.default()
   return {
@@ -419,7 +421,7 @@ test('PL-06: removing the current song while paused does not start playing the n
   const nextInfo = { listId: 'list', musicInfo: { id: 'b' }, isTempPlay: false }
   const mod = loadModule('src/core/init/player/watchList.ts', {
     '@/core/player/player': {
-      playNext: () => { calls.playNext++ },
+      playNext: () => { calls.playNext++; state.playMusicInfo = { listId: 'list', musicInfo: { id: 'b' }, isTempPlay: false } },
       getNextPlayMusicInfo: async() => nextInfo,
       resetRandomNextMusicInfo: () => { calls.resetRandom++ },
     },
@@ -431,6 +433,8 @@ test('PL-06: removing the current song while paused does not start playing the n
     '@/plugins/player': { setStop: async() => { calls.setStop++ } },
     '@/utils/tools': { throttleBackgroundTimer: fn => () => { fn() } },
     '@/store/player/state': { __esModule: true, default: state },
+    '@/store/setting/state': { __esModule: true, default: { setting: {} } },
+    '@/config/constant': { LIST_IDS: { DEFAULT: 'default' } },
   }, { global: { app_event: appEvent } })
   mod.default()
   appEvent.emit('myListMusicUpdate', ['list'])
@@ -615,6 +619,8 @@ test('PL-13: an empty lyric line must not blank the notification title', async()
       showRemoteLyric: async() => {},
     },
     '@/store/player/state': { __esModule: true, default: playerState },
+    '@/store/setting/state': { __esModule: true, default: { setting: { 'player.isShowBluetoothLyric': true } } },
+    '@/core/player/player': { reloadLyrics: () => {} },
     '@/plugins/player/utils': { updateNowPlayingTitles: (titles) => { titleCalls.push(titles) } },
     '@/core/player/playInfo': { setLastLyric: (lyric) => { lastLyricCalls.push(lyric) } },
   }, { global: { app_event: appEvent, state_event: stateEvent } })

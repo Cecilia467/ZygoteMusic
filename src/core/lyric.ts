@@ -122,10 +122,19 @@ export const play = () => {
   if (!playerState.isPlay || !playerState.playMusicInfo.musicInfo) return
   const selection = playerState.playMusicInfo
   const request = ++playRequest
+  const fallbackPlay = () => {
+    // 原生位置暂不可用时用当前进度兜底，避免 lrcSetLyric 暂停解析器后歌词永远停住
+    if (request !== playRequest || selection !== playerState.playMusicInfo || !playerState.isPlay) return
+    handlePlay(Math.max(0, playerState.progress.nowPlayTime) * 1000)
+  }
   void getPosition().then((position) => {
     if (request !== playRequest || selection !== playerState.playMusicInfo || !playerState.isPlay) return
     if (Number.isFinite(position) && position >= 0) handlePlay(position * 1000)
-  }).catch((err) => { console.warn('get lyric position failed', err) })
+    else fallbackPlay()
+  }).catch((err) => {
+    console.warn('get lyric position failed', err)
+    fallbackPlay()
+  })
 }
 
 export const setLyric = async() => {
@@ -138,5 +147,12 @@ export const setLyric = async() => {
   if (!lrcSetLyric(lyric, translation, romanization)) return
   lrcSeek(playerState.progress.nowPlayTime * 1000)
   await handleSetLyric(lyric, translation, romanization)
-  if (selection === playerState.playMusicInfo && playerState.isPlay) play()
+  if (selection !== playerState.playMusicInfo) return
+  if (playerState.isPlay) play()
+  else if (lyric) {
+    // 暂停时原生 setLyric 会清空当前行，需要按当前进度重新定位桌面歌词
+    void seekDesktopLyric(Math.max(0, playerState.progress.nowPlayTime) * 1000).catch((err) => {
+      console.warn('seek desktop lyric failed', err)
+    })
+  }
 }

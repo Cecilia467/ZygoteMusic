@@ -30,6 +30,12 @@ export default () => {
   global.app_event.on('pause', handlePause)
   global.app_event.on('stop', handlePause)
   global.app_event.on('musicToggled', handleSetPlayInfo)
+  // 通知栏封面开关切换后立即刷新当前歌曲元数据
+  global.state_event?.on('configUpdated', (keys: Array<keyof LX.AppSetting>) => {
+    if (!keys.includes('player.isShowNotificationImage')) return
+    if (!playerState.playMusicInfo.musicInfo) return
+    void updateMetaData(playerState.musicInfo, playerState.isPlay, true)
+  })
 
   return async() => {
     setButtons()

@@ -22,6 +22,8 @@ export interface InitState {
   // Completion exclusions for the current queue, separate from shuffle history.
   completedQueueIds: Set<string>
   tempPlayList: LX.Player.PlayMusicInfo[]
+  /** 临时播放开始前锚点歌曲的播放进度（秒），用于恢复锚点时保留进度 */
+  tempPlayAnchorTime: number
 
   loadErrorPicUrl: string
 
@@ -69,6 +71,7 @@ const state: InitState = {
   playedList: [],
   completedQueueIds: new Set(),
   tempPlayList: [],
+  tempPlayAnchorTime: 0,
 
   progress: {
     nowPlayTime: 0,

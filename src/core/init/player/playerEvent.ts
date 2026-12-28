@@ -5,6 +5,7 @@ import { isActive } from '@/utils/tools'
 import BackgroundTimer from 'react-native-background-timer'
 import playerState from '@/store/player/state'
 import { setNowPlayTime } from '@/core/player/progress'
+import { exitForTimeout } from '@/core/player/timeoutExit'
 
 
 export default () => {
@@ -89,7 +90,11 @@ export default () => {
   const handleError = () => {
     if (!playerState.musicInfo.id) return
     clearLoadingTimeout()
-    if (global.lx.isPlayedStop) return
+    if (global.lx.isPlayedStop) {
+      // 等待“播完退出”期间发生播放错误：歌曲无法自然播完，按定时退出处理，避免永远卡在等待状态
+      exitForTimeout()
+      return
+    }
     if (playerState.playMusicInfo.musicInfo && retryNum < 2) { // 若音频URL无效则尝试刷新2次URL
       let musicInfo = playerState.playMusicInfo.musicInfo
       void getPosition().then((position) => {

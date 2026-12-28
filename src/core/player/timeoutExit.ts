@@ -3,6 +3,7 @@ import BackgroundTimer from 'react-native-background-timer'
 import { exitApp } from '@/core/common'
 import playerState from '@/store/player/state'
 import settingState from '@/store/setting/state'
+import { setPlayedStop, subscribePlayedStop } from './playedStop'
 
 type Hook = (time: number, isPlayedStop: boolean) => void
 
@@ -14,8 +15,7 @@ const timeoutTools = {
   timeHooks: [] as Hook[],
   exit() {
     if (settingState.setting['player.timeoutExitPlayed'] && playerState.isPlay) {
-      global.lx.isPlayedStop = true
-      this.callHooks()
+      setPlayedStop(true)
     } else {
       exitApp('Timeout Exit')
     }
@@ -43,6 +43,8 @@ const timeoutTools = {
     this.clearTimeout()
     this.time = time
     this.startTime = performance.now()
+    // 立即通知订阅者，避免弹窗/按钮在首个 interval tick 之前仍显示旧状态
+    this.callHooks()
     this.bgTimeout = BackgroundTimer.setTimeout(() => {
       this.clearTimeout()
       this.exit()
@@ -97,6 +99,18 @@ export const onTimeUpdate = (handler: Hook) => {
 
 
 export const cancelTimeoutExit = () => {
-  global.lx.isPlayedStop = false
-  timeoutTools.callHooks()
+  if (!global.lx.isPlayedStop) return
+  setPlayedStop(false)
 }
+
+/**
+ * 等待“播完退出”期间发生不可恢复的播放错误时，直接按定时退出处理。
+ */
+export const exitForTimeout = () => {
+  exitApp('Timeout Exit')
+}
+
+// 其它模块通过 setPlayedStop 修改状态时，同步刷新定时退出 UI
+subscribePlayedStop(() => {
+  timeoutTools.callHooks()
+})

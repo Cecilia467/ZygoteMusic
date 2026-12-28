@@ -13,7 +13,8 @@ export default () => {
   const source = current
     ? ('progress' in current ? current.metadata.musicInfo.source : current.source)
     : ''
-  if (source === 'bili') return null
+  // 无歌曲/无来源（如空播放器、异常临时项）时没有可评论对象，隐藏按钮避免打开空白评论页
+  if (!current || !source || source === 'bili') return null
   const handleShowCommentScreen = () => {
     navigations.pushCommentScreen(commonState.componentIds.playDetail!)
   }

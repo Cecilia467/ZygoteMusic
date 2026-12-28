@@ -35,6 +35,7 @@ async function setup() {
   const asyncNoop = async() => {}
   let lyricResult = () => Promise.resolve(result(savedLyric))
   let position = () => Promise.resolve(9)
+  const desktopSeekCalls = []
   let render
   let nextFrame = 0
   const frames = new Map()
@@ -51,7 +52,7 @@ async function setup() {
     '@/plugins/player/utils': { updateNowPlayingTitles: asyncNoop },
     '@/core/desktopLyric': {
       playDesktopLyric: asyncNoop,
-      seekDesktopLyric: asyncNoop,
+      seekDesktopLyric: async time => { desktopSeekCalls.push(time) },
       setDesktopLyric: asyncNoop,
       pauseDesktopLyric: asyncNoop,
       setDesktopLyricPlaybackRate: asyncNoop,
@@ -73,6 +74,7 @@ async function setup() {
       setMusicInfo: info => Object.assign(state.musicInfo, info),
     },
     '@/core/player/playStatus': { setStatusText: text => { state.statusText = text } },
+    '@/core/player/player': { reloadLyrics: noop },
     '@/core/player/progress': { setProgress: (nowPlayTime, maxPlayTime) => { state.progress = { nowPlayTime, maxPlayTime } } },
     '@/core/player/playedList': { clearPlayedList: noop },
     '@/core/player/tempPlayList': { clearTempPlayeList: noop },
@@ -80,6 +82,7 @@ async function setup() {
     '@/utils/message': {},
     '@/utils/common': {},
     './utils': {},
+    './playedStop': { setPlayedStop: () => {} },
     'react-native-background-timer': {},
     '@/utils/tools': { debounceBackgroundTimer: () => noop },
     '@/config/constant': {},
@@ -123,6 +126,7 @@ async function setup() {
     lyric,
     player,
     frames,
+    desktopSeekCalls,
     setLyricResult: fn => { lyricResult = fn },
     setArtworkResult: fn => { imports['@/core/music'].getPicPath = fn },
     setPosition: fn => { position = fn },
@@ -245,4 +249,22 @@ test('a late lyric fetch for a restored selection cannot overwrite lyrics after 
   app.setLyricResult(() => Promise.resolve(result('')))
   await app.restore(0, 2)
   assert.equal(app.line().text, '')
+})
+
+test('a paused lyric load re-seeks the desktop lyric to the current line instead of leaving it blank', async() => {
+  const app = await setup()
+  await app.restore(8.8)
+  await tick()
+  assert.ok(app.desktopSeekCalls.includes(8800), 'paused lyric set should reposition desktop lyric at nowPlayTime')
+})
+
+test('play falls back to the stored progress when the native position cannot be read', async() => {
+  const app = await setup()
+  await app.restore(0)
+  app.setPosition(() => Promise.reject(new Error('Unknown position')))
+  app.state.isPlay = true
+  app.state.progress.nowPlayTime = 20
+  app.appEvent.emit('play')
+  await tick()
+  assert.equal(app.line().text, 'Later line', 'fallback must resume the lyric timeline at nowPlayTime')
 })

@@ -48,7 +48,8 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine, anchorOffs
       setScrollInfo(scrollInfo)
     },
     updateLayoutInfo(listLayoutInfo) {
-      setListLayoutInfo(listLayoutInfo)
+      // 传入的是被原地修改的 ref 对象，必须复制一份新对象，否则 setState 会被判等跳过
+      setListLayoutInfo({ spaceHeight: listLayoutInfo.spaceHeight, lineHeights: [...listLayoutInfo.lineHeights] })
     },
     updateLyricLines(lyricLines) {
       setLyricLines(lyricLines)
